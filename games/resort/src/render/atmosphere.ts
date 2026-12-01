@@ -20,21 +20,23 @@ export interface Atmosphere {
     exposure: number
 }
 
-/** A quiet late afternoon: a warm, low sun from the side. */
+/** A bright tropical morning: a high, warm white sun, a clear blue sky
+ *  and a pale sea haze at the horizon. */
 export function createAtmosphere(): Atmosphere {
     return {
-        sunDir: new THREE.Vector3(0.74, 0.36, 0.5).normalize(),
-        sunColor: new THREE.Color(0xffca8c),
-        sunIntensity: 3.05,
-        skyZenith: new THREE.Color(0x5b8ec8),
-        skyMid: new THREE.Color(0xb3cee2),
-        skyHorizon: new THREE.Color(0xf5dab4),
-        sunGlow: new THREE.Color(0xffc98a),
-        hemiSky: new THREE.Color(0xc6d6f0),
-        hemiGround: new THREE.Color(0x9a9a66),
-        hemiIntensity: 1.7,
-        fogDensity: 0.0017,
-        exposure: 0.95,
+        sunDir: new THREE.Vector3(0.6, 0.72, 0.42).normalize(),
+        sunColor: new THREE.Color(0xfff0d8),
+        sunIntensity: 3.25,
+        skyZenith: new THREE.Color(0x4a8ed2),
+        skyMid: new THREE.Color(0x93c4ea),
+        skyHorizon: new THREE.Color(0xdfecef),
+        sunGlow: new THREE.Color(0xfff1d2),
+        hemiSky: new THREE.Color(0xcfe3f8),
+        hemiGround: new THREE.Color(0xa9a67c),
+        hemiIntensity: 1.55,
+        // Thin: the far shore of the island, 3 km away, still shows.
+        fogDensity: 0.00034,
+        exposure: 0.94,
     }
 }
 
@@ -70,7 +72,7 @@ vec3 fwSky(vec3 d) {
     c = mix(c, uSkyZenith, smoothstep(0.12, 0.85, h));
     float sd = max(dot(d, uSunDir), 0.0);
     // A wide, gentle glow around the sun and a tighter bright core.
-    c += uSunGlow * (0.08 * pow(sd, 2.0) + 0.26 * pow(sd, 7.0) + 0.5 * pow(sd, 48.0));
+    c += uSunGlow * (0.05 * pow(sd, 2.0) + 0.16 * pow(sd, 8.0) + 0.45 * pow(sd, 64.0));
     return c;
 }
 `

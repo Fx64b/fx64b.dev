@@ -1,29 +1,40 @@
 /*
- * Fairway renderer. Builds a Three.js scene from a HoleData and owns the
- * cameras. See SPEC.md sections 1 and 4.
+ * Resort renderer. Builds a Three.js scene from the island (IslandData) and
+ * the hole in play (HoleData), and owns the cameras. A hole can also be
+ * shown alone, without an island, as in Fairway (the dev page uses that).
  */
 import * as THREE from 'three'
 
 import { createGround as createCourseGround } from '../course'
 import { type HoleData, SURFACE_IDS, type Vec3 } from '../shared/hole'
-import type { IslandData } from '../shared/island'
+import { ISLAND_SURFACE_IDS, type IslandData } from '../shared/island'
 import {
     type Atmosphere,
     createAtmosphere,
     createSkyUniforms,
 } from './atmosphere'
+import { type Buildings, createBuildings } from './buildings'
 import { CameraRig } from './cameraRig'
 import { type Decor, createDecor } from './decor'
 import { type GreenGrid, createGreenGrid } from './greenGrid'
-import type { HeightSampler } from './height'
+import { type HeightSampler, fieldRect } from './height'
+import { type IslandDecor, createIslandDecor } from './islandDecor'
+import { type IslandMaps, buildIslandMaps } from './islandMaps'
+import { type IslandMarkers, createIslandMarkers } from './islandMarkers'
+import { type IslandProps, createIslandProps } from './islandProps'
 import { type Markers, createObStakes } from './markers'
 import { type Props, createProps } from './props'
+import { type Sea, createSea } from './sea'
 import { type Sky, createSky } from './sky'
 import {
+    type IslandTerrain,
     type Quality,
+    type ShadowBox,
     type Terrain,
     createGround,
+    createIslandTerrain,
     createTerrain,
+    createWorldGround,
 } from './terrain'
 import { createDetailTexture, createNoiseTexture } from './textures'
 import { type Trail, createTrail } from './trail'
@@ -46,7 +57,10 @@ export interface RenderStats {
 }
 
 export interface Renderer {
-    /** Build or rebuild the scene. */
+    /** Without an island: builds the scene of this hole alone. With an
+     *  island: moves the golf detail (the fine ground and green of the
+     *  hole, pin, flag, slope grid, stakes) to this hole of the island. The
+     *  island is not built again. */
     setHole(hole: HoleData): void
     /** pos is the point where the ball touches the ground (its bottom). */
     setBall(pos: Vec3, visible?: boolean): void
@@ -91,18 +105,27 @@ export interface Renderer {
     project(pos: Vec3): { x: number; y: number; visible: boolean }
     /** The camera, read only. */
     readonly camera: THREE.PerspectiveCamera
+    /** The scene, read only (for dev tools). */
+    readonly scene: THREE.Scene
     /** Draw calls and triangles of the last frame. */
     stats(): RenderStats
 
-    // --- Island (Resort). STUBS: the render agent implements these.
+    // --- Island (Resort).
     /** Build the island scene once. setHole then only moves the golf
      *  detail to that hole of the island; it does not rebuild the island. */
     setIsland(island: IslandData): void
-    /** 'explore': first-person walking camera (setWalkView), tee markers of
-     *  all holes visible. 'golf': the golf cameras of the current hole. */
-    setMode(mode: RenderMode): void
+    /** 'explore': first-person walking camera (setWalkView), a light on the
+     *  tee box of every hole, the flags of all greens. 'golf': the golf
+     *  cameras of the current hole. The start mode is 'golf'. With
+     *  glideSeconds above 0 the view moves smoothly from the last view of
+     *  the old mode to the view of the new mode (set that view as usual,
+     *  with setWalkView or the golf camera calls, in the same frame). */
+    setMode(mode: RenderMode, glideSeconds?: number): void
+    readonly mode: RenderMode
     /** The walking camera: eye position (feet + eye height already added),
-     *  yaw atan2(dz, dx) of the view direction, pitch in rad (up > 0). */
+     *  yaw atan2(dz, dx) of the view direction, pitch in rad (up > 0). It
+     *  is not smoothed. The eye can also be high in the air (a view of the
+     *  whole island): the ground mesh and the trees adapt to the height. */
     setWalkView(eye: Vec3, yaw: number, pitch: number): void
 }
 
@@ -110,8 +133,9 @@ export type RenderMode = 'explore' | 'golf'
 
 interface World {
     terrain: Terrain
-    trees: Trees
-    water: Water
+    /** Only for a hole without an island. */
+    trees: Trees | null
+    water: Water | null
     props: Props
     decor: Decor
     grid: GreenGrid
@@ -120,9 +144,25 @@ interface World {
     sampler: HeightSampler
 }
 
+interface Isle {
+    data: IslandData
+    maps: IslandMaps
+    terrain: IslandTerrain
+    sea: Sea
+    water: Water
+    trees: Trees
+    buildings: Buildings
+    props: IslandProps
+    markers: IslandMarkers
+    decor: IslandDecor
+    boxes: ShadowBox[]
+}
+
 const SHADOW_MAP = 1536
 /** Half sizes of the real shadow area, in metres. */
 const SHADOW_HALF = [62, 105, 180, 300]
+/** The walking view is a little wider than the golf view, in degrees. */
+const WALK_FOV_EXTRA = 8
 
 export function createRenderer(
     canvas: HTMLCanvasElement,
@@ -176,7 +216,11 @@ export function createRenderer(
 
     let sky: Sky | null = null
     let world: World | null = null
+    let isle: Isle | null = null
     let trail: Trail | null = null
+    let mode: RenderMode = 'golf'
+    /** The drawn ground: the hole inside its terrain, else the island. */
+    let ground: HeightSampler = () => 0
     // Where the ball is, for the putting aids on the green.
     const ballAt = { x: 0, z: 0 }
     let ballShown = false
@@ -184,6 +228,19 @@ export function createRenderer(
     let width = canvas.clientWidth || canvas.width || 1
     let height = canvas.clientHeight || canvas.height || 1
     let pixelRatio = 1
+    // The walking view.
+    const walkEye = new THREE.Vector3(0, 2, 0)
+    let walkYaw = 0
+    let walkPitch = 0
+    const walkLook = new THREE.Vector3()
+    // The glide between the views of two modes.
+    const glideFrom = new THREE.Vector3()
+    const glideQuat = new THREE.Quaternion()
+    const glideToQuat = new THREE.Quaternion()
+    let glideFov = 55
+    let glideT = 1
+    let glideDur = 1
+    let modeFov = 55
 
     const applyQuality = () => {
         const high = quality === 'high'
@@ -198,6 +255,19 @@ export function createRenderer(
         applySize()
     }
 
+    const applyView = () => {
+        rig.setAspect(width / height)
+        const walking = mode === 'explore'
+        if (walking) {
+            camera.fov = Math.min(camera.fov + WALK_FOV_EXTRA, 90)
+        }
+        // A larger near distance while walking: the far shore is then
+        // steadier in the depth buffer, and nothing comes that close.
+        camera.near = walking ? 0.2 : 0.12
+        modeFov = camera.fov
+        camera.updateProjectionMatrix()
+    }
+
     const applySize = () => {
         const cap = quality === 'high' ? 2 : 1.25
         gl.setPixelRatio(Math.min(pixelRatio, cap))
@@ -207,7 +277,36 @@ export function createRenderer(
             gl.domElement.height,
             gl.getPixelRatio()
         )
-        rig.setAspect(width / height)
+        applyView()
+    }
+
+    /** Shows the things of the current mode and hides the others. */
+    const applyMode = () => {
+        const golf = mode === 'golf'
+        if (world) {
+            world.props.group.visible = golf
+            world.stakes.group.visible = golf
+        }
+        if (isle) {
+            isle.markers.setTeeMarkers(!golf)
+            const number = golf && hole ? islandHoleNumber(hole) : 0
+            isle.markers.hideFlag(number)
+        }
+    }
+
+    /** The island hole that this hole data belongs to (by its tee). */
+    const islandHoleNumber = (h: HoleData): number => {
+        if (!isle) {
+            return 0
+        }
+        for (const ih of isle.data.holes) {
+            if (
+                Math.hypot(ih.hole.tee.x - h.tee.x, ih.hole.tee.z - h.tee.z) < 2
+            ) {
+                return ih.number
+            }
+        }
+        return 0
     }
 
     const disposeWorld = () => {
@@ -216,21 +315,141 @@ export function createRenderer(
         }
         scene.remove(
             world.terrain.group,
-            world.trees.group,
-            world.water.group,
             world.props.group,
             world.decor.group,
             world.grid.group,
             world.stakes.group
         )
+        if (world.trees) {
+            scene.remove(world.trees.group)
+            world.trees.dispose()
+        }
+        if (world.water) {
+            scene.remove(world.water.group)
+            world.water.dispose()
+        }
         world.decor.dispose()
         world.terrain.dispose()
-        world.trees.dispose()
-        world.water.dispose()
         world.props.dispose()
         world.grid.dispose()
         world.stakes.dispose()
         world = null
+        if (isle) {
+            isle.terrain.setHoleRect(null)
+            ground = isle.maps.height
+        }
+    }
+
+    const disposeIsle = () => {
+        if (!isle) {
+            return
+        }
+        scene.remove(
+            isle.terrain.group,
+            isle.sea.mesh,
+            isle.water.group,
+            isle.trees.group,
+            isle.buildings.group,
+            isle.props.group,
+            isle.markers.group,
+            isle.decor.group
+        )
+        isle.terrain.dispose()
+        isle.sea.dispose()
+        isle.water.dispose()
+        isle.trees.dispose()
+        isle.buildings.dispose()
+        isle.props.dispose()
+        isle.markers.dispose()
+        isle.decor.dispose()
+        isle.maps.dispose()
+        isle = null
+    }
+
+    const shadowLength =
+        Math.hypot(atmo.sunDir.x, atmo.sunDir.z) / Math.max(atmo.sunDir.y, 0.1)
+
+    const buildIsle = (data: IslandData) => {
+        disposeWorld()
+        disposeIsle()
+        const high = quality === 'high'
+        const boxes: ShadowBox[] = data.buildings.map((b) => ({
+            x: b.x,
+            z: b.z,
+            rotation: b.rotation,
+            width: b.width,
+            depth: b.depth,
+            height: b.height + (b.roof === 'flat' ? 0.5 : b.width * 0.15),
+        }))
+        const maps = buildIslandMaps(
+            data,
+            quality,
+            atmo.sunDir,
+            data.trees,
+            boxes
+        )
+        const terrain = createIslandTerrain(
+            maps,
+            quality,
+            noise,
+            detail,
+            atmo.sunDir,
+            high
+        )
+        const sea = createSea(maps, skyUniforms, noise, time, high)
+        const water = createWater(
+            data.water,
+            skyUniforms,
+            terrain.uniforms,
+            time,
+            high,
+            true
+        )
+        const decor = createIslandDecor(data, maps, quality, time, high)
+        const trees = createTrees({
+            trees: data.trees,
+            shrubs: decor.shrubs,
+            quality,
+            time,
+            noise,
+            castShadows: high,
+            coverage: multisampled,
+            shadowLength,
+        })
+        const buildings = createBuildings(data.buildings, high)
+        const props = createIslandProps(
+            data.props,
+            data.decks,
+            maps.height,
+            quality,
+            high
+        )
+        const markers = createIslandMarkers(data.holes, maps.height, time, high)
+        scene.add(
+            terrain.group,
+            sea.mesh,
+            water.group,
+            trees.group,
+            buildings.group,
+            props.group,
+            markers.group,
+            decor.group
+        )
+        isle = {
+            data,
+            maps,
+            terrain,
+            sea,
+            water,
+            trees,
+            buildings,
+            props,
+            markers,
+            decor,
+            boxes,
+        }
+        ground = maps.height
+        applyMode()
     }
 
     const build = (h: HoleData) => {
@@ -252,47 +471,102 @@ export function createRenderer(
         // The same ground function as the physics, so the ball always sits
         // on the drawn surface.
         const sampler = createCourseGround(h).height
-        const ground = createGround(h, sampler)
-        const backdrop = createBackdropTrees(h, ground, quality)
-        const terrain = createTerrain(
-            h,
-            sampler,
-            ground,
-            quality,
-            noise,
-            detail,
-            atmo.sunDir,
-            [...h.trees, ...backdrop],
-            high
-        )
-        const trees = createTrees(
-            h.trees,
-            backdrop,
-            quality,
-            time,
-            noise,
-            high,
-            multisampled,
-            Math.hypot(atmo.sunDir.x, atmo.sunDir.z) /
-                Math.max(atmo.sunDir.y, 0.1)
-        )
-        const water = createWater(
-            h.water,
-            skyUniforms,
-            terrain.uniforms,
-            time,
-            high
-        )
+        let terrain: Terrain
+        let trees: Trees | null = null
+        let water: Water | null = null
+        let decor: Decor
+        if (isle) {
+            // A hole of the island: only its fine ground and the golf
+            // things. The island draws the trees, the water and the rest.
+            const maps = isle.maps
+            const rect = fieldRect(h.terrain)
+            const holeGround = createWorldGround(h, sampler, maps.height)
+            const reach = 30 * shadowLength + 12
+            const near = isle.data.trees.filter(
+                (t) =>
+                    t.x > rect.minX - reach &&
+                    t.x < rect.maxX + reach &&
+                    t.z > rect.minZ - reach &&
+                    t.z < rect.maxZ + reach
+            )
+            terrain = createTerrain(
+                h,
+                sampler,
+                holeGround,
+                quality,
+                noise,
+                detail,
+                atmo.sunDir,
+                near,
+                high,
+                { maps, uniforms: isle.terrain.world },
+                isle.boxes
+            )
+            // One shadow area for the island mesh and the hole mesh.
+            terrain.uniforms.uShadowArea = isle.terrain.uniforms.uShadowArea
+            isle.terrain.setHoleRect(rect)
+            ground = terrain.ground
+            const soft = [
+                ISLAND_SURFACE_IDS.indexOf('grass'),
+                ISLAND_SURFACE_IDS.indexOf('rough'),
+            ]
+            decor = createDecor(
+                h,
+                terrain.ground,
+                quality,
+                time,
+                noise,
+                high,
+                multisampled,
+                {
+                    golfOnly: true,
+                    allow: (x, z) => soft.includes(maps.surfaceAt(x, z)),
+                }
+            )
+        } else {
+            const hills = createGround(h, sampler)
+            const backdrop = createBackdropTrees(h, hills, quality)
+            terrain = createTerrain(
+                h,
+                sampler,
+                hills,
+                quality,
+                noise,
+                detail,
+                atmo.sunDir,
+                [...h.trees, ...backdrop],
+                high
+            )
+            trees = createTrees({
+                trees: h.trees,
+                backdrop,
+                quality,
+                time,
+                noise,
+                castShadows: high,
+                coverage: multisampled,
+                shadowLength,
+            })
+            water = createWater(
+                h.water,
+                skyUniforms,
+                terrain.uniforms,
+                time,
+                high
+            )
+            ground = terrain.ground
+            decor = createDecor(
+                h,
+                terrain.ground,
+                quality,
+                time,
+                noise,
+                high,
+                multisampled
+            )
+            scene.add(trees.group, water.group)
+        }
         const props = createProps(h, terrain.ground, atmo.sunDir, time, high)
-        const decor = createDecor(
-            h,
-            terrain.ground,
-            quality,
-            time,
-            noise,
-            high,
-            multisampled
-        )
         const sf = h.surfaces
         const greenId = SURFACE_IDS.indexOf('green')
         const isGreen = (x: number, z: number) => {
@@ -316,8 +590,6 @@ export function createRenderer(
         const stakes = createObStakes(h, terrain.ground)
         scene.add(
             terrain.group,
-            trees.group,
-            water.group,
             props.group,
             decor.group,
             grid.group,
@@ -337,6 +609,7 @@ export function createRenderer(
         ballShown = false
         rig.setHole(h, terrain.ground, isGreen)
         rig.overview()
+        applyMode()
     }
 
     // Shadow area: follows the view. It is small and sharp when the camera
@@ -354,11 +627,12 @@ export function createRenderer(
     // to the size of the current step, so the handover never jumps.
     let shadowFade = SHADOW_HALF[0]
     const updateShadows = (dt: number) => {
-        if (!world) {
+        const trees = isle ? isle.trees : world ? world.trees : null
+        if (!trees) {
             return
         }
         camera.getWorldDirection(fwd)
-        const g = world.terrain.ground(camera.position.x, camera.position.z)
+        const g = ground(camera.position.x, camera.position.z)
         const above = Math.max(1, camera.position.y - g)
         // Distance along the view to the ground, limited.
         const reach = fwd.y < -0.02 ? Math.min(above / -fwd.y, 420) : 420
@@ -396,7 +670,7 @@ export function createRenderer(
         }
         const dist = Math.min(wantDist, shadowFade / 1.45)
         centre.copy(camera.position).addScaledVector(fwd, dist)
-        centre.y = world.terrain.ground(centre.x, centre.z)
+        centre.y = ground(centre.x, centre.z)
         // Snap to shadow texels, so shadows do not swim when the view moves.
         const texel = (half * 2) / SHADOW_MAP
         const r = Math.round(centre.dot(lightRight) / texel) * texel
@@ -420,12 +694,11 @@ export function createRenderer(
         sun.target.position.copy(centre)
         sun.position.copy(centre).addScaledVector(atmo.sunDir, 600)
         sun.target.updateMatrixWorld()
-        world.trees.setShadowArea(centre.x, centre.z, half)
-        world.terrain.uniforms.uShadowArea.value.set(
-            centre.x,
-            centre.z,
-            shadowFade
-        )
+        trees.setShadowArea(centre.x, centre.z, half)
+        const area = isle
+            ? isle.terrain.uniforms.uShadowArea
+            : world!.terrain.uniforms.uShadowArea
+        area.value.set(centre.x, centre.z, shadowFade)
     }
 
     sun.position.copy(atmo.sunDir).multiplyScalar(600)
@@ -436,18 +709,41 @@ export function createRenderer(
         get quality() {
             return quality
         },
+        get mode() {
+            return mode
+        },
         camera,
+        scene,
         setHole(h) {
             build(h)
         },
-        setIsland() {
-            // Stub.
+        setIsland(island) {
+            buildIsle(island)
+            if (hole) {
+                build(hole)
+            }
         },
-        setMode() {
-            // Stub.
+        setMode(next, glideSeconds = 0) {
+            if (next === mode) {
+                return
+            }
+            if (glideSeconds > 0) {
+                glideFrom.copy(camera.position)
+                glideQuat.copy(camera.quaternion)
+                glideFov = camera.fov
+                glideT = 0
+                glideDur = glideSeconds
+            } else {
+                glideT = 1
+            }
+            mode = next
+            applyView()
+            applyMode()
         },
-        setWalkView() {
-            // Stub.
+        setWalkView(eye, yaw, pitch) {
+            walkEye.set(eye.x, eye.y, eye.z)
+            walkYaw = yaw
+            walkPitch = pitch
         },
         setQuality(q) {
             if (q === quality) {
@@ -455,6 +751,10 @@ export function createRenderer(
             }
             quality = q
             applyQuality()
+            const data = isle ? isle.data : null
+            if (data) {
+                buildIsle(data)
+            }
             if (hole) {
                 build(hole)
             }
@@ -491,35 +791,76 @@ export function createRenderer(
         },
         update(dt) {
             time.value += dt
-            rig.update(dt)
+            const golf = mode === 'golf'
+            if (golf) {
+                rig.update(dt)
+            } else {
+                const cp = Math.cos(walkPitch)
+                camera.position.copy(walkEye)
+                camera.up.set(0, 1, 0)
+                camera.lookAt(
+                    walkLook.set(
+                        walkEye.x + Math.cos(walkYaw) * cp,
+                        walkEye.y + Math.sin(walkPitch),
+                        walkEye.z + Math.sin(walkYaw) * cp
+                    )
+                )
+            }
+            if (glideT < 1) {
+                glideT = Math.min(1, glideT + dt / glideDur)
+                const e = glideT * glideT * (3 - 2 * glideT)
+                glideToQuat.copy(camera.quaternion)
+                camera.position.lerpVectors(glideFrom, camera.position, e)
+                camera.quaternion.slerpQuaternions(glideQuat, glideToQuat, e)
+                camera.fov = glideFov + (modeFov - glideFov) * e
+                camera.updateProjectionMatrix()
+            }
+            const cx = camera.position.x
+            const cz = camera.position.z
             // The haze is thinner when the camera looks down from high up.
-            const lift = world
-                ? camera.position.y -
-                  world.terrain.ground(camera.position.x, camera.position.z)
-                : 0
+            const lift = world || isle ? camera.position.y - ground(cx, cz) : 0
             fog.density =
                 atmo.fogDensity *
                 THREE.MathUtils.clamp(1 - (lift - 25) / 330, 0.42, 1)
-            if (!world) {
-                return
+            if (isle) {
+                isle.trees.regroup(cx, camera.position.y, cz)
+                isle.trees.update(dt)
+                isle.sea.follow(cx, cz)
+                isle.props.update(camera)
+                // The island mesh is finest where the camera looks: at its
+                // feet near the ground, further out from high in the air.
+                camera.getWorldDirection(fwd)
+                const above = Math.max(1, lift)
+                const k = THREE.MathUtils.clamp((above - 20) / 60, 0, 1)
+                const reach =
+                    Math.min(fwd.y < -0.05 ? above / -fwd.y : above * 8, 4000) *
+                    k
+                isle.terrain.setFocus(
+                    cx + fwd.x * reach,
+                    cz + fwd.z * reach,
+                    Math.max(reach, above)
+                )
             }
-            world.trees.regroup(camera.position.x, camera.position.z)
-            world.props.update(camera, height)
-            trail?.setShown(rig.view !== 'overview' && rig.view !== 'none')
-            // The slope grid shows while the ball is on the green and the
-            // player stands at it (or watches a putt roll).
-            const view = rig.view
-            world.grid.setShown(
-                ballShown &&
-                    view !== 'overview' &&
-                    view !== 'none' &&
-                    world.isGreen(ballAt.x, ballAt.z)
-            )
-            world.grid.update(
-                dt,
-                gl.domElement.height /
-                    (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2))
-            )
+            if (world) {
+                world.trees?.regroup(cx, camera.position.y, cz)
+                world.trees?.update(dt)
+                const view = rig.view
+                const playing = golf && view !== 'overview' && view !== 'none'
+                if (golf) {
+                    world.props.update(camera, height)
+                }
+                trail?.setShown(playing)
+                // The slope grid shows while the ball is on the green and
+                // the player stands at it (or watches a putt roll).
+                world.grid.setShown(
+                    ballShown && playing && world.isGreen(ballAt.x, ballAt.z)
+                )
+                world.grid.update(
+                    dt,
+                    gl.domElement.height /
+                        (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2))
+                )
+            }
             if (quality === 'high') {
                 updateShadows(dt)
             }
@@ -537,7 +878,7 @@ export function createRenderer(
             applySize()
         },
         groundHeight(x, z) {
-            return world ? world.terrain.ground(x, z) : 0
+            return ground(x, z)
         },
         project(pos) {
             v.set(pos.x, pos.y, pos.z).project(camera)
@@ -557,6 +898,7 @@ export function createRenderer(
         },
         dispose() {
             disposeWorld()
+            disposeIsle()
             sky?.dispose()
             trail?.dispose()
             noise.dispose()

@@ -6,7 +6,9 @@
 import * as THREE from 'three'
 
 import { type HoleData, SURFACE_IDS, type Tree } from '../shared/hole'
+import { ISLAND_SURFACE_IDS } from '../shared/island'
 import { type HeightSampler, fieldRect } from './height'
+import type { IslandMaps } from './islandMaps'
 import { clamp, fbm, smoothstep } from './noise'
 
 export type Quality = 'high' | 'low'
@@ -25,6 +27,27 @@ export interface TerrainUniforms {
     /** Horizontal direction toward the sun, for the green slope shade. */
     uSunXZ: { value: THREE.Vector2 }
 }
+
+/** The island maps as uniforms, for the island mesh and for a hole that
+ *  lies in the island. */
+export interface WorldUniforms {
+    uIsleC: { value: THREE.Texture }
+    uIsleD: { value: THREE.Texture }
+    uIsleRect: { value: THREE.Vector4 }
+    uIsleN: { value: THREE.Texture }
+    uIsleNRect: { value: THREE.Vector4 }
+    /** The area the fine hole mesh covers; the island mesh leaves it out. */
+    uHoleRect: { value: THREE.Vector4 }
+    uHeight: { value: THREE.Texture }
+    uHRect: { value: THREE.Vector4 }
+    uHSize: { value: THREE.Vector2 }
+    /** Focus x, z and the smallest cell of the island mesh. */
+    uClip: { value: THREE.Vector3 }
+}
+
+/** hole: one hole alone in wooded hills (as in Fairway). patch: a hole in
+ *  the island. island: the island mesh. */
+export type TerrainMode = 'hole' | 'patch' | 'island'
 
 export interface Terrain {
     group: THREE.Group
@@ -80,9 +103,24 @@ function blur(
     return out
 }
 
-/** Bakes soft, long tree shadows for the whole hole into one channel. */
-function bakeTreeShadows(
+/** A box that casts a baked shadow (a building). */
+export interface ShadowBox {
+    x: number
+    z: number
+    rotation: number
+    width: number
+    depth: number
+    height: number
+}
+
+/**
+ * Draws soft tree shadows (and the shadows of boxes) in white on black into
+ * a canvas that covers a rectangle of the ground. One texel is `texel`
+ * metres.
+ */
+export function bakeShadows(
     trees: readonly Tree[],
+    boxes: readonly ShadowBox[],
     sunDir: THREE.Vector3,
     originX: number,
     originZ: number,
@@ -105,10 +143,16 @@ function bakeTreeShadows(
     grad.addColorStop(0, 'rgba(255,255,255,0.9)')
     grad.addColorStop(0.55, 'rgba(255,255,255,0.8)')
     grad.addColorStop(1, 'rgba(255,255,255,0)')
+    // The fronds of a palm let more light through.
+    const gradPalm = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
+    gradPalm.addColorStop(0, 'rgba(255,255,255,0.62)')
+    gradPalm.addColorStop(0.6, 'rgba(255,255,255,0.5)')
+    gradPalm.addColorStop(1, 'rgba(255,255,255,0)')
     for (const t of trees) {
         const pine = t.kind === 'pine'
-        const centre = (pine ? 0.55 : 0.66) * t.height
-        const vr = (pine ? 0.42 : 0.3) * t.height
+        const palm = t.kind === 'palm'
+        const centre = (palm ? 0.92 : pine ? 0.55 : 0.66) * t.height
+        const vr = (palm ? 0.12 : pine ? 0.42 : 0.3) * t.height
         const bx = (t.x - originX) / texel
         const bz = (t.z - originZ) / texel
         const cx = bx + (dx * reach * centre) / texel
@@ -124,23 +168,61 @@ function bakeTreeShadows(
         }
         // Trunk.
         ctx.strokeStyle = 'rgba(255,255,255,0.5)'
-        ctx.lineWidth = Math.max(1.5, (t.radius * 0.16) / texel)
+        ctx.lineWidth = Math.max(
+            1.5,
+            (palm ? t.height * 0.05 : t.radius * 0.16) / texel
+        )
         ctx.beginPath()
         ctx.moveTo(bx, bz)
         ctx.lineTo(cx, cz)
         ctx.stroke()
         // Canopy.
         const along = Math.hypot(t.radius, vr * reach) * 1.12
-        const across = t.radius * (pine ? 0.9 : 1.12)
+        const across = t.radius * (pine ? 0.9 : palm ? 1.0 : 1.12)
         ctx.save()
         ctx.translate(cx, cz)
         ctx.rotate(angle)
         ctx.scale(along / texel, across / texel)
-        ctx.fillStyle = grad
+        ctx.fillStyle = palm ? gradPalm : grad
         ctx.beginPath()
         ctx.arc(0, 0, 1, 0, Math.PI * 2)
         ctx.fill()
         ctx.restore()
+    }
+    if (boxes.length > 0) {
+        // A box: its footprint swept along the shadow direction.
+        ctx.fillStyle = 'rgba(255,255,255,0.86)'
+        ctx.strokeStyle = 'rgba(255,255,255,0.4)'
+        ctx.lineWidth = Math.max(1, 0.8 / texel)
+        ctx.lineJoin = 'round'
+        for (const b of boxes) {
+            const c = Math.cos(b.rotation)
+            const s = Math.sin(b.rotation)
+            const len = b.height * reach
+            const steps = Math.max(1, Math.ceil(len / (texel * 2)))
+            for (let k = 0; k <= steps; k++) {
+                const ox = (b.x - originX + (dx * len * k) / steps) / texel
+                const oz = (b.z - originZ + (dz * len * k) / steps) / texel
+                ctx.beginPath()
+                for (let i = 0; i < 4; i++) {
+                    const lx = ((i === 0 || i === 3 ? -1 : 1) * b.width) / 2
+                    const lz = ((i < 2 ? -1 : 1) * b.depth) / 2
+                    // Rotation about y: local +z turns toward +x.
+                    const px = ox + (lx * c + lz * s) / texel
+                    const pz = oz + (-lx * s + lz * c) / texel
+                    if (i === 0) {
+                        ctx.moveTo(px, pz)
+                    } else {
+                        ctx.lineTo(px, pz)
+                    }
+                }
+                ctx.closePath()
+                ctx.fill()
+                if (k === steps) {
+                    ctx.stroke()
+                }
+            }
+        }
     }
     return ctx.getImageData(0, 0, w, h).data
 }
@@ -151,11 +233,33 @@ interface Splat {
     rect: THREE.Vector4
 }
 
+/** Which masks a golf surface of the island belongs to (see buildSplat). */
+const ISLAND_MEMBER: number[][] = ISLAND_SURFACE_IDS.map((id) => {
+    switch (id) {
+        case 'firstCut':
+            return [0]
+        case 'fairway':
+            return [0, 1]
+        case 'green':
+            return [0, 1, 2]
+        case 'tee':
+            return [0, 1, 3]
+        case 'bunker':
+            return [4]
+        case 'water':
+            return [5]
+        default:
+            return []
+    }
+})
+
 function buildSplat(
     hole: HoleData,
     ground: HeightSampler,
     shadowTrees: readonly Tree[],
-    sunDir: THREE.Vector3
+    shadowBoxes: readonly ShadowBox[],
+    sunDir: THREE.Vector3,
+    world: IslandMaps | null
 ): Splat {
     const g = hole.surfaces
     const scale = g.cols * 2 <= 2048 && g.rows * 2 <= 2048 ? 2 : 1
@@ -186,13 +290,70 @@ function buildSplat(
                 return []
         }
     })
+    const texel = g.cellSize / scale
+    const waterId = SURFACE_IDS.indexOf('water')
+    const islandWater = ISLAND_SURFACE_IDS.indexOf('water')
+    const NONE: number[] = []
+    // On the island, the golf surfaces of other holes can lie inside this
+    // rectangle. They come from the coarse island map, but only away from
+    // the surfaces of this hole, so its own fine edges stay clean.
+    const coarse = 4
+    const cw = Math.ceil((g.cols * g.cellSize) / coarse) + 1
+    const ch = Math.ceil((g.rows * g.cellSize) / coarse) + 1
+    const own = world ? new Uint8Array(cw * ch) : null
+    if (own) {
+        for (let r = 0; r < g.rows; r++) {
+            const cr = Math.floor((r * g.cellSize) / coarse)
+            for (let c = 0; c < g.cols; c++) {
+                const id = g.data[r * g.cols + c]
+                if (id !== waterId && member[id].length > 0) {
+                    own[cr * cw + Math.floor((c * g.cellSize) / coarse)] = 1
+                }
+            }
+        }
+    }
+    const nearOwn = (cx: number, cz: number) => {
+        for (let b = -1; b <= 1; b++) {
+            for (let a = -1; a <= 1; a++) {
+                const xx = cx + a
+                const zz = cz + b
+                if (
+                    xx >= 0 &&
+                    zz >= 0 &&
+                    xx < cw &&
+                    zz < ch &&
+                    own![zz * cw + xx]
+                ) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
     for (let y = 0; y < h; y++) {
         const row = Math.floor(y / scale) * g.cols
+        const cz = Math.floor(((y + 0.5) * texel) / coarse)
         for (let x = 0; x < w; x++) {
             const id = g.data[row + Math.floor(x / scale)]
-            const m = member[id]
-            if (!m) {
-                continue
+            let m = member[id]
+            if (world && (m.length === 0 || id === waterId)) {
+                const other =
+                    ISLAND_MEMBER[
+                        world.surfaceAt(
+                            g.originX + (x + 0.5) * texel,
+                            g.originZ + (y + 0.5) * texel
+                        )
+                    ]
+                if (id === waterId) {
+                    // The water of a hole is a pond or the sea. Only a
+                    // pond has a bed of its own; the island draws the sea.
+                    m = other === ISLAND_MEMBER[islandWater] ? m : NONE
+                } else if (
+                    other.length > 0 &&
+                    !nearOwn(Math.floor(((x + 0.5) * texel) / coarse), cz)
+                ) {
+                    m = other
+                }
             }
             for (let k = 0; k < m.length; k++) {
                 masks[m[k]][y * w + x] = 1
@@ -202,13 +363,23 @@ function buildSplat(
     const sigma = 0.85 * scale
     const b = masks.map((m, i) => blur(m, w, h, i === 5 ? sigma * 1.6 : sigma))
 
-    const texel = g.cellSize / scale
     // Water depth (0 at the shore, 255 at 1.6 m or deeper), for the colour
     // of the water and of the bed under it.
     let depth: Uint8Array | null = null
-    if (hole.water.length > 0) {
+    const bodies = world
+        ? world.island.water.filter((body) =>
+              body.outline.some(
+                  (p) =>
+                      p.x > g.originX - 20 &&
+                      p.z > g.originZ - 20 &&
+                      p.x < g.originX + g.cols * g.cellSize + 20 &&
+                      p.z < g.originZ + g.rows * g.cellSize + 20
+              )
+          )
+        : hole.water
+    if (bodies.length > 0) {
         depth = new Uint8Array(count)
-        const centres = hole.water.map((body) => {
+        const centres = bodies.map((body) => {
             let cx = 0
             let cz = 0
             for (const p of body.outline) {
@@ -241,8 +412,9 @@ function buildSplat(
             }
         }
     }
-    const shadow = bakeTreeShadows(
+    const shadow = bakeShadows(
         shadowTrees,
+        shadowBoxes,
         sunDir,
         g.originX,
         g.originZ,
@@ -300,6 +472,13 @@ const PALETTE = {
     uForest: sRGB(0x3a5228),
     uCanopy: sRGB(0x5d8a3c),
     uShallow: sRGB(0x7d8a5c),
+    // Island.
+    uLawn: sRGB(0x628546),
+    uBeach: sRGB(0xf3e6c6),
+    uRock: sRGB(0x91897a),
+    uPath: sRGB(0xdcc79c),
+    uPaved: sRGB(0xd2c9b8),
+    uSeaTint: sRGB(0x1f7f8c),
 }
 
 const FRAG_PARS = /* glsl */ `
@@ -322,10 +501,27 @@ uniform vec3 uBed;
 uniform vec3 uForest;
 uniform vec3 uCanopy;
 uniform vec3 uShallow;
+#ifdef FW_WORLD
+uniform sampler2D uIsleC;
+uniform sampler2D uIsleD;
+uniform vec4 uIsleRect;
+uniform vec3 uLawn;
+uniform vec3 uBeach;
+uniform vec3 uRock;
+uniform vec3 uPath;
+uniform vec3 uPaved;
+uniform vec3 uSeaTint;
+#endif
+#ifdef FW_ISLAND
+uniform sampler2D uIsleN;
+uniform vec4 uIsleNRect;
+uniform vec4 uHoleRect;
+#endif
 varying vec3 vFwPos;
 varying vec3 vFwNormal;
 float fwBakedLit = 1.0;
 float fwBakedK = 1.0;
+vec3 fwWorldN = vec3(0.0, 1.0, 0.0);
 
 // Soft mowing stripes that fade out before they alias.
 float fwStripes(vec2 p, vec2 dir, float width) {
@@ -342,6 +538,15 @@ const FRAG_COLOR = /* glsl */ `
     #ifdef FW_MAIN
     // Inset a little: the fine patch overlaps the edge, so no pixel is lost.
     if (p.x > uGreenRect.x + 0.06 && p.x < uGreenRect.z - 0.06 && p.y > uGreenRect.y + 0.06 && p.y < uGreenRect.w - 0.06) discard;
+    #endif
+    #ifdef FW_ISLAND
+    // The fine mesh of the current hole covers this area.
+    if (p.x > uHoleRect.x && p.x < uHoleRect.z && p.y > uHoleRect.y && p.y < uHoleRect.w) discard;
+    vec4 sn = texture2D(uIsleN, (p - uIsleNRect.xy) * uIsleNRect.zw);
+    vec2 nxz = (sn.rg * 255.0 - 127.5) / 127.5;
+    fwWorldN = vec3(nxz.x, sqrt(max(1.0 - dot(nxz, nxz), 0.0)), nxz.y);
+    #else
+    fwWorldN = normalize(vFwNormal);
     #endif
     vec2 suv = (p - uSplatRect.xy) * uSplatRect.zw;
     vec4 sa = texture2D(uSplatA, suv);
@@ -382,6 +587,7 @@ const FRAG_COLOR = /* glsl */ `
     float wSand = smoothstep(0.475, 0.525, sb.r + (nMed - 0.5) * 0.03);
     float wWater = smoothstep(0.42, 0.62, sb.g);
 
+    #ifndef FW_WORLD
     vec2 dOut = max(max(uBounds.xy - p, p - uBounds.zw), 0.0);
     float outD = length(dOut);
     // Baked shadows fade out just past the bounds instead of on a line.
@@ -391,6 +597,9 @@ const FRAG_COLOR = /* glsl */ `
     vec2 dIn = min(p - uBounds.xy, uBounds.zw - p);
     float edgeD = outD > 0.0 ? outD : -min(dIn.x, dIn.y);
     float wForest = smoothstep(-4.0, 20.0, edgeD + (nLarge - 0.5) * 30.0 + (nMed - 0.5) * 12.0);
+    #else
+    float inRect = 1.0;
+    #endif
 
     // Rough: darker, mottled at several scales. Up close it is longer
     // grass: coarse blades, and tufts that stand a little darker.
@@ -400,6 +609,61 @@ const FRAG_COLOR = /* glsl */ `
     col = mix(col, col * vec3(1.12, 1.04, 0.8), smoothstep(0.55, 0.8, nLarge) * 0.35);
     // Drier, lighter patches and lusher, darker ones.
     col *= mix(vec3(0.9, 0.95, 0.96), vec3(1.1, 1.06, 0.92), smoothstep(0.3, 0.72, nPatch));
+
+    #ifdef FW_WORLD
+    {
+        vec2 iuv = (p - uIsleRect.xy) * uIsleRect.zw;
+        vec4 sc = texture2D(uIsleC, iuv);
+        vec4 sd = texture2D(uIsleD, iuv);
+        // Resort lawn and meadow: an even, fresh green.
+        vec3 cLawn = uLawn * (0.86 + 0.28 * nMed) * (0.9 + 0.2 * nLarge);
+        cLawn *= 1.0 + (nFine - 0.5) * 0.18 + (blade * 0.4 + bladeWide * 0.34) * bladeK + clump * 0.2 * nearK;
+        // Meadow: wide, drier and lighter patches, and lusher ones.
+        cLawn *= mix(vec3(0.9, 0.96, 0.95), vec3(1.12, 1.07, 0.86), smoothstep(0.3, 0.72, nPatch));
+        cLawn = mix(cLawn, cLawn * vec3(1.14, 1.05, 0.8), smoothstep(0.5, 0.8, nLarge) * 0.4);
+        // The rough of the island is this lawn left to grow: a soft, uneven
+        // edge, and not as dark as the rough of a hole alone.
+        col = mix(cLawn, mix(col, cLawn, 0.35), smoothstep(0.3, 0.7, sd.g + (nMed - 0.5) * 0.3 + (nPatch - 0.5) * 0.2));
+        // Forest floor: shade, leaf litter and bare earth.
+        float wFloor = smoothstep(0.3, 0.7, sd.r + (nMed - 0.5) * 0.35);
+        vec3 cFloor = mix(uForest * (0.8 + 0.36 * nMed), uEarth * (1.0 + 0.4 * nFine), smoothstep(0.5, 0.8, nFine) * 0.35);
+        cFloor *= 1.0 + (bladeWide * 0.4 + blade * 0.2) * bladeK + clump * 0.4 * nearK + (nGrain - 0.5) * 0.2 * nearK;
+        col = mix(col, cFloor, wFloor);
+        // Sand path: packed and a little worn at the edges.
+        float wPath = smoothstep(0.36, 0.5, sc.b + (nFine - 0.5) * 0.08);
+        col = mix(col, col * vec3(0.92, 0.86, 0.72), smoothstep(0.1, 0.34, sc.b) * 0.5);
+        vec3 cPath = uPath * (0.92 + 0.13 * nMed) * (1.0 + sandGrain * 0.2 * bladeK + (nFine - 0.5) * 0.07);
+        col = mix(col, cPath, wPath);
+        // Paving: pale stones with thin joints, each stone its own tone.
+        float wPave = smoothstep(0.46, 0.54, sc.a + (nFine - 0.5) * 0.03);
+        vec2 pv = vec2(p.x + p.y, p.y - p.x) * 1.3;
+        vec2 pf = abs(fract(pv) - 0.5);
+        float pfw = max(fwidth(pv.x), fwidth(pv.y));
+        float stoneK = 1.0 - smoothstep(0.12, 0.45, pfw);
+        float joint = smoothstep(0.455, 0.475 + pfw, max(pf.x, pf.y));
+        float tone = textureLod(uNoise, (floor(pv) + 0.5) / 256.0, 0.0).a - 0.5;
+        vec3 cPave = uPaved * (0.95 + 0.07 * nMed) * (1.0 + (tone * 0.16 - joint * 0.3) * stoneK + sandGrain * 0.1 * bladeK);
+        col = mix(col, col * 0.86, smoothstep(0.28, 0.46, sc.a) * (1.0 - wPave));
+        col = mix(col, cPave, wPave);
+        // Beach: bright, fine sand with soft wind ripples.
+        float wBeach = smoothstep(0.34, 0.66, sc.r + (nMed - 0.5) * 0.3);
+        float ripPh = (dot(p, vec2(0.42, 0.91)) + (nMed - 0.5) * 3.0) * (6.2832 / 0.55);
+        float rip = sin(ripPh) * (1.0 - smoothstep(0.25, 0.95, fwidth(ripPh)));
+        vec3 cBeach = uBeach * (0.95 + 0.07 * nMed) * (1.0 + sandGrain * 0.18 * bladeK + rip * 0.018);
+        cBeach *= mix(vec3(0.96, 0.955, 0.94), vec3(1.03, 1.02, 0.99), nPatch);
+        // Grass thins out in tufts where the lawn meets the sand.
+        col = mix(col, cBeach, wBeach);
+        // Rock: from the map, and wherever the land is steep.
+        float steep = 1.0 - fwWorldN.y;
+        float wRock = max(smoothstep(0.38, 0.62, sc.g + (nMed - 0.5) * 0.24), smoothstep(0.2, 0.31, steep + (nFine - 0.5) * 0.05));
+        float strata = texture2D(uNoise, vec2(dot(p, vec2(0.6, 0.8)) * 0.021, vFwPos.y * 0.085)).g;
+        vec3 cRock = uRock * (0.74 + 0.38 * strata + (nFine - 0.5) * 0.22 + (nGrain - 0.5) * 0.12 * nearK);
+        cRock *= mix(vec3(1.05, 1.0, 0.92), vec3(0.94, 0.97, 1.02), nPatch);
+        // Ledges catch a little grass and lichen.
+        cRock = mix(cRock, cRock * vec3(0.86, 0.98, 0.72), smoothstep(0.55, 0.8, nMed) * (1.0 - smoothstep(0.1, 0.35, steep)) * 0.6);
+        col = mix(col, cRock, wRock);
+    }
+    #endif
 
     // First cut: a shorter, even cut with faint narrow stripes.
     float stC = fwStripes(p, vec2(0.7071, 0.7071), 1.9);
@@ -434,7 +698,7 @@ const FRAG_COLOR = /* glsl */ `
     col = mix(col, col * 0.86, seam * 0.6);
     // Putting slopes are only a few percent, so plain lighting hardly shows
     // them. Shade the green a little by how it tilts toward the sun.
-    float tilt = dot(normalize(vFwNormal).xz, uSunXZ);
+    float tilt = dot(fwWorldN.xz, uSunXZ);
     cGreen *= 1.0 + clamp(tilt * 5.0, -0.16, 0.16);
     col = mix(col, cGreen, wGreen);
 
@@ -468,6 +732,18 @@ const FRAG_COLOR = /* glsl */ `
     // Under water: a pale shelf at the shore, a dark bed further in.
     col = mix(col, mix(uShallow, uBed, smoothstep(0.0, 0.5, sb.b)), wWater);
 
+    #ifdef FW_WORLD
+    {
+        // The sea. Wet, darker sand in a band at the waterline; under the
+        // water the bed loses its red first and goes turquoise, then blue.
+        float hh = vFwPos.y;
+        float wet = 1.0 - smoothstep(0.03, 0.42, hh + (nMed - 0.5) * 0.16);
+        col *= mix(vec3(1.0), vec3(0.76, 0.75, 0.72), wet);
+        float dsea = max(-hh, 0.0);
+        col *= exp(-dsea * vec3(0.42, 0.1, 0.08));
+        col = mix(col, uSeaTint, 1.0 - exp(-dsea * 0.2));
+    }
+    #else
     // Beyond the bounds: forest floor.
     // Far outside, past the last trees, the land reads as tree tops.
     // Two scales at different angles, soft and low in contrast, so no
@@ -480,6 +756,7 @@ const FRAG_COLOR = /* glsl */ `
     vec3 cNear = uForest * (0.5 + 0.3 * nMed);
     vec3 cForest = mix(cNear, cFar, smoothstep(50.0, 140.0, outD + (nLarge - 0.5) * 50.0));
     col = mix(col, cForest, wForest * (outD > 0.0 ? 1.0 : 1.0 - wCut));
+    #endif
 
     diffuseColor.rgb = col;
 
@@ -487,6 +764,64 @@ const FRAG_COLOR = /* glsl */ `
     #ifdef FW_REAL_SHADOWS
     fwBakedK = smoothstep(uShadowArea.z * 0.72, uShadowArea.z * 0.96, distance(p, uShadowArea.xy));
     #endif
+}
+`
+
+/** The island mesh takes its normal from a map, so its light does not
+ *  change with the detail level of the mesh. */
+const FRAG_NORMAL = /* glsl */ `#include <normal_fragment_begin>
+#ifdef FW_ISLAND
+normal = normalize(mat3(viewMatrix) * fwWorldN);
+#endif`
+
+const VERT_PARS = /* glsl */ `
+varying vec3 vFwPos;
+varying vec3 vFwNormal;
+#ifdef FW_ISLAND
+uniform highp sampler2D uHeight;
+uniform vec4 uHRect;
+uniform vec2 uHSize;
+uniform vec3 uClip;
+attribute float aLevel;
+// The same bilinear height as on the CPU, so things stand on the ground.
+float fwHeightAt(vec2 w) {
+    vec2 g = clamp((w - uHRect.xy) * uHRect.z, vec2(0.0), uHSize - 1.001);
+    ivec2 i = ivec2(floor(g));
+    vec2 f = g - vec2(i);
+    float a = texelFetch(uHeight, i, 0).r;
+    float b = texelFetch(uHeight, i + ivec2(1, 0), 0).r;
+    float c = texelFetch(uHeight, i + ivec2(0, 1), 0).r;
+    float d = texelFetch(uHeight, i + ivec2(1, 1), 0).r;
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+#endif
+`
+
+/**
+ * The island mesh: rings of cells around a focus point, each ring with
+ * cells twice as large as the one inside it. A ring snaps to its own cells,
+ * so a vertex always samples the same place, and toward its outer edge it
+ * moves its odd vertices onto the grid of the next ring. So the rings join
+ * without cracks and nothing pops when the focus moves.
+ */
+const VERT_BEGIN_ISLAND = /* glsl */ `
+vec3 transformed;
+{
+    float fwS = uClip.z * exp2(aLevel);
+    vec2 fwO = floor(uClip.xy / (2.0 * fwS) + 0.5) * 2.0 * fwS;
+    vec2 fwW = fwO + position.xz * fwS;
+    float fwD = max(abs(fwW.x - uClip.x), abs(fwW.y - uClip.y)) / fwS;
+    float fwK = smoothstep(FW_MORPH0, FW_MORPH1, fwD);
+    fwW -= mod(position.xz, 2.0) * fwS * fwK;
+    float fwH = fwHeightAt(fwW);
+    vFwPos = vec3(fwW.x, fwH, fwW.y);
+    // Far away the depth buffer cannot tell the sea from a flat bed just
+    // under it. Make the bed steeper there; its colour uses the true depth.
+    if (fwH < 0.0) {
+        fwH *= 1.0 + max(distance(vFwPos, cameraPosition) - 250.0, 0.0) / 140.0;
+    }
+    transformed = vec3(fwW.x, fwH, fwW.y);
+    vFwNormal = vec3(0.0, 1.0, 0.0);
 }
 `
 
@@ -511,45 +846,71 @@ function lightsChunk(): string {
     return chunk
 }
 
-function createMaterial(
-    uniforms: TerrainUniforms,
-    main: boolean,
-    realShadows: boolean,
+export interface TerrainMaterialOptions {
+    mode: TerrainMode
+    /** Leaves out the area of the fine green patch. */
+    main: boolean
+    realShadows: boolean
     fine: boolean
+    /** Half the number of cells across a ring (island mode). */
+    ringHalf?: number
+}
+
+export function createTerrainMaterial(
+    uniforms: TerrainUniforms,
+    world: WorldUniforms | null,
+    opts: TerrainMaterialOptions
 ): THREE.MeshLambertMaterial {
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff })
     const colors: Record<string, { value: THREE.Color }> = {}
     for (const [k, v] of Object.entries(PALETTE)) {
         colors[k] = { value: v }
     }
+    const island = opts.mode === 'island'
     mat.defines = {}
-    if (main) {
+    if (opts.main) {
         mat.defines.FW_MAIN = ''
     }
-    if (realShadows) {
+    if (opts.realShadows) {
         mat.defines.FW_REAL_SHADOWS = ''
     }
-    if (fine) {
+    if (opts.fine) {
         mat.defines.FW_FINE = ''
     }
+    if (opts.mode !== 'hole') {
+        mat.defines.FW_WORLD = ''
+    }
+    if (island) {
+        const half = opts.ringHalf ?? 32
+        mat.defines.FW_ISLAND = ''
+        mat.defines.FW_MORPH0 = (half * 0.5).toFixed(1)
+        mat.defines.FW_MORPH1 = (half * 0.78).toFixed(1)
+    }
+    if (opts.mode === 'patch') {
+        // The fine hole mesh lies a little into the island mesh at its
+        // edge. There it must win.
+        mat.polygonOffset = true
+        mat.polygonOffsetFactor = -1
+        mat.polygonOffsetUnits = -2
+    }
     mat.onBeforeCompile = (shader) => {
-        Object.assign(shader.uniforms, uniforms, colors)
+        Object.assign(shader.uniforms, uniforms, colors, world ?? {})
         shader.vertexShader = shader.vertexShader
-            .replace(
-                '#include <common>',
-                '#include <common>\nvarying vec3 vFwPos;\nvarying vec3 vFwNormal;'
-            )
+            .replace('#include <common>', '#include <common>\n' + VERT_PARS)
             .replace(
                 '#include <begin_vertex>',
-                '#include <begin_vertex>\nvFwPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;\nvFwNormal = normal;'
+                island
+                    ? VERT_BEGIN_ISLAND
+                    : '#include <begin_vertex>\nvFwPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;\nvFwNormal = normal;'
             )
         shader.fragmentShader = shader.fragmentShader
             .replace('#include <common>', '#include <common>\n' + FRAG_PARS)
             .replace('#include <map_fragment>', FRAG_COLOR)
+            .replace('#include <normal_fragment_begin>', FRAG_NORMAL)
             .replace('#include <lights_fragment_begin>', lightsChunk())
     }
     mat.customProgramCacheKey = () =>
-        `fw-terrain-${main ? 1 : 0}-${realShadows ? 1 : 0}-${fine ? 1 : 0}`
+        `fw-terrain-${opts.mode}-${opts.main ? 1 : 0}-${opts.realShadows ? 1 : 0}-${opts.fine ? 1 : 0}-${opts.ringHalf ?? 0}`
     return mat
 }
 
@@ -662,6 +1023,48 @@ export function createGround(
     }
 }
 
+/** Width of the band at the edge of a hole in the island where its ground
+ *  blends into the island ground, in m. */
+export const HOLE_EDGE_BLEND = 4
+/** How far the island mesh reaches into the area of the hole mesh, in m. */
+export const HOLE_OVERLAP = 1.5
+
+/**
+ * Ground height for a hole that lies in the island: the hole inside its
+ * terrain, the island outside, and a short blend at the edge so the two
+ * meshes meet without a step.
+ */
+export function createWorldGround(
+    hole: HoleData,
+    sampler: HeightSampler,
+    island: HeightSampler
+): HeightSampler {
+    const tr = fieldRect(hole.terrain)
+    return (x, z) => {
+        const d = Math.min(x - tr.minX, tr.maxX - x, z - tr.minZ, tr.maxZ - z)
+        if (d <= 0) {
+            return island(x, z)
+        }
+        if (d >= HOLE_EDGE_BLEND) {
+            return sampler(x, z)
+        }
+        const k = smoothstep(0, HOLE_EDGE_BLEND, d)
+        const a = island(x, z)
+        return a + (sampler(x, z) - a) * k
+    }
+}
+
+export interface TerrainWorld {
+    maps: IslandMaps
+    uniforms: WorldUniforms
+}
+
+/**
+ * The terrain of one hole. Without `world` it is the hole alone, with hills
+ * around it. With `world` it is the fine mesh of a hole in the island:
+ * `ground` must then be the blended ground (createWorldGround), and the
+ * island mesh draws everything outside the terrain of the hole.
+ */
 export function createTerrain(
     hole: HoleData,
     sampler: HeightSampler,
@@ -671,7 +1074,9 @@ export function createTerrain(
     detail: THREE.Texture,
     sunDir: THREE.Vector3,
     shadowTrees: readonly Tree[],
-    realShadows: boolean
+    realShadows: boolean,
+    world: TerrainWorld | null = null,
+    shadowBoxes: readonly ShadowBox[] = []
 ): Terrain {
     const tr = fieldRect(hole.terrain)
     const gr = fieldRect(hole.greenField)
@@ -684,7 +1089,14 @@ export function createTerrain(
             out.set(-hx, 2 * e, -hz).normalize()
         }
 
-    const splat = buildSplat(hole, sampler, shadowTrees, sunDir)
+    const splat = buildSplat(
+        hole,
+        world ? ground : sampler,
+        shadowTrees,
+        shadowBoxes,
+        sunDir,
+        world ? world.maps : null
+    )
     const b = hole.bounds
     const uniforms: TerrainUniforms = {
         uSplatA: { value: splat.texA },
@@ -703,19 +1115,34 @@ export function createTerrain(
             value: new THREE.Vector2(sunDir.x, sunDir.z).normalize(),
         },
     }
+    const mode: TerrainMode = world ? 'patch' : 'hole'
 
     const group = new THREE.Group()
     const high = quality === 'high'
     const cell = hole.terrain.cellSize
     const step = cell * (high ? 1 : 2)
-    const xs = axis(tr.minX, tr.maxX, step, high ? 24 : 15, high ? 1.22 : 1.38)
-    const zs = axis(tr.minZ, tr.maxZ, step, high ? 24 : 15, high ? 1.22 : 1.38)
+    const rings = world ? 0 : high ? 24 : 15
+    let xs = axis(tr.minX, tr.maxX, step, rings, high ? 1.22 : 1.38)
+    let zs = axis(tr.minZ, tr.maxZ, step, rings, high ? 1.22 : 1.38)
+    if (world) {
+        // A skirt at the edge hides any gap to the island mesh.
+        xs = [xs[0], ...xs, xs[xs.length - 1]]
+        zs = [zs[0], ...zs, zs[zs.length - 1]]
+    }
     const inner = normalAt(Math.max(cell, 0.5))
     const outer = normalAt(6)
     const mainGeo = gridGeometry(
         xs,
         zs,
-        (x, z) => ground(x, z),
+        (x, z, i, j) => {
+            const skirt =
+                world !== null &&
+                (i === 0 ||
+                    j === 0 ||
+                    i === xs.length - 1 ||
+                    j === zs.length - 1)
+            return ground(x, z) - (skirt ? 2.5 : 0)
+        },
         (x, z, out) => {
             const inside =
                 x >= tr.minX && x <= tr.maxX && z >= tr.minZ && z <= tr.maxZ
@@ -726,10 +1153,15 @@ export function createTerrain(
             }
         }
     )
-    const mainMat = createMaterial(uniforms, true, realShadows, high)
+    const mainMat = createTerrainMaterial(
+        uniforms,
+        world ? world.uniforms : null,
+        { mode, main: true, realShadows, fine: high }
+    )
     const main = new THREE.Mesh(mainGeo, mainMat)
     main.receiveShadow = true
     main.frustumCulled = false
+    main.name = 'hole'
     group.add(main)
 
     let patchGeo: THREE.BufferGeometry | null = null
@@ -759,7 +1191,7 @@ export function createTerrain(
                     j === 0 ||
                     i === pxs.length - 1 ||
                     j === pzs.length - 1
-                return sampler(x, z) - (skirt ? 0.4 : 0)
+                return ground(x, z) - (skirt ? 0.4 : 0)
             },
             (x, z, out) => {
                 // Stay inside the field so the normals use the fine data.
@@ -771,7 +1203,11 @@ export function createTerrain(
                 )
             }
         )
-        patchMat = createMaterial(uniforms, false, realShadows, high)
+        patchMat = createTerrainMaterial(
+            uniforms,
+            world ? world.uniforms : null,
+            { mode, main: false, realShadows, fine: high }
+        )
         const patch = new THREE.Mesh(patchGeo, patchMat)
         patch.receiveShadow = true
         group.add(patch)
@@ -788,6 +1224,151 @@ export function createTerrain(
             patchMat?.dispose()
             splat.texA.dispose()
             splat.texB.dispose()
+        },
+    }
+}
+
+// ---------------------------------------------------------------------
+// The island mesh
+
+export interface IslandTerrain {
+    group: THREE.Group
+    /** The island maps with the splat names of a hole, for the water and
+     *  other users of TerrainUniforms. */
+    uniforms: TerrainUniforms
+    world: WorldUniforms
+    /** Moves the rings. `reach` is the distance from the camera to the
+     *  ground it looks at; from high up the cells get larger. */
+    setFocus(x: number, z: number, reach: number): void
+    /** The terrain rectangle of the current hole, or null. */
+    setHoleRect(
+        rect: { minX: number; minZ: number; maxX: number; maxZ: number } | null
+    ): void
+    dispose(): void
+}
+
+export function createIslandTerrain(
+    maps: IslandMaps,
+    quality: Quality,
+    noise: THREE.Texture,
+    detail: THREE.Texture,
+    sunDir: THREE.Vector3,
+    realShadows: boolean
+): IslandTerrain {
+    const high = quality === 'high'
+    const half = high ? 48 : 32
+    const levels = 6
+    const cell = maps.island.terrain.cellSize
+    const hole = half / 2 - 2
+
+    // One geometry for all rings. A vertex is (column, 0, row) in cells of
+    // its ring, plus the ring number.
+    const pos: number[] = []
+    const lvl: number[] = []
+    const idx: number[] = []
+    const side = 2 * half + 1
+    for (let l = 0; l < levels; l++) {
+        const base = pos.length / 3
+        for (let j = -half; j <= half; j++) {
+            for (let i = -half; i <= half; i++) {
+                pos.push(i, 0, j)
+                lvl.push(l)
+            }
+        }
+        for (let j = -half; j < half; j++) {
+            for (let i = -half; i < half; i++) {
+                // The finer ring covers the middle.
+                if (l > 0 && i >= -hole && i < hole && j >= -hole && j < hole) {
+                    continue
+                }
+                const a = base + (j + half) * side + (i + half)
+                const b = a + 1
+                const c = a + side
+                const d = c + 1
+                idx.push(a, c, b, b, c, d)
+            }
+        }
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    const nor = new Float32Array(pos.length)
+    for (let i = 1; i < nor.length; i += 3) {
+        nor[i] = 1
+    }
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3))
+    geo.setAttribute('aLevel', new THREE.Float32BufferAttribute(lvl, 1))
+    geo.setIndex(idx)
+
+    const uniforms: TerrainUniforms = {
+        uSplatA: { value: maps.texA },
+        uSplatB: { value: maps.texB },
+        uNoise: { value: noise },
+        uDetail: { value: detail },
+        uSplatRect: { value: maps.splatRect },
+        uBounds: { value: new THREE.Vector4(0, 0, 0, 0) },
+        uGreenRect: { value: new THREE.Vector4(1, 1, 0, 0) },
+        uShadowArea: { value: new THREE.Vector3(0, 0, 1) },
+        uSunXZ: {
+            value: new THREE.Vector2(sunDir.x, sunDir.z).normalize(),
+        },
+    }
+    const world: WorldUniforms = {
+        uIsleC: { value: maps.texC },
+        uIsleD: { value: maps.texD },
+        uIsleRect: { value: maps.splatRect },
+        uIsleN: { value: maps.texN },
+        uIsleNRect: { value: maps.nRect },
+        uHoleRect: { value: new THREE.Vector4(1, 1, 0, 0) },
+        uHeight: { value: maps.texHeight },
+        uHRect: { value: maps.hRect },
+        uHSize: { value: maps.hSize },
+        uClip: { value: new THREE.Vector3(0, 0, cell) },
+    }
+    const mat = createTerrainMaterial(uniforms, world, {
+        mode: 'island',
+        main: false,
+        realShadows,
+        fine: high,
+        ringHalf: half,
+    })
+    const mesh = new THREE.Mesh(geo, mat)
+    mesh.receiveShadow = true
+    mesh.frustumCulled = false
+    mesh.name = 'island'
+    const group = new THREE.Group()
+    group.add(mesh)
+
+    let step = 0
+    return {
+        group,
+        uniforms,
+        world,
+        setFocus(x, z, reach) {
+            // A cell should stay a few pixels wide where the camera looks.
+            const want = Math.log2(Math.max(reach, 1) / 640)
+            // Change the size only when it is clearly needed.
+            if (want > step + 0.7) {
+                step = Math.min(4, Math.floor(want + 0.3))
+            } else if (want < step - 0.7) {
+                step = Math.max(0, Math.ceil(want - 0.3))
+            }
+            world.uClip.value.set(x, z, cell * 2 ** Math.max(0, step))
+        },
+        setHoleRect(rect) {
+            if (rect) {
+                world.uHoleRect.value.set(
+                    rect.minX + HOLE_OVERLAP,
+                    rect.minZ + HOLE_OVERLAP,
+                    rect.maxX - HOLE_OVERLAP,
+                    rect.maxZ - HOLE_OVERLAP
+                )
+            } else {
+                world.uHoleRect.value.set(1, 1, 0, 0)
+            }
+        },
+        dispose() {
+            geo.dispose()
+            mat.dispose()
         },
     }
 }

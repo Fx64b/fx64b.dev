@@ -61,7 +61,7 @@ function distToSegment(p: Vec2, a: Vec2, b: Vec2): number {
 }
 
 /** Vertex-coloured boxes and posts merged into one geometry. */
-class Builder {
+export class Builder {
     private pos: number[] = []
     private col: number[] = []
     private readonly m = new THREE.Matrix4()
@@ -138,7 +138,7 @@ class Builder {
 }
 
 /** A rounded boulder with smooth normals and a little colour variation. */
-function rockGeometry(detail: number): THREE.BufferGeometry {
+export function rockGeometry(detail: number): THREE.BufferGeometry {
     const base = new THREE.IcosahedronGeometry(1, detail)
     const p = base.attributes.position
     const col: number[] = []
@@ -168,7 +168,7 @@ function rockGeometry(detail: number): THREE.BufferGeometry {
 }
 
 /** A flower on a short stem: a small head of six petals, a yellow eye. */
-function flowerGeometry(): THREE.BufferGeometry {
+export function flowerGeometry(): THREE.BufferGeometry {
     const pos: number[] = []
     const col: number[] = []
     const nor: number[] = []
@@ -258,7 +258,7 @@ function tuftGeometry(): THREE.BufferGeometry {
 }
 
 /** A reed: a thin, tapering leaf that bends over a little. */
-function reedGeometry(): THREE.BufferGeometry {
+export function reedGeometry(): THREE.BufferGeometry {
     const pos: number[] = []
     const col: number[] = []
     const nor: number[] = []
@@ -303,7 +303,7 @@ function reedGeometry(): THREE.BufferGeometry {
  * Small plants: they sway a little, and shrink to nothing over a band of
  * distance, so they never turn into flickering specks far away.
  */
-function plantMaterial(
+export function plantMaterial(
     time: { value: number },
     fadeStart: number,
     fadeEnd: number,
@@ -362,6 +362,15 @@ function plantMaterial(
     return mat
 }
 
+/** What to leave out for a hole that lies in the island: the island has
+ *  its own shrubs, flowers, reeds and tee furniture. */
+export interface DecorOptions {
+    /** Only the yardage posts and the tufts of long grass. */
+    golfOnly?: boolean
+    /** False where nothing may stand (sand, rock, paths, buildings). */
+    allow?: (x: number, z: number) => boolean
+}
+
 export function createDecor(
     hole: HoleData,
     ground: HeightSampler,
@@ -369,8 +378,11 @@ export function createDecor(
     time: { value: number },
     noise: THREE.Texture,
     castShadows: boolean,
-    coverage: boolean
+    coverage: boolean,
+    opts: DecorOptions = {}
 ): Decor {
+    const golfOnly = opts.golfOnly === true
+    const allow = opts.allow ?? (() => true)
     const group = new THREE.Group()
     for (const k of Object.keys(decorPlaces)) {
         delete decorPlaces[k]
@@ -404,7 +416,7 @@ export function createDecor(
         z < b.maxZ - margin
     /** Rough at the point and all around it. */
     const deepRough = (x: number, z: number, r: number) => {
-        if (surf(x, z) !== ROUGH) {
+        if (surf(x, z) !== ROUGH || !allow(x, z)) {
             return false
         }
         for (let i = 0; i < 8; i++) {
@@ -438,7 +450,7 @@ export function createDecor(
     const tint = new THREE.Color()
 
     // --- Shrubs and rocks beside the trees, where the rough is deep.
-    {
+    if (!golfOnly) {
         const rnd = stream(1)
         const shrubs: FoliageSpot[][] = [[], []]
         const rocks: { x: number; z: number; s: number }[] = []
@@ -537,7 +549,7 @@ export function createDecor(
     }
 
     // --- Wildflowers: a few loose patches in the deep rough.
-    {
+    if (!golfOnly) {
         const rnd = stream(2)
         const patches = high ? 14 : 6
         const perPatch = high ? 90 : 36
@@ -651,7 +663,7 @@ export function createDecor(
     }
 
     // --- Reeds: loose clumps at the edge of the water, away from the play.
-    if (hole.water.length > 0) {
+    if (hole.water.length > 0 && !golfOnly) {
         const rnd = stream(3)
         const reeds: { x: number; y: number; z: number; h: number }[] = []
         const max = high ? 700 : 260
@@ -759,14 +771,17 @@ export function createDecor(
         const WOOD = 0x8a6a48
         const WOOD_DARK = 0x6f5338
         const IRON = 0x2f3331
-        for (const [side, back] of [
-            [1, 1.5],
-            [-1, 1.5],
-            [1, 4],
-            [-1, 4],
-            [1, 7],
-            [-1, 7],
-        ]) {
+        const benchSpots = golfOnly
+            ? []
+            : [
+                  [1, 1.5],
+                  [-1, 1.5],
+                  [1, 4],
+                  [-1, 4],
+                  [1, 7],
+                  [-1, 7],
+              ]
+        for (const [side, back] of benchSpots) {
             const off = 5.6
             const x = hole.tee.x - dz * side * off - dx * back
             const z = hole.tee.z + dx * side * off - dz * back
@@ -905,6 +920,7 @@ export function createDecor(
                         const ps = surf(px, pz)
                         if (
                             (ps === ROUGH || ps === FIRST_CUT) &&
+                            allow(px, pz) &&
                             inBounds(px, pz, 1) &&
                             !nearTrunk(px, pz, 1.2)
                         ) {

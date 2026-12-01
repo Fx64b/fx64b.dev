@@ -1,146 +1,149 @@
 /*
  * Dev page for the renderer (dev-render.html). Not part of the game build.
- * Keys: 1 tee, 2 fairway, 3 approach, 4 flight, 5 overview, 6 green,
- * G glide to the next spot, Q quality, R aim ring, arrows aim.
+ *
+ * It shows the island. Walk with W A S D, turn with the arrow keys or by
+ * dragging, F toggles a fast flying mode (R and V go up and down).
+ * 1 to 9 play that hole (golf views: T tee, Y fairway, U approach, I green,
+ * O overview, P flight), 0 goes back to walking. Q changes the quality.
+ *
+ * Parameters: ?quality=low, ?hole=test (the test hole alone, without the
+ * island), ?seed=... (a generated hole alone).
  */
 import { generateHole } from '../../course'
+import { generateIsland } from '../../island'
 import type { HoleData, Vec3 } from '../../shared/hole'
-import { decorPlaces } from '../decor'
+import type { IslandData } from '../../shared/island'
+import { EYE_HEIGHT } from '../cameraRig'
 import { type Quality, type Renderer, createRenderer } from '../index'
 import { createTestHole } from './testHole'
 
-type View =
-    'tee' | 'fairway' | 'approach' | 'flight' | 'overview' | 'green' | 'custom'
+type GolfView = 'tee' | 'fairway' | 'approach' | 'green' | 'overview' | 'flight'
 
-// ?seed=2026-11-27 loads a hole from the real generator instead.
 const params = new URLSearchParams(location.search)
 const seed = params.get('seed')
-const hole: HoleData = seed ? generateHole(seed) : createTestHole()
+const alone = params.get('hole') === 'test' || seed !== null
+const island: IslandData | null = alone ? null : generateIsland()
 let quality: Quality = params.get('quality') === 'low' ? 'low' : 'high'
 let canvas = document.getElementById('view') as HTMLCanvasElement
 let renderer: Renderer = createRenderer(canvas, { quality })
 const hud = document.getElementById('hud')!
 
-let view: View = 'tee'
-let aimOffset = 0
+let hole: HoleData | null = alone
+    ? seed
+        ? generateHole(seed)
+        : createTestHole()
+    : null
+let golfView: GolfView = 'tee'
+let exploring = !alone
 let flightT = 0
-let flightAuto = true
 let paused = false
 let dirty = true
+let buildMs = 0
+let holeMs = 0
+
+// The walker.
+const walker = {
+    x: island ? island.spawn.position.x : 0,
+    z: island ? island.spawn.position.z : 0,
+    lift: 0,
+    yaw: island ? island.spawn.heading : 0,
+    pitch: 0,
+    fly: false,
+}
+const keys = new Set<string>()
 
 const spot = (x: number, z: number): Vec3 => ({
     x,
     y: renderer.groundHeight(x, z),
     z,
 })
-// Points along the line of play (tee, centre line, pin), by distance.
-const linePts = [hole.tee, ...hole.centerline, hole.pin].filter(
-    (p, i, all) =>
-        i === 0 || Math.hypot(p.x - all[i - 1].x, p.z - all[i - 1].z) > 0.5
-)
-const lineLen = linePts.reduce(
-    (sum, p, i) =>
-        i === 0
-            ? 0
-            : sum + Math.hypot(p.x - linePts[i - 1].x, p.z - linePts[i - 1].z),
-    0
-)
-function along(dist: number): Vec3 {
-    let left = Math.min(Math.max(dist, 0), lineLen)
-    for (let i = 1; i < linePts.length; i++) {
-        const a = linePts[i - 1]
-        const b = linePts[i]
+
+function linePoints(h: HoleData) {
+    return [h.tee, ...h.centerline, h.pin].filter(
+        (p, i, all) =>
+            i === 0 || Math.hypot(p.x - all[i - 1].x, p.z - all[i - 1].z) > 0.5
+    )
+}
+function lineLength(h: HoleData): number {
+    const pts = linePoints(h)
+    let sum = 0
+    for (let i = 1; i < pts.length; i++) {
+        sum += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z)
+    }
+    return sum
+}
+function along(h: HoleData, dist: number): Vec3 {
+    const pts = linePoints(h)
+    let left = Math.min(Math.max(dist, 0), lineLength(h))
+    for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1]
+        const b = pts[i]
         const seg = Math.hypot(b.x - a.x, b.z - a.z)
-        if (left <= seg || i === linePts.length - 1) {
+        if (left <= seg || i === pts.length - 1) {
             const t = Math.min(1, left / seg)
             return spot(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t)
         }
         left -= seg
     }
-    return { ...hole.pin }
-}
-const spots: Record<'tee' | 'fairway' | 'approach' | 'green', () => Vec3> = {
-    tee: () => ({ ...hole.tee }),
-    fairway: () => along(lineLen * 0.5),
-    approach: () => along(lineLen - 48),
-    green: () => along(lineLen - 9),
+    return { ...h.pin }
 }
 const aimAt = (from: Vec3, to: Vec3) => Math.atan2(to.z - from.z, to.x - from.x)
-// From the tee, aim down the line of play; elsewhere, at the pin.
-const driveTarget = () => (lineLen < 230 ? hole.pin : along(210))
-const aimFor = (name: 'tee' | 'fairway' | 'approach' | 'green', p: Vec3) => {
-    const target = name === 'tee' ? driveTarget() : hole.pin
-    return aimAt(p, target) + aimOffset
-}
 
-// A simple shot for the flight view: a parabola from the tee.
-const FLIGHT = {
-    time: 6.2,
-    carry: Math.min(205, lineLen * 0.92),
-    apex: Math.min(27, lineLen * 0.14),
-}
-function flightState(t: number): { pos: Vec3; vel: Vec3 } {
-    const k = Math.min(Math.max(t / FLIGHT.time, 0), 1)
-    const tee = hole.tee
-    const a = aimAt(tee, driveTarget())
-    const d = FLIGHT.carry * k
-    const x = tee.x + Math.cos(a) * d
-    const z = tee.z + Math.sin(a) * d
-    const groundY = renderer.groundHeight(x, z)
-    const y = Math.max(groundY, tee.y + 4 * FLIGHT.apex * k * (1 - k))
-    const v = FLIGHT.carry / FLIGHT.time
+function flightState(h: HoleData, t: number): { pos: Vec3; vel: Vec3 } {
+    const len = lineLength(h)
+    const time = 6.2
+    const carry = Math.min(205, len * 0.92)
+    const apex = Math.min(27, len * 0.14)
+    const k = Math.min(Math.max(t / time, 0), 1)
+    const a = aimAt(h.tee, len < 230 ? h.pin : along(h, 210))
+    const d = carry * k
+    const x = h.tee.x + Math.cos(a) * d
+    const z = h.tee.z + Math.sin(a) * d
+    const y = Math.max(
+        renderer.groundHeight(x, z),
+        h.tee.y + 4 * apex * k * (1 - k)
+    )
+    const v = carry / time
     return {
         pos: { x, y, z },
         vel: {
             x: Math.cos(a) * v,
-            y: (4 * FLIGHT.apex * (1 - 2 * k)) / FLIGHT.time,
+            y: (4 * apex * (1 - 2 * k)) / time,
             z: Math.sin(a) * v,
         },
     }
 }
 
-// The flight as recorded samples (60 per second) plus a short roll, with a
-// little sideways drift as if the wind pushed the ball.
-function flightSamples(): Vec3[] {
-    const out: Vec3[] = []
-    const a = aimAt(hole.tee, driveTarget())
-    const sx = -Math.sin(a)
-    const sz = Math.cos(a)
-    const n = Math.round(FLIGHT.time * 60)
-    for (let i = 0; i <= n; i++) {
-        const k = i / n
-        const s = flightState(k * FLIGHT.time).pos
-        const drift = 9 * k * k
-        const x = s.x + sx * drift
-        const z = s.z + sz * drift
-        out.push({ x, y: Math.max(s.y, renderer.groundHeight(x, z)), z })
+function applyGolf(snap: boolean) {
+    if (!hole) {
+        return
     }
-    const end = out[out.length - 1]
-    for (let i = 1; i <= 90; i++) {
-        const d = 14 * (1 - (1 - i / 90) ** 2)
-        const x = end.x + Math.cos(a) * d + sx * d * 0.1
-        const z = end.z + Math.sin(a) * d + sz * d * 0.1
-        out.push({ x, y: renderer.groundHeight(x, z), z })
-    }
-    return out
-}
-
-function applyView(snap: boolean) {
-    if (view === 'overview') {
-        renderer.setBall(hole.tee, true)
+    const h = hole
+    const len = lineLength(h)
+    if (golfView === 'overview') {
+        renderer.setBall(h.tee, true)
         renderer.setAimRing(null)
         renderer.cameraOverview()
         return
     }
-    if (view === 'flight' || view === 'custom') {
+    if (golfView === 'flight') {
         return
     }
-    const p = spots[view]()
-    const a = aimFor(view, p)
+    const p =
+        golfView === 'tee'
+            ? { ...h.tee }
+            : golfView === 'fairway'
+              ? along(h, len * 0.5)
+              : golfView === 'approach'
+                ? along(h, len - 48)
+                : along(h, len - 9)
+    const target =
+        golfView === 'tee' ? (len < 230 ? h.pin : along(h, 210)) : h.pin
+    const a = aimAt(p, target)
     renderer.setBall(p, true)
-    const carry = view === 'tee' ? 215 : view === 'fairway' ? 145 : 0
+    const carry = golfView === 'tee' ? 215 : golfView === 'fairway' ? 145 : 0
     renderer.setAimRing(
-        carry > 0
+        carry > 0 && carry < len
             ? spot(p.x + Math.cos(a) * carry, p.z + Math.sin(a) * carry)
             : null
     )
@@ -150,36 +153,77 @@ function applyView(snap: boolean) {
     renderer.cameraAddress(p, a)
 }
 
-function setView(next: View, opts: { t?: number } = {}) {
-    if (next === 'custom') {
-        return
-    }
-    view = next
-    aimOffset = 0
-    if (next === 'flight') {
+function setGolfView(view: GolfView, t?: number) {
+    golfView = view
+    exploring = false
+    renderer.setMode('golf')
+    if (view === 'flight' && hole) {
+        const h = hole
         renderer.setAimRing(null)
-        // Replay from the address so the chase camera is settled.
-        const tee = hole.tee
-        const a = aimAt(tee, driveTarget())
-        renderer.cameraGlideTo(tee, a, 0)
-        renderer.cameraAddress(tee, a)
+        const a = aimAt(h.tee, lineLength(h) < 230 ? h.pin : along(h, 210))
+        renderer.cameraGlideTo(h.tee, a, 0)
+        renderer.cameraAddress(h.tee, a)
         renderer.update(0)
-        flightAuto = opts.t === undefined
         flightT = 0
-        if (opts.t !== undefined) {
-            const dt = 1 / 60
-            while (flightT < opts.t) {
-                flightT += dt
-                const s = flightState(flightT)
-                renderer.setBall(s.pos, true)
-                renderer.cameraFollow(s.pos, s.vel)
-                renderer.update(dt)
-            }
+        const end = t ?? 0
+        while (flightT < end) {
+            flightT += 1 / 60
+            const s = flightState(h, flightT)
+            renderer.setBall(s.pos, true)
+            renderer.cameraFollow(s.pos, s.vel)
+            renderer.update(1 / 60)
         }
         return
     }
-    applyView(true)
+    applyGolf(true)
     renderer.update(0)
+}
+
+/** Play a hole of the island (1 to 9). */
+function playHole(number: number, view: GolfView = 'tee') {
+    if (!island) {
+        return
+    }
+    const ih = island.holes.find((h) => h.number === number)
+    if (!ih) {
+        return
+    }
+    const t0 = performance.now()
+    hole = ih.hole
+    renderer.setHole(ih.hole)
+    holeMs = performance.now() - t0
+    setGolfView(view)
+}
+
+function applyWalk() {
+    const g = renderer.groundHeight(walker.x, walker.z)
+    renderer.setWalkView(
+        {
+            x: walker.x,
+            y: Math.max(g, 0) + EYE_HEIGHT + walker.lift,
+            z: walker.z,
+        },
+        walker.yaw,
+        walker.pitch
+    )
+}
+
+function explore() {
+    exploring = true
+    renderer.setMode('explore')
+    applyWalk()
+    renderer.update(0)
+}
+
+function build() {
+    const t0 = performance.now()
+    if (island) {
+        renderer.setIsland(island)
+    }
+    if (hole) {
+        renderer.setHole(hole)
+    }
+    buildMs = performance.now() - t0
 }
 
 function setQuality(q: Quality) {
@@ -191,67 +235,104 @@ function setQuality(q: Quality) {
     canvas.replaceWith(fresh)
     canvas = fresh
     renderer = createRenderer(canvas, { quality })
-    renderer.setHole(hole)
+    build()
     resize()
-    setView(view)
+    if (exploring) {
+        explore()
+    } else {
+        setGolfView(golfView)
+    }
 }
 
 function resize() {
     renderer.resize(window.innerWidth, window.innerHeight, devicePixelRatio)
 }
 
-function glideNext() {
-    const order: View[] = ['tee', 'fairway', 'approach', 'green']
-    const i = order.indexOf(view)
-    const next = order[(i + 1) % order.length] as
-        'tee' | 'fairway' | 'approach' | 'green'
-    view = next
-    aimOffset = 0
-    const p = spots[next]()
-    renderer.setBall(p, true)
-    renderer.setAimRing(null)
-    renderer.cameraGlideTo(p, aimFor(next, p), 1.6)
-}
-
 window.addEventListener('resize', resize)
 window.addEventListener('keydown', (e) => {
-    const map: Record<string, View> = {
-        '1': 'tee',
-        '2': 'fairway',
-        '3': 'approach',
-        '4': 'flight',
-        '5': 'overview',
-        '6': 'green',
+    keys.add(e.key.toLowerCase())
+    const golfKeys: Record<string, GolfView> = {
+        t: 'tee',
+        y: 'fairway',
+        u: 'approach',
+        i: 'green',
+        o: 'overview',
+        p: 'flight',
     }
-    if (map[e.key]) {
-        setView(map[e.key])
+    if (e.key >= '1' && e.key <= '9' && island) {
+        playHole(Number(e.key))
+    } else if (e.key === '0' && island) {
+        explore()
+    } else if (golfKeys[e.key] && hole) {
+        setGolfView(golfKeys[e.key])
     } else if (e.key === 'q') {
         setQuality(quality === 'high' ? 'low' : 'high')
-    } else if (e.key === 'g') {
-        glideNext()
-    } else if (e.key === 'p') {
-        paused = !paused
-    } else if (e.key === 'ArrowLeft') {
-        aimOffset -= 0.02
-    } else if (e.key === 'ArrowRight') {
-        aimOffset += 0.02
+    } else if (e.key === 'f') {
+        walker.fly = !walker.fly
+    }
+})
+window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()))
+let drag: { x: number; y: number } | null = null
+window.addEventListener('pointerdown', (e) => {
+    if ((e.target as HTMLElement).tagName === 'CANVAS') {
+        drag = { x: e.clientX, y: e.clientY }
+    }
+})
+window.addEventListener('pointerup', () => (drag = null))
+window.addEventListener('pointermove', (e) => {
+    if (drag && exploring) {
+        walker.yaw += (e.clientX - drag.x) * 0.004
+        walker.pitch = Math.min(
+            1.4,
+            Math.max(-1.4, walker.pitch - (e.clientY - drag.y) * 0.004)
+        )
+        drag = { x: e.clientX, y: e.clientY }
     }
 })
 document
     .querySelectorAll<HTMLButtonElement>('button[data-view]')
     .forEach((b) => {
-        b.addEventListener('click', () => setView(b.dataset.view as View))
+        b.addEventListener('click', () => {
+            const v = b.dataset.view as GolfView | 'walk'
+            if (v === 'walk') {
+                explore()
+            } else if (hole) {
+                setGolfView(v)
+            } else {
+                playHole(1, v)
+            }
+        })
     })
 document.getElementById('btn-quality')?.addEventListener('click', () => {
     setQuality(quality === 'high' ? 'low' : 'high')
 })
-document.getElementById('btn-glide')?.addEventListener('click', glideNext)
 
-const t0 = performance.now()
-renderer.setHole(hole)
-const buildMs = performance.now() - t0
+build()
 resize()
-setView((params.get('view') as View) || 'tee')
+if (island) {
+    explore()
+} else {
+    setGolfView((params.get('view') as GolfView) || 'tee')
+}
+
+function moveWalker(dt: number) {
+    const turn =
+        (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0)
+    const look = (keys.has('arrowup') ? 1 : 0) - (keys.has('arrowdown') ? 1 : 0)
+    walker.yaw += turn * dt * 1.6
+    walker.pitch = Math.min(1.4, Math.max(-1.4, walker.pitch + look * dt))
+    const f = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0)
+    const s = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0)
+    const speed = walker.fly ? 60 + walker.lift : keys.has('shift') ? 9 : 4
+    walker.x +=
+        (Math.cos(walker.yaw) * f - Math.sin(walker.yaw) * s) * speed * dt
+    walker.z +=
+        (Math.sin(walker.yaw) * f + Math.cos(walker.yaw) * s) * speed * dt
+    if (walker.fly) {
+        const up = (keys.has('r') ? 1 : 0) - (keys.has('v') ? 1 : 0)
+        walker.lift = Math.max(0, walker.lift + up * dt * (20 + walker.lift))
+    }
+}
 
 let last = performance.now()
 let fps = 60
@@ -260,23 +341,19 @@ function frame(now: number) {
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
     if (!paused) {
-        if (view === 'flight') {
-            if (flightAuto) {
-                flightT += dt
-                if (flightT > FLIGHT.time + 2) {
-                    flightT = 0
-                }
-                if (flightT < dt * 1.5) {
-                    const tee = hole.tee
-                    const a = aimAt(tee, driveTarget())
-                    renderer.cameraGlideTo(tee, a, 0)
-                }
+        if (exploring) {
+            moveWalker(dt)
+            applyWalk()
+        } else if (hole && golfView === 'flight') {
+            flightT += dt
+            if (flightT > 8.2) {
+                setGolfView('flight')
             }
-            const s = flightState(flightT)
+            const s = flightState(hole, flightT)
             renderer.setBall(s.pos, true)
             renderer.cameraFollow(s.pos, s.vel)
-        } else if (view !== 'overview') {
-            applyView(false)
+        } else if (golfView !== 'overview') {
+            applyGolf(false)
         }
         renderer.update(dt)
     }
@@ -289,9 +366,10 @@ function frame(now: number) {
     if (frames++ % 20 === 0) {
         const s = renderer.stats()
         hud.textContent =
-            `${view} | ${quality} | ${fps.toFixed(0)} fps | ` +
+            `${exploring ? 'walk' : golfView} | ${quality} | ${fps.toFixed(0)} fps | ` +
             `${s.drawCalls} calls | ${(s.triangles / 1000).toFixed(0)}k tris | ` +
-            `build ${buildMs.toFixed(0)} ms`
+            `build ${buildMs.toFixed(0)} ms | ` +
+            `${walker.x.toFixed(0)}, ${walker.z.toFixed(0)}`
     }
     requestAnimationFrame(frame)
 }
@@ -300,55 +378,75 @@ requestAnimationFrame(frame)
 declare global {
     interface Window {
         __resortDev: {
-            hole: HoleData
-            setView: typeof setView
+            island: IslandData | null
+            hole(): HoleData | null
+            /** Stand at a place and look: angles in degrees; `lift` is the
+             *  height of the eye above normal eye height. */
+            walk(
+                x: number,
+                z: number,
+                yawDeg: number,
+                pitchDeg?: number,
+                lift?: number
+            ): void
+            /** Stand at a place and look at another place. */
+            lookAt(
+                x: number,
+                z: number,
+                tx: number,
+                tz: number,
+                lift?: number,
+                pitchDeg?: number
+            ): void
+            /** Play a hole of the island in a golf view. */
+            play(number: number, view?: GolfView, t?: number): void
+            setGolfView: typeof setGolfView
             setQuality: typeof setQuality
             /** Advance the animation clock without waiting. */
-            /** Address view from any spot toward a target. */
-            lookFrom(x: number, z: number, tx: number, tz: number): void
-            /** Ball on the green: dist metres from the pin, at an angle. */
-            putt(dist: number, angleDeg: number, aimOffsetDeg?: number): void
-            /** Slope (rise over run) of the ground at a point. */
-            slopeAt(x: number, z: number): number
-            /** Show the shot trail: mid flight, from the next address
-             *  position, or from the tee. */
-            trail(mode: 'flight' | 'next' | 'tee', t?: number): void
             step(seconds: number): void
-            /** Continue the chase-camera flight to time t (seconds) in
-             *  steps of 1/60 s, for frame sequences. Call
-             *  setView('flight', { t }) first. */
-            flightTo(t: number): void
             pause(on: boolean): void
             /** Draw one frame while paused. */
             draw(): void
-            /** Where the decoration was put, by kind. */
-            decor: typeof decorPlaces
             stats(): ReturnType<Renderer['stats']>
+            buildMs(): number
+            /** Time of the last setHole on the island, in ms. */
+            holeMs(): number
             renderer(): Renderer
             ready: boolean
         }
     }
 }
 window.__resortDev = {
-    hole,
-    setView,
+    island,
+    hole: () => hole,
+    walk(x, z, yawDeg, pitchDeg = 0, lift = 0) {
+        walker.x = x
+        walker.z = z
+        walker.yaw = (yawDeg * Math.PI) / 180
+        walker.pitch = (pitchDeg * Math.PI) / 180
+        walker.lift = lift
+        explore()
+    },
+    lookAt(x, z, tx, tz, lift = 0, pitchDeg = 0) {
+        walker.x = x
+        walker.z = z
+        walker.yaw = Math.atan2(tz - z, tx - x)
+        walker.pitch = (pitchDeg * Math.PI) / 180
+        walker.lift = lift
+        explore()
+    },
+    play(number, view = 'tee', t) {
+        playHole(number, view)
+        if (view === 'flight') {
+            setGolfView('flight', t ?? 2.5)
+        }
+    },
+    setGolfView,
     setQuality,
     step(seconds) {
         const n = Math.ceil(seconds * 60)
         for (let i = 0; i < n; i++) {
             renderer.update(1 / 60)
-        }
-    },
-    flightTo(t) {
-        view = 'flight'
-        flightAuto = false
-        const dt = 1 / 60
-        while (flightT < t - 1e-6) {
-            flightT += dt
-            const s = flightState(flightT)
-            renderer.setBall(s.pos, true)
-            renderer.cameraFollow(s.pos, s.vel)
-            renderer.update(dt)
         }
     },
     pause(on) {
@@ -357,78 +455,9 @@ window.__resortDev = {
     draw() {
         dirty = true
     },
-    lookFrom(x, z, tx, tz) {
-        view = 'overview'
-        const p = spot(x, z)
-        renderer.setBall(p, true)
-        renderer.setAimRing(null)
-        const a = Math.atan2(tz - z, tx - x)
-        renderer.cameraGlideTo(p, a, 0)
-        renderer.cameraAddress(p, a)
-        view = 'custom'
-    },
-    putt(dist, angleDeg, aimOffsetDeg = 0) {
-        const a = (angleDeg * Math.PI) / 180
-        const p = spot(
-            hole.pin.x + Math.cos(a) * dist,
-            hole.pin.z + Math.sin(a) * dist
-        )
-        const aim = aimAt(p, hole.pin) + (aimOffsetDeg * Math.PI) / 180
-        view = 'custom'
-        renderer.setBall(p, true)
-        renderer.setAimRing(null)
-        renderer.cameraGlideTo(p, aim, 0)
-        renderer.cameraAddress(p, aim)
-    },
-    slopeAt(x, z) {
-        const e = 0.5
-        return Math.hypot(
-            renderer.groundHeight(x + e, z) - renderer.groundHeight(x - e, z),
-            renderer.groundHeight(x, z + e) - renderer.groundHeight(x, z - e)
-        )
-    },
-    trail(mode, t = 0.55) {
-        const pts = flightSamples()
-        renderer.setAimRing(null)
-        renderer.setTrail(pts)
-        view = 'custom'
-        const tee = hole.tee
-        if (mode === 'flight') {
-            // Replay to a point in the flight with the chase camera.
-            const a = aimAt(tee, driveTarget())
-            renderer.cameraGlideTo(tee, a, 0)
-            renderer.cameraAddress(tee, a)
-            renderer.update(0)
-            const upTo = Math.floor(t * (pts.length - 1))
-            for (let i = 1; i <= upTo; i++) {
-                const p = pts[i]
-                const q = pts[i - 1]
-                renderer.setBall(p, true)
-                renderer.setTrailProgress(i / (pts.length - 1))
-                renderer.cameraFollow(p, {
-                    x: (p.x - q.x) * 60,
-                    y: (p.y - q.y) * 60,
-                    z: (p.z - q.z) * 60,
-                })
-                renderer.update(1 / 60)
-            }
-        } else if (mode === 'next') {
-            // The next address position, at the end of the trail.
-            const end = pts[pts.length - 1]
-            renderer.setBall(end, true)
-            const a = aimAt(end, hole.pin)
-            renderer.cameraGlideTo(end, a, 0)
-            renderer.cameraAddress(end, a)
-        } else {
-            // Back on the tee, looking down the line at the whole trail.
-            renderer.setBall(tee, true)
-            const a = aimAt(tee, driveTarget())
-            renderer.cameraGlideTo(tee, a, 0)
-            renderer.cameraAddress(tee, a)
-        }
-    },
-    decor: decorPlaces,
     stats: () => renderer.stats(),
+    buildMs: () => buildMs,
+    holeMs: () => holeMs,
     renderer: () => renderer,
     ready: true,
 }

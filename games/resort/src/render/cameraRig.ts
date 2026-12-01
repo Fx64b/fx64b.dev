@@ -44,7 +44,7 @@ export class CameraRig {
     private time = 0
 
     constructor() {
-        this.camera = new THREE.PerspectiveCamera(55, 16 / 9, 0.12, 6000)
+        this.camera = new THREE.PerspectiveCamera(55, 16 / 9, 0.12, 12000)
     }
 
     setHole(

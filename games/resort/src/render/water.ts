@@ -20,7 +20,10 @@ export function createWater(
     sky: SkyUniforms,
     terrain: TerrainUniforms,
     time: { value: number },
-    ripples: boolean
+    ripples: boolean,
+    /** Island water: brighter, and the sheet is the outline moved out by a
+     *  fixed distance (a creek is long and thin). */
+    tropical = false
 ): Water {
     const group = new THREE.Group()
     const mat = new THREE.ShaderMaterial({
@@ -31,11 +34,16 @@ export function createWater(
             uSplatB: terrain.uSplatB,
             uSplatRect: terrain.uSplatRect,
             uTime: time,
-            uDeep: { value: new THREE.Color(0x18393a) },
-            uShallow: { value: new THREE.Color(0x3a6a5c) },
+            uDeep: { value: new THREE.Color(tropical ? 0x1f7480 : 0x18393a) },
+            uShallow: {
+                value: new THREE.Color(tropical ? 0x62bfae : 0x3a6a5c),
+            },
             uBank: { value: new THREE.Color(0x27421f) },
         },
-        defines: ripples ? { FW_RIPPLES: '' } : {},
+        defines: {
+            ...(ripples ? { FW_RIPPLES: '' } : {}),
+            FW_BANK: tropical ? '0.45' : '0.9',
+        },
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
@@ -100,7 +108,7 @@ export function createWater(
                 float flatY = abs(V.y) + (rip.x + rip.y) * 0.011;
                 float bank = 1.0 - smoothstep(line - 0.035, line + 0.045, flatY);
                 vec3 trees = uBank * (0.85 + 0.3 * texture2D(uNoise, vec2(az * 2.3, 0.83)).g);
-                refl = mix(refl, trees, bank * 0.9);
+                refl = mix(refl, trees, bank * FW_BANK);
                 float fres = 0.025 + 0.975 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
                 // Depth from the baked ground: 0 at the shore, 1 at 1.6 m.
                 vec2 suv = (p - uSplatRect.xy) * uSplatRect.zw;
@@ -138,14 +146,33 @@ export function createWater(
         cz /= body.outline.length
         // A little larger than the outline: the terrain hides the rest, so
         // the shoreline follows the real ground.
+        const o = body.outline
+        // The signed area gives the side that is outside.
+        let area = 0
+        for (let i = 0; i < o.length; i++) {
+            const a = o[i]
+            const b = o[(i + 1) % o.length]
+            area += a.x * b.z - b.x * a.z
+        }
+        const out = area > 0 ? 1 : -1
         const shape = new THREE.Shape(
-            body.outline.map(
-                (p) =>
-                    new THREE.Vector2(
+            o.map((p, i) => {
+                if (!tropical) {
+                    return new THREE.Vector2(
                         cx + (p.x - cx) * 1.3,
                         cz + (p.z - cz) * 1.3
                     )
-            )
+                }
+                const a = o[(i + o.length - 1) % o.length]
+                const b = o[(i + 1) % o.length]
+                const dx = b.x - a.x
+                const dz = b.z - a.z
+                const l = Math.hypot(dx, dz) || 1
+                return new THREE.Vector2(
+                    p.x + (dz / l) * 3 * out,
+                    p.z - (dx / l) * 3 * out
+                )
+            })
         )
         const geo = new THREE.ShapeGeometry(shape)
         geo.rotateX(Math.PI / 2)

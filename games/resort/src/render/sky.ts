@@ -51,7 +51,7 @@ export function createSky(
                         + texture2D(uNoise, uv * 5.3 + 0.11).g * 0.1;
                     float cov = smoothstep(0.5, 0.76, n) * smoothstep(0.01, 0.13, d.y);
                     float core = smoothstep(0.62, 0.92, n);
-                    vec3 cc = mix(vec3(1.0, 0.9, 0.8), vec3(1.0, 0.975, 0.94), core);
+                    vec3 cc = mix(vec3(0.93, 0.95, 0.98), vec3(1.0, 0.99, 0.97), core);
                     cc = mix(cc, c, 0.22) * 1.05;
                     c = mix(c, cc, cov * 0.85);
                 }
@@ -62,7 +62,7 @@ export function createSky(
         `,
     })
     const mesh = new THREE.Mesh(geo, mat)
-    mesh.scale.setScalar(3000)
+    mesh.scale.setScalar(5000)
     mesh.renderOrder = -1000
     mesh.frustumCulled = false
     return {
