@@ -12,6 +12,11 @@
 // |           |           |                   | radius 0.80 R                  |
 // | pine      | 0.90 H    | 0.075 R to 0.012 R| cone, 0.14 H to 1.00 H, radius |
 // |           |           |                   | R at the bottom, 0.1 R on top  |
+// | palm      | 0.90 H    | 0.03 H to 0.02 H  | flat ellipsoid, 0.80 H to      |
+// |           |           |                   | 1.04 H, radius R, thin fronds  |
+//
+// The palm follows the contract in shared/hole.ts. Its trunk radius is a
+// part of the height, not of the canopy radius.
 //
 // The trunk is a vertical cylinder whose radius narrows evenly to the top.
 // The lumps and the lean of the drawn trees are not modelled.
@@ -34,6 +39,9 @@ interface KindShape {
     canopyRadius: number
     /** Foliage density in the middle of the canopy, in 1/m (see below). */
     density: number
+    /** True if the trunk radii are parts of the height (palm), not of the
+     *  canopy radius. */
+    trunkByHeight?: boolean
 }
 
 // --- Canopy -----------------------------------------------------------------
@@ -96,8 +104,9 @@ const SHAPES: Record<TreeKind, KindShape> = {
         canopyRadius: 1,
         density: 0.7,
     },
-    // Placeholder from the contract in shared/hole.ts; the island agent
-    // refines it.
+    // The contract in shared/hole.ts: a thin trunk to 0.9 H and a flat
+    // crown of fronds centred at 0.92 H with a vertical half axis of
+    // 0.12 H, half as dense as a broadleaf canopy.
     palm: {
         trunkTop: 0.9,
         trunkBottomRadius: 0.03,
@@ -107,6 +116,7 @@ const SHAPES: Record<TreeKind, KindShape> = {
         canopyHigh: 1.04,
         canopyRadius: 1,
         density: 0.21,
+        trunkByHeight: true,
     },
 }
 
@@ -204,8 +214,9 @@ export function createTreeObstacles(trees: readonly Tree[]): TreeObstacles {
         data[o + Z] = t.z
         data[o + BASE] = base
         data[o + TRUNK_TOP] = base + shape.trunkTop * t.height
-        data[o + TRUNK_R0] = shape.trunkBottomRadius * t.radius
-        data[o + TRUNK_R1] = shape.trunkTopRadius * t.radius
+        const trunkScale = shape.trunkByHeight ? t.height : t.radius
+        data[o + TRUNK_R0] = shape.trunkBottomRadius * trunkScale
+        data[o + TRUNK_R1] = shape.trunkTopRadius * trunkScale
         data[o + CONE] = shape.cone ? 1 : 0
         data[o + CANOPY_LOW] = base + shape.canopyLow * t.height
         data[o + CANOPY_HIGH] = base + shape.canopyHigh * t.height

@@ -1,29 +1,20 @@
 // The island module: the fixed resort island and queries on it. No Three.js
 // and no DOM.
 //
-// STUB: this first version only fixes the API. It builds a plain round
-// island and places nine Fairway seed holes on it, moved into the world
-// frame. The island generator (a later version of this folder) replaces
-// the inside of these functions; the exported names and types stay.
-import { createGround, generateHole } from '../course'
+// The island is made by hand (layout.ts) and built by build.ts. It is
+// always the same: there is no seed to choose.
+import { cos, sin } from '../course/dmath'
 import { hashString } from '../course/prng'
-import type {
-    Heightfield,
-    HoleConditions,
-    HoleData,
-    Tree,
-    Vec2,
-    Vec3,
-} from '../shared/hole'
+import type { HoleConditions, HoleData, Vec2 } from '../shared/hole'
 import {
     ISLAND_SURFACE_IDS,
     type IslandData,
     type IslandHole,
     type IslandSurfaceId,
-    SEA_LEVEL,
 } from '../shared/island'
+import { ISLAND_VERSION, buildIsland } from './build'
 
-export const ISLAND_VERSION = 0
+export { ISLAND_VERSION }
 
 /** Ground queries on the island, for walking and the map. */
 export interface IslandGround {
@@ -41,15 +32,48 @@ let cached: IslandData | null = null
 /** The island. Built once, then cached; identical on every device. */
 export function generateIsland(): IslandData {
     if (!cached) {
-        cached = buildStub()
+        cached = buildIsland()
     }
     return cached
 }
 
+/** A walker can wade this deep. */
+const WADE_DEPTH = 0.6
+/** A walker stays this far inside the edge of the map. */
+const MAP_EDGE = 6
+/** Cell size of the lookup grid for decks and buildings, in m. */
+const LOOKUP_CELL = 16
+
 export function createIslandGround(island: IslandData): IslandGround {
     const t = island.terrain
+    const tH = t.heights
+    const tCols = t.cols
+    const tMaxC = t.cols - 1
+    const tMaxR = t.rows - 1
+    const tInv = 1 / t.cellSize
     const s = island.surfaces
-    const height = (x: number, z: number) => sampleField(t, x, z)
+    const b = island.bounds
+
+    const height = (x: number, z: number): number => {
+        let fx = (x - t.originX) * tInv
+        let fz = (z - t.originZ) * tInv
+        fx = fx < 0 ? 0 : fx > tMaxC ? tMaxC : fx
+        fz = fz < 0 ? 0 : fz > tMaxR ? tMaxR : fz
+        let c = Math.floor(fx)
+        let r = Math.floor(fz)
+        if (c >= tMaxC) {
+            c = tMaxC - 1
+        }
+        if (r >= tMaxR) {
+            r = tMaxR - 1
+        }
+        const u = fx - c
+        const v = fz - r
+        const i = r * tCols + c
+        const h0 = tH[i] + (tH[i + 1] - tH[i]) * u
+        const h1 = tH[i + tCols] + (tH[i + tCols + 1] - tH[i + tCols]) * u
+        return h0 + (h1 - h0) * v
+    }
     const surface = (x: number, z: number): IslandSurfaceId => {
         const c = Math.floor((x - s.originX) / s.cellSize)
         const r = Math.floor((z - s.originZ) / s.cellSize)
@@ -58,18 +82,210 @@ export function createIslandGround(island: IslandData): IslandGround {
         }
         return ISLAND_SURFACE_IDS[s.data[r * s.cols + c]]
     }
-    const b = island.bounds
+
+    // Deck segments and solid buildings, sorted into a coarse grid.
+    // A deck segment: ax, az, ay, bx, bz, by, half width.
+    const seg: number[] = []
+    for (const d of island.decks) {
+        for (let i = 1; i < d.points.length; i++) {
+            const p = d.points[i - 1]
+            const q = d.points[i]
+            seg.push(p.x, p.z, p.y, q.x, q.z, q.y, d.width / 2)
+        }
+    }
+    // A building: x, z, cos, sin, half width, half depth.
+    const box: number[] = []
+    for (const g of island.buildings) {
+        if (g.kind === 'pavilion') {
+            // An open roof on posts.
+            continue
+        }
+        box.push(
+            g.x,
+            g.z,
+            cos(g.rotation),
+            sin(g.rotation),
+            g.width / 2,
+            g.depth / 2
+        )
+    }
+    const lCols = Math.ceil((b.maxX - b.minX) / LOOKUP_CELL)
+    const lRows = Math.ceil((b.maxZ - b.minZ) / LOOKUP_CELL)
+    const deckCells: (number[] | undefined)[] = new Array<number[] | undefined>(
+        lCols * lRows
+    )
+    const boxCells: (number[] | undefined)[] = new Array<number[] | undefined>(
+        lCols * lRows
+    )
+    const put = (
+        cells: (number[] | undefined)[],
+        item: number,
+        minX: number,
+        maxX: number,
+        minZ: number,
+        maxZ: number
+    ): void => {
+        const c0 = Math.max(0, Math.floor((minX - b.minX) / LOOKUP_CELL))
+        const c1 = Math.min(
+            lCols - 1,
+            Math.floor((maxX - b.minX) / LOOKUP_CELL)
+        )
+        const r0 = Math.max(0, Math.floor((minZ - b.minZ) / LOOKUP_CELL))
+        const r1 = Math.min(
+            lRows - 1,
+            Math.floor((maxZ - b.minZ) / LOOKUP_CELL)
+        )
+        for (let r = r0; r <= r1; r++) {
+            for (let c = c0; c <= c1; c++) {
+                const k = r * lCols + c
+                const list = cells[k]
+                if (list) {
+                    list.push(item)
+                } else {
+                    cells[k] = [item]
+                }
+            }
+        }
+    }
+    for (let o = 0; o < seg.length; o += 7) {
+        const w = seg[o + 6]
+        put(
+            deckCells,
+            o,
+            Math.min(seg[o], seg[o + 3]) - w,
+            Math.max(seg[o], seg[o + 3]) + w,
+            Math.min(seg[o + 1], seg[o + 4]) - w,
+            Math.max(seg[o + 1], seg[o + 4]) + w
+        )
+    }
+    for (let o = 0; o < box.length; o += 6) {
+        const reach = Math.sqrt(
+            box[o + 4] * box[o + 4] + box[o + 5] * box[o + 5]
+        )
+        put(
+            boxCells,
+            o,
+            box[o] - reach,
+            box[o] + reach,
+            box[o + 1] - reach,
+            box[o + 1] + reach
+        )
+    }
+
+    const ponds = island.water.map((w) => {
+        let minX = Infinity
+        let maxX = -Infinity
+        let minZ = Infinity
+        let maxZ = -Infinity
+        for (const p of w.outline) {
+            minX = Math.min(minX, p.x)
+            maxX = Math.max(maxX, p.x)
+            minZ = Math.min(minZ, p.z)
+            maxZ = Math.max(maxZ, p.z)
+        }
+        return { outline: w.outline, level: w.level, minX, maxX, minZ, maxZ }
+    })
+
     return {
         height,
         surface,
         walkHeight(x, z) {
-            if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) {
+            if (
+                x < b.minX + MAP_EDGE ||
+                x > b.maxX - MAP_EDGE ||
+                z < b.minZ + MAP_EDGE ||
+                z > b.maxZ - MAP_EDGE
+            ) {
                 return null
             }
+            const cell =
+                Math.floor((z - b.minZ) / LOOKUP_CELL) * lCols +
+                Math.floor((x - b.minX) / LOOKUP_CELL)
+            const boxes = boxCells[cell]
+            if (boxes) {
+                for (let k = 0; k < boxes.length; k++) {
+                    const o = boxes[k]
+                    const dx = x - box[o]
+                    const dz = z - box[o + 1]
+                    // Into the frame of the building.
+                    const lx = dx * box[o + 2] - dz * box[o + 3]
+                    const lz = dx * box[o + 3] + dz * box[o + 2]
+                    if (
+                        lx > -box[o + 4] &&
+                        lx < box[o + 4] &&
+                        lz > -box[o + 5] &&
+                        lz < box[o + 5]
+                    ) {
+                        return null
+                    }
+                }
+            }
             const h = height(x, z)
-            return h < SEA_LEVEL - 0.6 ? null : Math.max(h, SEA_LEVEL - 0.6)
+            const list = deckCells[cell]
+            if (list) {
+                // The highest deck over this point.
+                let top = -Infinity
+                for (let k = 0; k < list.length; k++) {
+                    const o = list[k]
+                    const ax = seg[o]
+                    const az = seg[o + 1]
+                    const dx = seg[o + 3] - ax
+                    const dz = seg[o + 4] - az
+                    const len2 = dx * dx + dz * dz
+                    let f =
+                        len2 > 0 ? ((x - ax) * dx + (z - az) * dz) / len2 : 0
+                    f = f < 0 ? 0 : f > 1 ? 1 : f
+                    const qx = x - (ax + dx * f)
+                    const qz = z - (az + dz * f)
+                    const w = seg[o + 6]
+                    if (qx * qx + qz * qz <= w * w) {
+                        const y = seg[o + 2] + (seg[o + 5] - seg[o + 2]) * f
+                        if (y > top) {
+                            top = y
+                        }
+                    }
+                }
+                if (top > h - 0.1) {
+                    return top
+                }
+            }
+            if (h < -WADE_DEPTH) {
+                return null
+            }
+            if (ponds.length > 0 && surface(x, z) === 'water') {
+                // A pond or a creek above sea level.
+                for (const pond of ponds) {
+                    if (
+                        pond.level - h > WADE_DEPTH &&
+                        x >= pond.minX &&
+                        x <= pond.maxX &&
+                        z >= pond.minZ &&
+                        z <= pond.maxZ &&
+                        insideOutline(pond.outline, x, z)
+                    ) {
+                        return null
+                    }
+                }
+            }
+            return h
         },
     }
+}
+
+/** True if the point is inside the closed outline (even-odd rule). */
+function insideOutline(poly: readonly Vec2[], x: number, z: number): boolean {
+    let inside = false
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[i]
+        const b = poly[j]
+        if (
+            a.z > z !== b.z > z &&
+            x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x
+        ) {
+            inside = !inside
+        }
+    }
+    return inside
 }
 
 /** Options for one play of an island hole. */
@@ -90,8 +306,12 @@ export function holeVariant(hole: IslandHole, variant: HoleVariant): HoleData {
     }
 }
 
+/** Strongest wind of the daily challenge, in m/s (20 km/h). */
+const DAILY_MAX_WIND = 5.6
+
 /** The daily challenge: one island hole per day, with its own pin and
- *  wind. `date` is 'YYYY-MM-DD'. */
+ *  wind. `date` is 'YYYY-MM-DD'. Only integer maths, so every device gets
+ *  the same hole. */
 export function dailyIslandHole(
     island: IslandData,
     date: string
@@ -99,8 +319,11 @@ export function dailyIslandHole(
     const h = hashString(`resort:daily:${date}`)
     const hole = island.holes[h[0] % island.holes.length]
     const pin = h[1] % hole.pins.length
-    const windSpeed = ((h[2] % 1000) / 1000) * 6
-    const windDirection = (h[3] % 6283) / 1000 - Math.PI
+    // Two draws, and the lower one more often: most days have a light wind.
+    const a = (h[2] % 1000) / 1000
+    const c = ((h[2] >>> 12) % 1000) / 1000
+    const windSpeed = DAILY_MAX_WIND * (0.7 * Math.min(a, c) + 0.3 * a)
+    const windDirection = (h[3] % 6283) / 1000 - 3.1415
     return {
         hole,
         data: holeVariant(hole, {
@@ -108,182 +331,4 @@ export function dailyIslandHole(
             conditions: { windSpeed, windDirection },
         }),
     }
-}
-
-// --- Stub island -------------------------------------------------------------
-
-const RADIUS = 1300
-const HALF = 1800
-const CELL = 4
-const SURFACE_CELL = 4
-
-function buildStub(): IslandData {
-    const cols = Math.round((2 * HALF) / CELL) + 1
-    const heights = new Float32Array(cols * cols)
-    for (let r = 0; r < cols; r++) {
-        for (let c = 0; c < cols; c++) {
-            const x = -HALF + c * CELL
-            const z = -HALF + r * CELL
-            heights[r * cols + c] = stubHeight(x, z)
-        }
-    }
-    const terrain: Heightfield = {
-        originX: -HALF,
-        originZ: -HALF,
-        cellSize: CELL,
-        cols,
-        rows: cols,
-        heights,
-    }
-
-    const holes: IslandHole[] = []
-    for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * Math.PI * 2
-        const at = { x: Math.cos(a) * 700, z: Math.sin(a) * 700 }
-        const raw = generateHole(`resort-stub-${i + 1}`)
-        const hole = moveHole(raw, at.x - raw.tee.x, at.z - raw.tee.z, 4)
-        holes.push({
-            number: i + 1,
-            name: `Hole ${i + 1}`,
-            hole,
-            teeBox: {
-                center: { ...hole.tee },
-                heading: Math.atan2(
-                    hole.pin.z - hole.tee.z,
-                    hole.pin.x - hole.tee.x
-                ),
-                halfWidth: 4,
-                halfDepth: 5,
-            },
-            pins: [{ ...hole.pin }],
-        })
-    }
-
-    const scols = Math.round((2 * HALF) / SURFACE_CELL)
-    const data = new Uint8Array(scols * scols)
-    const idx = (id: IslandSurfaceId) => ISLAND_SURFACE_IDS.indexOf(id)
-    const grounds = holes.map((h) => ({ h: h.hole, g: createGround(h.hole) }))
-    for (let r = 0; r < scols; r++) {
-        for (let c = 0; c < scols; c++) {
-            const x = -HALF + (c + 0.5) * SURFACE_CELL
-            const z = -HALF + (r + 0.5) * SURFACE_CELL
-            const d = Math.hypot(x, z)
-            let id: IslandSurfaceId =
-                d > RADIUS ? 'sea' : d > RADIUS - 40 ? 'beach' : 'grass'
-            for (const { h, g } of grounds) {
-                const b = h.bounds
-                if (x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ) {
-                    const s = g.surface(x, z)
-                    if (s !== 'ob' && s !== 'rough') {
-                        id = s
-                    }
-                }
-            }
-            data[r * scols + c] = idx(id)
-        }
-    }
-
-    const trees: Tree[] = holes.flatMap((h) => h.hole.trees)
-    const coast: Vec2[] = []
-    for (let i = 0; i < 64; i++) {
-        const a = (i / 64) * Math.PI * 2
-        coast.push({ x: Math.cos(a) * RADIUS, z: Math.sin(a) * RADIUS })
-    }
-    return {
-        version: ISLAND_VERSION,
-        bounds: { minX: -HALF, minZ: -HALF, maxX: HALF, maxZ: HALF },
-        terrain,
-        surfaces: {
-            originX: -HALF,
-            originZ: -HALF,
-            cellSize: SURFACE_CELL,
-            cols: scols,
-            rows: scols,
-            data,
-        },
-        coastlines: [coast],
-        water: holes.flatMap((h) => h.hole.water),
-        trees,
-        buildings: [],
-        props: [],
-        paths: [],
-        decks: [],
-        landmarks: [],
-        holes,
-        spawn: {
-            position: { x: 0, y: stubHeight(0, 0), z: 0 },
-            heading: 0,
-        },
-    }
-}
-
-function stubHeight(x: number, z: number): number {
-    const d = Math.hypot(x, z)
-    // A plateau at 4 m that falls to the sea floor past the beach.
-    if (d < RADIUS - 60) {
-        return 4
-    }
-    if (d < RADIUS + 60) {
-        return 4 - ((d - (RADIUS - 60)) / 120) * 8
-    }
-    return -4
-}
-
-/** A copy of a hole moved by (dx, dz) and lifted by dy. */
-function moveHole(h: HoleData, dx: number, dz: number, dy: number): HoleData {
-    const p2 = (p: Vec2): Vec2 => ({ x: p.x + dx, z: p.z + dz })
-    const p3 = (p: Vec3): Vec3 => ({ x: p.x + dx, y: p.y + dy, z: p.z + dz })
-    const field = (f: Heightfield): Heightfield => ({
-        ...f,
-        originX: f.originX + dx,
-        originZ: f.originZ + dz,
-        heights: f.heights.map((v) => v + dy),
-    })
-    return {
-        ...h,
-        bounds: {
-            minX: h.bounds.minX + dx,
-            minZ: h.bounds.minZ + dz,
-            maxX: h.bounds.maxX + dx,
-            maxZ: h.bounds.maxZ + dz,
-        },
-        tee: p3(h.tee),
-        pin: p3(h.pin),
-        centerline: h.centerline.map(p2),
-        terrain: field(h.terrain),
-        greenField: field(h.greenField),
-        surfaces: {
-            ...h.surfaces,
-            originX: h.surfaces.originX + dx,
-            originZ: h.surfaces.originZ + dz,
-        },
-        bunkers: h.bunkers.map((b) => ({ ...b, outline: b.outline.map(p2) })),
-        water: h.water.map((w) => ({
-            outline: w.outline.map(p2),
-            level: w.level + dy,
-        })),
-        trees: h.trees.map((t) => ({
-            ...t,
-            x: t.x + dx,
-            y: t.y + dy,
-            z: t.z + dz,
-        })),
-    }
-}
-
-function sampleField(f: Heightfield, x: number, z: number): number {
-    let fx = (x - f.originX) / f.cellSize
-    let fz = (z - f.originZ) / f.cellSize
-    fx = Math.min(Math.max(fx, 0), f.cols - 1.001)
-    fz = Math.min(Math.max(fz, 0), f.rows - 1.001)
-    const c = Math.floor(fx)
-    const r = Math.floor(fz)
-    const u = fx - c
-    const v = fz - r
-    const i = r * f.cols + c
-    const a = f.heights[i] + (f.heights[i + 1] - f.heights[i]) * u
-    const b =
-        f.heights[i + f.cols] +
-        (f.heights[i + f.cols + 1] - f.heights[i + f.cols]) * u
-    return a + (b - a) * v
 }

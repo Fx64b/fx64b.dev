@@ -107,6 +107,41 @@ describe('tree canopy', () => {
     })
 })
 
+describe('palm', () => {
+    // The contract of shared/hole.ts: a thin trunk to 0.9 H (radius 0.03 H
+    // at the base) and a flat crown of fronds from 0.8 H to 1.04 H with
+    // the canopy radius, half as dense as a broadleaf canopy.
+    it('lets a ball pass under the crown', () => {
+        // A 7 iron is 8 to 10 m up at z = 30. The crown of a 14 m palm
+        // starts at 11.2 m; 2 m beside the trunk there is only air.
+        const result = shoot('iron7', [tree('palm', 2, 30, 14, 3)])
+        expect(result.treeHits).toEqual([])
+        expect(result.carry).toBeCloseTo(free.carry, 6)
+    })
+
+    it('has a thin trunk', () => {
+        const hit = shoot('iron7', [tree('palm', 0, 30, 14, 3)])
+        expect(hit.treeHits.some((h) => h.part === 'trunk')).toBe(true)
+        // The trunk is 0.42 m thick at the ground and thinner above: a
+        // ball 0.5 m beside it does not touch it.
+        const miss = shoot('iron7', [tree('palm', 0.5, 30, 14, 3)])
+        expect(miss.treeHits).toEqual([])
+    })
+
+    it('has a crown that is thinner than a broadleaf canopy', () => {
+        // A 10 m palm: the crown is from 8 m to 10.4 m, in the way of the
+        // ball, and 1.5 m beside the trunk.
+        const palm = shoot('iron7', [tree('palm', 1.5, 30, 10, 3)])
+        expect(palm.treeHits.length).toBe(1)
+        expect(palm.treeHits[0].part).toBe('canopy')
+        expect(palm.treeHits[0].position.y).toBeGreaterThan(7)
+        expect(palm.treeHits[0].position.y).toBeLessThan(10.5)
+        expect(palm.total).toBeLessThan(free.total - 5)
+        const leaf = shoot('iron7', [tree('broadleaf', 1.5, 30, 14, 4)])
+        expect(palm.total).toBeGreaterThan(leaf.total + 10)
+    })
+})
+
 describe('tree trunk', () => {
     it('bounces a low ball back', () => {
         // A driver is 4 m up at z = 20, below the top of the trunk.

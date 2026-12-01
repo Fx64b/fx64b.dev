@@ -178,6 +178,11 @@ export interface IslandHole {
     /** Pin positions for the daily challenge; pins[0] is hole.pin. Each
      *  lies on the green on a slope of at most 2.6%. */
     pins: Vec3[]
+    /** A safe plan for the hole: the landing point of each full shot in
+     *  order; the last point is the green centre. For the caddie (club
+     *  and aim suggestion) on holes where the centre line crosses the
+     *  sea. */
+    targets?: Vec2[]
 }
 
 /** Where the walk starts, and where the player returns after a round. */
