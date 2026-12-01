@@ -2,8 +2,8 @@
 import { PUTTER_MAX_SPEED } from './constants'
 import { defaultEnvironment } from './environment'
 import { createPlaneGround } from './ground'
+import { type LieDetail, lieEffectFor } from './lies'
 import { simulateShot } from './simulate'
-import { lieEffect } from './surfaces'
 import type { Launch, SurfaceId } from './types'
 import { degToRad, rpmToRadS } from './units'
 
@@ -81,6 +81,9 @@ export const CLUB_ORDER: readonly ClubId[] = [
 // gets a table of carry(k) for k = 0, 1/N, ... 1, measured with the real
 // simulation on flat ground with no wind at sea level. The table is built
 // once, the first time a club is used.
+//
+// A lie that changes the spin or the launch angle (lies.ts) changes the
+// flight, so it gets its own table for the club, also built on first use.
 
 const TABLE_STEPS = 24
 
@@ -89,19 +92,24 @@ interface PowerTable {
     carry: Float64Array
 }
 
-const tables = new Map<ClubId, PowerTable>()
+const tables = new Map<string, PowerTable>()
 const RANGE = createPlaneGround()
 const CALM = defaultEnvironment()
 
-function measureCarry(c: Club, scale: number): number {
+function measureCarry(
+    c: Club,
+    scale: number,
+    spinFactor: number,
+    launchFactor: number
+): number {
     return simulateShot(
         {
             start: { x: 0, z: 0 },
             aim: { x: 0, z: 1 },
             launch: {
                 speed: c.ballSpeed * scale,
-                launchAngle: c.launchAngle,
-                spin: c.spin * scale,
+                launchAngle: c.launchAngle * launchFactor,
+                spin: c.spin * scale * spinFactor,
                 rolling: false,
             },
         },
@@ -111,17 +119,24 @@ function measureCarry(c: Club, scale: number): number {
     ).carry
 }
 
-function powerTable(id: ClubId): PowerTable {
-    let table = tables.get(id)
+function powerTable(id: ClubId, spinFactor = 1, launchFactor = 1): PowerTable {
+    const key =
+        spinFactor === 1 && launchFactor === 1
+            ? id
+            : `${id}/${spinFactor}/${launchFactor}`
+    let table = tables.get(key)
     if (!table) {
         const c = CLUBS[id]
         const carry = new Float64Array(TABLE_STEPS + 1)
         for (let i = 1; i <= TABLE_STEPS; i++) {
             // Carry rises with the scale. Guard the lookup anyway.
-            carry[i] = Math.max(carry[i - 1], measureCarry(c, i / TABLE_STEPS))
+            carry[i] = Math.max(
+                carry[i - 1],
+                measureCarry(c, i / TABLE_STEPS, spinFactor, launchFactor)
+            )
         }
         table = { carry }
-        tables.set(id, table)
+        tables.set(key, table)
     }
     return table
 }
@@ -148,8 +163,8 @@ export function nominalCarry(id: ClubId): number {
 }
 
 /** Speed and spin scale that gives this carry in m (table lookup). */
-function scaleForCarry(id: ClubId, carry: number): number {
-    const table = powerTable(id).carry
+function scaleForCarry(tableOf: PowerTable, carry: number): number {
+    const table = tableOf.carry
     if (carry <= 0) {
         return 0
     }
@@ -179,6 +194,11 @@ function scaleForCarry(id: ClubId, carry: number): number {
  * power * nominal carry * lie distance factor. The lie can also take away
  * spin (rough), which is applied after the distance.
  *
+ * `detail` says more about the lie: the kind of bunker and how the ball
+ * sits in the grass. The effect then also depends on the club, and can
+ * change the launch angle; see the table in lies.ts. Without `detail` the
+ * lie plays as a normal lie in the grass or a bunker of no special kind.
+ *
  * Putter: power is linear in the roll distance on a flat green of the
  * reference speed (full power rolls PUTTER_FULL_ROLL), so the start speed
  * is PUTTER_MAX_SPEED * sqrt(power). On a faster green the same stroke
@@ -188,7 +208,8 @@ function scaleForCarry(id: ClubId, carry: number): number {
 export function launchFor(
     id: ClubId,
     power: number,
-    lie: SurfaceId = 'fairway'
+    lie: SurfaceId = 'fairway',
+    detail?: LieDetail
 ): Launch {
     const p = Math.min(1, Math.max(0, power))
     const c = CLUBS[id]
@@ -200,11 +221,17 @@ export function launchFor(
             rolling: true,
         }
     }
-    const effect = lieEffect(lie)
-    const scale = scaleForCarry(id, p * effect.distance * nominalCarry(id))
+    const effect = lieEffectFor(id, lie, detail)
+    const carry = p * effect.distance * nominalCarry(id)
+    // Solved rows find the speed in the table of the changed flight, so the
+    // carry factor holds. The original rows use the normal flight.
+    const table = effect.solved
+        ? powerTable(id, effect.spin, effect.launch)
+        : powerTable(id)
+    const scale = scaleForCarry(table, carry)
     return {
         speed: c.ballSpeed * scale,
-        launchAngle: c.launchAngle,
+        launchAngle: c.launchAngle * effect.launch,
         spin: c.spin * scale * effect.spin,
         rolling: false,
     }

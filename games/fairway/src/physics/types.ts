@@ -79,12 +79,26 @@ export interface BounceEvent extends ShotEvent {
     surface: SurfaceId
 }
 
+/** A contact with a tree. */
+export interface TreeHit extends ShotEvent {
+    /**
+     * `trunk`: a hard bounce off the trunk. `canopy`: the ball entered the
+     * leaves of this tree (reported once per tree and shot).
+     */
+    part: 'trunk' | 'canopy'
+    /** Ball speed just before the contact, in m/s. */
+    speedIn: number
+    /** Index of the tree in the list given to `createTreeObstacles`. */
+    tree: number
+}
+
 export type ShotOutcome = 'rest' | 'holed' | 'water' | 'ob'
 
 export interface ShotResult {
     /**
      * The path for playback: one sample every 1/60 s plus the exact points
-     * of every ground contact and the final position. Times increase.
+     * of every ground contact, every trunk hit and the final position.
+     * Times increase.
      */
     samples: TrajectorySample[]
     /** Final position. For water and OB this is where the ball touched. */
@@ -98,6 +112,8 @@ export interface ShotResult {
     apex: ShotEvent | null
     /** Every ground contact from the air. The first one is the landing. */
     bounces: BounceEvent[]
+    /** Every contact with a tree, in order. Empty without obstacles. */
+    treeHits: TreeHit[]
     /** Horizontal distance from the start to the first landing, in m. */
     carry: number
     /** Horizontal distance from the start to the final position, in m. */
