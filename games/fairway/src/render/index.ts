@@ -24,6 +24,7 @@ import {
     createTerrain,
 } from './terrain'
 import { createNoiseTexture } from './textures'
+import { type Trail, createTrail } from './trail'
 import { type Trees, createBackdropTrees, createTrees } from './trees'
 import { type Water, createWater } from './water'
 
@@ -52,6 +53,15 @@ export interface Renderer {
     /** Faint dots along the start of the predicted path (ball bottoms).
      *  null hides them. */
     setPathPreview(points: Vec3[] | null): void
+    /** The trail of the last shot: a thin white line along the recorded
+     *  path (ball bottoms, as for setBall; air and ground). It stays until
+     *  it is replaced, cleared with null, or a new hole is set. It is fully
+     *  drawn after this call, and hidden in the overview. */
+    setTrail(points: Vec3[] | null): void
+    /** How much of the trail is drawn, 0 to 1, by sample index (so by time
+     *  for evenly timed samples). Call each frame of a playback to let the
+     *  trail grow behind the ball; setTrail resets it to 1. */
+    setTrailProgress(t01: number): void
 
     /** Eye 1.7 m, 3 m behind the ball on the aim line. aimAngle is in
      *  radians, atan2(dz, dx). Snaps on the first call, then smooths. */
@@ -143,6 +153,7 @@ export function createRenderer(
 
     let sky: Sky | null = null
     let world: World | null = null
+    let trail: Trail | null = null
     // Where the ball is, for the putting aids on the green.
     const ballAt = { x: 0, z: 0 }
     let ballShown = false
@@ -168,6 +179,11 @@ export function createRenderer(
         const cap = quality === 'high' ? 2 : 1.25
         gl.setPixelRatio(Math.min(pixelRatio, cap))
         gl.setSize(width, height, false)
+        trail?.setResolution(
+            gl.domElement.width,
+            gl.domElement.height,
+            gl.getPixelRatio()
+        )
         rig.setAspect(width / height)
     }
 
@@ -196,6 +212,18 @@ export function createRenderer(
         disposeWorld()
         hole = h
         const high = quality === 'high'
+        // The trail belongs to a shot on the old hole (or the old tier).
+        if (trail) {
+            scene.remove(trail.group)
+            trail.dispose()
+        }
+        trail = createTrail(quality)
+        trail.setResolution(
+            gl.domElement.width,
+            gl.domElement.height,
+            gl.getPixelRatio()
+        )
+        scene.add(trail.group)
         // The same ground function as the physics, so the ball always sits
         // on the drawn surface.
         const sampler = createCourseGround(h).height
@@ -344,6 +372,12 @@ export function createRenderer(
         setPathPreview(points) {
             world?.props.setPathPreview(points)
         },
+        setTrail(points) {
+            trail?.setPoints(points)
+        },
+        setTrailProgress(t01) {
+            trail?.setProgress(t01)
+        },
         cameraAddress(ball, aimAngle) {
             rig.address(ball, aimAngle)
         },
@@ -372,6 +406,7 @@ export function createRenderer(
             }
             world.trees.regroup(camera.position.x, camera.position.z)
             world.props.update(camera, height)
+            trail?.setShown(rig.view !== 'overview' && rig.view !== 'none')
             // The slope grid shows while the ball is on the green and the
             // player stands at it (or watches a putt roll).
             const view = rig.view
@@ -424,6 +459,7 @@ export function createRenderer(
         dispose() {
             disposeWorld()
             sky?.dispose()
+            trail?.dispose()
             noise.dispose()
             gl.dispose()
         },

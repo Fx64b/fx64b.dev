@@ -139,6 +139,7 @@ export function createRoundController(deps: ControllerDeps): RoundController {
         minimap.setHole(h)
         minimap.setVisible(true)
         hud.setLastShot(null)
+        renderer.setTrail(null)
         hud.setHoleInfo({
             number: h.number,
             par: h.par,
@@ -264,6 +265,10 @@ export function createRoundController(deps: ControllerDeps): RoundController {
         hud.showSkip(true)
         renderer.setAimRing(null)
         renderer.setPathPreview(null)
+        // The trail of this shot grows behind the ball and stays until the
+        // next shot, so the player can see the flight shape and the wind.
+        renderer.setTrail(samples)
+        renderer.setTrailProgress(0)
         phase = { name: 'flight', samples, duration, t: 0, outcome }
     }
 
@@ -284,6 +289,7 @@ export function createRoundController(deps: ControllerDeps): RoundController {
         dt: number
     ): void {
         p.t = Math.min(p.duration, p.t + dt)
+        renderer.setTrailProgress(p.duration > 0 ? p.t / p.duration : 1)
         const { pos, vel } = sampleAt(p.samples, p.t)
         const o = p.outcome
         const over = p.t >= p.duration
