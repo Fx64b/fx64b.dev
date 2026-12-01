@@ -192,6 +192,73 @@ export interface SpawnPoint {
     heading: number
 }
 
+// --- Vehicles, activities and life ------------------------------------------
+
+export type VehicleKind = 'cart' | 'bike' | 'jetski' | 'plane'
+
+/** Where a vehicle stands at the start: a cart park, a bike rack, a jetski
+ *  dock, the seaplane mooring. A jetski or the seaplane floats: its y is
+ *  SEA_LEVEL. */
+export interface VehicleSpot {
+    kind: VehicleKind
+    position: Vec3
+    /** Direction the front of the vehicle points, atan2(dz, dx). */
+    heading: number
+}
+
+/** One archery target: a round face that stands upright and faces the
+ *  shooting line. */
+export interface ArcheryTarget {
+    /** Centre of the target face. */
+    position: Vec3
+    /** Radius of the face, in m. */
+    radius: number
+    /** Horizontal distance from the shooting line, in m. */
+    distance: number
+}
+
+/** The archery range: a shooting line and targets in a safe direction. */
+export interface ArcheryRange {
+    /** Centre of the shooting line (the archer stands here, y is ground). */
+    shootingLine: Vec3
+    /** Direction from the line toward the targets, atan2(dz, dx). */
+    heading: number
+    /** Width of the shooting line, in m. */
+    width: number
+    targets: ArcheryTarget[]
+}
+
+/** The walking network for the people of the island: nodes on paths,
+ *  streets, the plaza, the quay, piers, beaches and cart paths, with edges
+ *  that a person can walk along in a straight line (walkHeight is not null
+ *  along the whole edge, and no building is in the way). */
+export interface NavGraph {
+    nodes: Vec3[]
+    /** Pairs of node indices. Undirected. */
+    edges: [number, number][]
+}
+
+export type LifeSpotKind =
+    | 'bench' // sit
+    | 'cafe' // sit at a cafe table
+    | 'beach' // lie or stand on the beach
+    | 'swim' // stand in shallow water
+    | 'fishing' // fish from the pier or quay
+    | 'market' // browse a stall
+    | 'shop' // stand at a shop front
+    | 'viewpoint' // look at the view
+    | 'chat' // a place where people stand and talk
+
+/** A place where a person stops and spends time. */
+export interface LifeSpot {
+    kind: LifeSpotKind
+    position: Vec3
+    /** Direction the person faces there, atan2(dz, dx). */
+    heading: number
+    /** The nearest NavGraph node, to walk there. */
+    node: number
+}
+
 export interface IslandData {
     /** Island generator version. */
     version: number
@@ -219,4 +286,12 @@ export interface IslandData {
     landmarks: Landmark[]
     holes: IslandHole[]
     spawn: SpawnPoint
+    /** Start places of the vehicles (carts, bikes, jetskis, seaplane). */
+    vehicles: VehicleSpot[]
+    /** The archery range, or null before it is placed. */
+    archery: ArcheryRange | null
+    /** Walking network for the people of the island. */
+    nav: NavGraph
+    /** Places where people stop: benches, cafes, beaches, the pier. */
+    lifeSpots: LifeSpot[]
 }

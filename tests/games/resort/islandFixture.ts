@@ -243,5 +243,9 @@ export function testIsland(): IslandData {
         ],
         holes,
         spawn: { position: { x: 0, y: LAND_Y, z: 0 }, heading: 0 },
+        vehicles: [],
+        archery: null,
+        nav: { nodes: [], edges: [] },
+        lifeSpots: [],
     }
 }

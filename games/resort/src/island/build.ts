@@ -760,6 +760,18 @@ export function buildIsland(): IslandData {
             // Toward the fountain, the main street and the harbor.
             heading: 0,
         },
+        // Placeholders until the world agent places them. The carts come
+        // from the 'cart' props for now.
+        vehicles: props
+            .filter((p) => p.kind === 'cart')
+            .map((p) => ({
+                kind: 'cart' as const,
+                position: { x: p.x, y: p.y, z: p.z },
+                heading: Math.atan2(Math.cos(p.rotation), Math.sin(p.rotation)),
+            })),
+        archery: null,
+        nav: { nodes: [], edges: [] },
+        lifeSpots: [],
     }
 }
 
