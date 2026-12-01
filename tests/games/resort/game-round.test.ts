@@ -127,6 +127,43 @@ describe('round rules', () => {
         expect(defaultAim(r, 'iron5')).toBeCloseTo(0, 6)
     })
 
+    it('aims at the safe plan target in reach, not over the sea', () => {
+        // The centre line goes straight to the pin, but the plan lays up
+        // to the right first (as on a sea hole).
+        const centerline = [
+            { x: 0, z: 0 },
+            { x: 0, z: 450 },
+        ]
+        const pin = { x: 0, y: 0, z: 450 }
+        const targets = [
+            { x: 60, z: 200 },
+            { x: 0, z: 450 },
+        ]
+        const opts = {
+            ground: createPlaneGround({ surface: 'fairway' }),
+            env: defaultEnvironment(),
+        }
+        const plain = createRound(
+            { ...hole, centerline, tee: { x: 0, y: 0, z: 0 }, pin },
+            opts
+        )
+        expect(defaultAim(plain, 'driver')).toBeCloseTo(UP, 6)
+        const planned = createRound(
+            { ...hole, centerline, tee: { x: 0, y: 0, z: 0 }, pin },
+            { ...opts, targets }
+        )
+        expect(defaultAim(planned, 'driver')).toBeCloseTo(
+            Math.atan2(200, 60),
+            6
+        )
+        // Past the first target, the next one (the green) is the aim.
+        planned.ball = { x: 60, y: 0, z: 200 }
+        expect(defaultAim(planned, 'iron5')).toBeCloseTo(
+            Math.atan2(250, -60),
+            6
+        )
+    })
+
     it('stops a shot at a tree in the line and notes it', () => {
         // A tall broadleaf 40 m out, right on the line of play.
         const tree: Tree = {

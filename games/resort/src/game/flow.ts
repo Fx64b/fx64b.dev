@@ -300,12 +300,16 @@ export function createFlow(deps: FlowDeps): Flow {
         exploreHud.showTee(null)
         shownTee = -1
         renderer.setMode('golf')
-        controller.startRound(data, {
-            number: h.number,
-            par: data.par,
-            name: h.name,
-            context: contextFor(session),
-        })
+        controller.startRound(
+            data,
+            {
+                number: h.number,
+                par: data.par,
+                name: h.name,
+                context: contextFor(session),
+            },
+            h.targets
+        )
         if (!storage.hintDismissed()) {
             hud.showHint(true)
         }

@@ -18,7 +18,7 @@ import {
     nominalCarry,
 } from '../physics'
 import type { Renderer } from '../render'
-import type { HoleData, Vec3 } from '../shared/hole'
+import type { HoleData, Vec2, Vec3 } from '../shared/hole'
 import { type HoleInfo, type Hud, type Minimap, scoreName } from '../ui'
 import { flightWind, sampleAt } from './flight'
 import { lieDetail, lieDetailLabel } from './lie'
@@ -72,8 +72,9 @@ export interface ControllerDeps {
 
 export interface RoundController {
     /** Start a hole. The caller hides the menus and sets the golf mode of
-     *  the renderer. `info` is for the HUD hole card. */
-    startRound(hole: HoleData, info: HoleInfo): void
+     *  the renderer. `info` is for the HUD hole card. `targets` is the
+     *  safe plan of the hole for the caddie (IslandHole.targets). */
+    startRound(hole: HoleData, info: HoleInfo, targets?: readonly Vec2[]): void
     /** Called when a hole is over (holed or picked up), after a pause. */
     onFinish(cb: (round: Round) => void): void
     /** End the hole now, without onFinish: hide the HUD, stop the input. */
@@ -157,9 +158,13 @@ export function createRoundController(deps: ControllerDeps): RoundController {
 
     // --- Aim -----------------------------------------------------------------
 
-    function startRound(h: HoleData, holeInfo: HoleInfo): void {
+    function startRound(
+        h: HoleData,
+        holeInfo: HoleInfo,
+        targets?: readonly Vec2[]
+    ): void {
         setHole(h)
-        round = createRound(h)
+        round = createRound(h, { targets })
         paused = false
         info = { ...holeInfo, par: h.par }
         audio.setScene('round')

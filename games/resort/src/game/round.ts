@@ -15,7 +15,7 @@ import {
     simulateShot,
 } from '../physics'
 import { cos, sin } from '../physics/detmath'
-import type { HoleData, SurfaceId, Vec3 } from '../shared/hole'
+import type { HoleData, SurfaceId, Vec2, Vec3 } from '../shared/hole'
 import { lieDetail } from './lie'
 
 /** A round stops after this many strokes (the player "picks up"). */
@@ -71,6 +71,9 @@ export interface Round {
     readonly env: Environment
     /** The trees of the hole as obstacles for the ball. */
     readonly obstacles: TreeObstacles
+    /** A safe plan: landing points in order, the last at the green. Empty
+     *  when the hole has none (then the caddie uses the centre line). */
+    readonly targets: readonly Vec2[]
     /** Ball position (y is the ground height under the ball). */
     ball: Vec3
     lie: SurfaceId
@@ -86,6 +89,8 @@ export interface RoundOptions {
     env?: Environment
     /** Default: the trees of the hole. */
     obstacles?: TreeObstacles
+    /** A safe plan for the caddie, e.g. IslandHole.targets. */
+    targets?: readonly Vec2[]
 }
 
 export function createRound(hole: HoleData, opts: RoundOptions = {}): Round {
@@ -95,6 +100,7 @@ export function createRound(hole: HoleData, opts: RoundOptions = {}): Round {
         ground,
         env: opts.env ?? environmentFromHole(hole.conditions, hole.pin),
         obstacles: opts.obstacles ?? createTreeObstacles(hole.trees),
+        targets: opts.targets ?? [],
         ball: { ...hole.tee },
         lie: 'tee',
         stats: { strokes: 0, putts: 0, penalties: 0, bunkers: 0 },
@@ -122,14 +128,20 @@ export function headingToPin(round: Round): number {
 
 /**
  * The aim a player would take with this club: straight at the pin when the
- * club can reach it, else at the point on the centre line of the hole at
- * the full carry of the club. On a dogleg that is down the fairway, not
- * over the trees at the corner.
+ * club can reach it. Else, on a hole with a safe plan, at the furthest plan
+ * target in reach (or the next one); else at the point on the centre line
+ * of the hole at the full carry of the club. On a dogleg that is down the
+ * fairway, not over the trees at the corner; on a sea hole it is the safe
+ * landing area, not the sea.
  */
 export function defaultAim(round: Round, club: ClubId): number {
     const reach = club === 'putter' ? Infinity : nominalCarry(club)
     if (distanceToPin(round) <= reach * PIN_REACH) {
         return headingToPin(round)
+    }
+    const target = planTarget(round, reach)
+    if (target) {
+        return Math.atan2(target.z - round.ball.z, target.x - round.ball.x)
     }
     const line = round.hole.centerline
     const b = round.ball
@@ -151,6 +163,29 @@ export function defaultAim(round: Round, club: ClubId): number {
         }
     }
     return headingToPin(round)
+}
+
+/** Targets nearer the pin than the ball by more than this, in m, count as
+ *  still ahead. */
+const TARGET_AHEAD = 8
+
+/** The plan target to aim at with this reach, or null without a plan. */
+function planTarget(round: Round, reach: number): Vec2 | null {
+    const pin = round.hole.pin
+    const b = round.ball
+    const toPin = Math.hypot(pin.x - b.x, pin.z - b.z)
+    let next: Vec2 | null = null
+    let best: Vec2 | null = null
+    for (const t of round.targets) {
+        if (Math.hypot(pin.x - t.x, pin.z - t.z) > toPin - TARGET_AHEAD) {
+            continue
+        }
+        next ??= t
+        if (Math.hypot(t.x - b.x, t.z - b.z) <= reach * PIN_REACH) {
+            best = t
+        }
+    }
+    return best ?? next
 }
 
 /**
