@@ -1925,6 +1925,179 @@ body {
     outline-offset: 1px;
 }
 
+/* --- Vehicles: the rider HUD of the bike, the jetski and the seaplane ------------ */
+
+.rs-speed-icon-box {
+    display: flex;
+    align-self: center;
+}
+
+/* The seaplane: altitude and power, in a second pill under the speed. */
+.rs-flight {
+    top: calc(var(--fw-edge-t) + 80px);
+    gap: 12px;
+}
+
+.rs-speed-extra {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+}
+
+.rs-speed-extra[hidden],
+.rs-notice[hidden],
+.rs-throttle[hidden],
+.rs-prompt-second[hidden] {
+    display: none;
+}
+
+/* A short message for the rider, under the readouts. */
+.rs-notice {
+    position: absolute;
+    top: calc(var(--fw-edge-t) + 124px);
+    left: 50%;
+    max-width: calc(100% - 2 * var(--fw-edge));
+    padding: 8px 15px 9px;
+    border-radius: 999px;
+    color: var(--fw-ink);
+    font-size: 13.5px;
+    font-weight: 600;
+    text-align: center;
+    transform: translateX(-50%);
+    animation: fw-fade-in 240ms ease both;
+}
+
+/* The touch throttle of the seaplane: a vertical slider at the right edge. */
+.rs-throttle {
+    position: absolute;
+    right: var(--fw-edge-r);
+    bottom: calc(var(--fw-edge-b) + 6px);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: 62px;
+    height: 208px;
+    padding: 14px 0 9px;
+    box-sizing: border-box;
+    border-radius: 31px;
+    color: var(--fw-ink-soft);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    cursor: ns-resize;
+    pointer-events: auto;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.rs-explore[data-touch] .rs-throttle:not([hidden]) {
+    display: flex;
+}
+
+.rs-throttle-track {
+    position: relative;
+    flex: 1;
+    width: 8px;
+    border-radius: 4px;
+    background: rgba(60, 50, 35, 0.18);
+}
+
+.rs-throttle-fill {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 0;
+    border-radius: 4px;
+    background: var(--fw-accent);
+}
+
+.rs-throttle-knob {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    width: 34px;
+    height: 20px;
+    margin: 0 0 -10px -17px;
+    border-radius: 10px;
+    background: var(--fw-accent);
+    box-shadow: 0 1px 4px rgba(40, 30, 15, 0.35);
+}
+
+/* The seaplane has no brake button: the slider takes its place, and the
+ * view and exit buttons sit above it. */
+.rs-explore[data-ride='plane'] .rs-brake {
+    display: none;
+}
+
+.rs-explore[data-touch][data-ride='plane'] .rs-drive-btns {
+    bottom: calc(var(--fw-edge-b) + 226px);
+}
+
+.rs-explore[data-touch][data-ride='plane'] .rs-drive-hint:not([hidden]) {
+    bottom: auto;
+    top: calc(var(--fw-edge-t) + 168px);
+    display: block;
+    white-space: normal;
+    text-align: center;
+    font-size: 12px;
+    animation: rs-hint-out 400ms ease 7s both;
+}
+
+@keyframes rs-hint-out {
+    to {
+        opacity: 0;
+        visibility: hidden;
+    }
+}
+
+/* Parked vehicles of the other kinds on the island map. */
+.rs-map-vehicle::before {
+    top: -5px;
+    left: -5px;
+    width: 10px;
+    height: 10px;
+    border: 1.5px solid #5c5348;
+    border-radius: 50%;
+    background: #2f8f8a;
+}
+
+.rs-map-jetski::before {
+    border-radius: 2px 6px 6px 2px;
+    background: #e2725b;
+}
+
+.rs-map-plane::before {
+    top: -7px;
+    left: -7px;
+    width: 14px;
+    height: 14px;
+    border: 0;
+    border-radius: 0;
+    background: #d9483b;
+    box-shadow: none;
+    clip-path: polygon(
+        50% 0,
+        60% 34%,
+        100% 46%,
+        100% 58%,
+        60% 56%,
+        56% 84%,
+        70% 94%,
+        70% 100%,
+        30% 100%,
+        30% 94%,
+        44% 84%,
+        40% 56%,
+        0 58%,
+        0 46%,
+        40% 34%
+    );
+    filter: drop-shadow(0 1px 1px rgba(40, 30, 15, 0.4));
+}
+
 /* A parked cart on the island map. */
 .rs-map-carts {
     position: absolute;
@@ -2628,6 +2801,14 @@ body {
         right: var(--fw-edge-r);
         left: auto;
         transform: none;
+    }
+
+    .rs-flight {
+        top: calc(var(--fw-edge-t) + 96px);
+    }
+
+    .rs-notice {
+        top: calc(var(--fw-edge-t) + 142px);
     }
 
     .rs-map-btn {

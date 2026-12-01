@@ -82,15 +82,16 @@ function run(cart: Cart, seconds: number, i: DriveIntent): void {
 }
 
 describe('cart handling', () => {
-    it('reaches the top speed in about 3 s and holds it', () => {
+    it('reaches the top speed of 50 km/h in about 4 s and holds it', () => {
         const c = createCart(plainWorld(), { x: 0, z: 0, heading: 0 })
         let t = 0
         while (c.speed < CART_TOP_SPEED - 0.01 && t < 10) {
             c.step(DT, intent(1))
             t += DT
         }
-        expect(t).toBeGreaterThan(2.5)
-        expect(t).toBeLessThan(3.5)
+        expect(CART_TOP_SPEED * 3.6).toBeCloseTo(50, 0)
+        expect(t).toBeGreaterThan(3.6)
+        expect(t).toBeLessThan(4.4)
         run(c, 3, intent(1))
         expect(c.speed).toBeCloseTo(CART_TOP_SPEED, 6)
         // Straight along the heading.
@@ -100,7 +101,7 @@ describe('cart handling', () => {
         expect(c.pose.spin).not.toBe(0)
     })
 
-    it('brakes from the top speed in about 1.5 s', () => {
+    it('brakes from the top speed in about 2 s', () => {
         const c = createCart(plainWorld(), { x: 0, z: 0, heading: 0 })
         run(c, 5, intent(1))
         const x0 = c.pose.x
@@ -109,9 +110,9 @@ describe('cart handling', () => {
             c.step(DT, intent(-1))
             t += DT
         }
-        expect(t).toBeGreaterThan(1.2)
-        expect(t).toBeLessThan(1.8)
-        expect(c.pose.x - x0).toBeLessThan(9)
+        expect(t).toBeGreaterThan(1.7)
+        expect(t).toBeLessThan(2.3)
+        expect(c.pose.x - x0).toBeLessThan(16)
 
         // The handbrake is a little stronger.
         run(c, 5, intent(1))
@@ -167,15 +168,27 @@ describe('cart handling', () => {
         run(c, 1, intent(1, 1))
         // +1 is right: the heading atan2(dz, dx) grows.
         expect(c.pose.heading).toBeGreaterThan(h0)
-        expect(c.pose.steer).toBeGreaterThan(0.05)
-        expect(c.pose.steer).toBeLessThan(CART_MAX_STEER / 2)
-        // The side acceleration stays calm: v^2 / r below about 0.6 g.
+        expect(c.pose.steer).toBeGreaterThan(0.04)
+        expect(c.pose.steer).toBeLessThan(CART_MAX_STEER / 4)
+        // The side acceleration stays calm: v^2 / r below about 0.6 g. At
+        // 50 km/h the turning circle has a radius of about 35 m.
         const r = 1.66 / Math.tan(c.pose.steer)
         expect((c.speed * c.speed) / r).toBeLessThan(6)
+        expect(r).toBeGreaterThan(32)
+        expect(r).toBeLessThan(40)
+        // The body leans only a little, and the lean has no overshoot.
+        expect(Math.abs(c.pose.roll)).toBeLessThan(0.06)
+        // The steering is not sudden at speed: full lock takes about
+        // 0.23 s, so after 0.1 s the wheels are not yet half way.
+        const d = createCart(plainWorld(), { x: 0, z: 0, heading: 0 })
+        run(d, 6, intent(1))
+        run(d, 0.1, intent(1, 1))
+        expect(d.pose.steer).toBeLessThan(c.pose.steer * 0.55)
+        expect(d.pose.steer).toBeGreaterThan(0)
         // The body leans out of the turn (the left side goes down).
         expect(c.pose.roll).toBeLessThan(-0.01)
         run(c, 1, intent(1, -1))
-        expect(c.pose.steer).toBeLessThan(-0.05)
+        expect(c.pose.steer).toBeLessThan(-0.04)
     })
 
     it('ignores a zero or a bad time step, and limits a long one', () => {
@@ -230,11 +243,11 @@ describe('cart surfaces', () => {
                 seen.set(c.surface, c.speed)
             }
         }
-        expect(seen.get('grass')).toBeCloseTo(9, 3)
-        expect(seen.get('path')).toBeCloseTo(9, 3)
-        expect(seen.get('rough')).toBeCloseTo(6.5, 3)
-        expect(seen.get('beach')).toBeCloseTo(5, 3)
-        expect(seen.get('forest')).toBeCloseTo(5.5, 3)
+        expect(seen.get('grass')).toBeCloseTo(13.9, 3)
+        expect(seen.get('path')).toBeCloseTo(13.9, 3)
+        expect(seen.get('rough')).toBeCloseTo(10, 3)
+        expect(seen.get('beach')).toBeCloseTo(7.7, 3)
+        expect(seen.get('forest')).toBeCloseTo(8.5, 3)
     })
 })
 

@@ -55,6 +55,13 @@ export function coastBounds(
 }
 
 /** Fit `box` (plus a margin in metres) into width x height, north up. */
+const VEHICLE_TITLES: Record<string, string> = {
+    cart: 'Golf cart',
+    bike: 'Rental bike',
+    jetski: 'Jetski',
+    plane: 'Seaplane',
+}
+
 export function createIslandMapTransform(
     box: Box,
     width: number,
@@ -157,6 +164,9 @@ export interface IslandMapView {
     setPlayer(p: { x: number; z: number; yaw: number } | null): void
     /** The parked golf carts: a small icon for each. */
     setCarts(carts: readonly { x: number; z: number }[]): void
+    /** The parked vehicles of every kind: an icon for each ('cart', 'bike',
+     *  'jetski', 'plane'). It takes the place of setCarts. */
+    setVehicles(list: readonly { kind: string; x: number; z: number }[]): void
     /** Travel on or off (off: the buttons only show the names). */
     setTravel(on: boolean): void
     onTravel(cb: (t: MapTarget) => void): () => void
@@ -223,7 +233,7 @@ export function createIslandMap(island: IslandData): IslandMapView {
     const cbs = new Set<(t: MapTarget) => void>()
     let tf: IslandMapTransform | null = null
     let player: { x: number; z: number; yaw: number } | null = null
-    let carts: { x: number; z: number }[] = []
+    let carts: { kind: string; x: number; z: number }[] = []
     let travel = true
     let lastKey = ''
 
@@ -463,7 +473,11 @@ export function createIslandMap(island: IslandData): IslandMapView {
             const m = t.toMap(c.x, c.z)
             cartLayer.append(
                 h('span', {
-                    class: 'rs-map-cart',
+                    class:
+                        c.kind === 'cart'
+                            ? 'rs-map-cart'
+                            : `rs-map-cart rs-map-vehicle rs-map-${c.kind}`,
+                    title: VEHICLE_TITLES[c.kind] ?? null,
                     style: `transform:translate(${m.x.toFixed(1)}px, ${m.y.toFixed(1)}px) scale(${(1 / zoom).toFixed(3)})`,
                 })
             )
@@ -650,7 +664,11 @@ export function createIslandMap(island: IslandData): IslandMapView {
             placePlayer()
         },
         setCarts(list) {
-            carts = list.map((c) => ({ x: c.x, z: c.z }))
+            carts = list.map((c) => ({ kind: 'cart', x: c.x, z: c.z }))
+            placeCarts()
+        },
+        setVehicles(list) {
+            carts = list.map((c) => ({ kind: c.kind, x: c.x, z: c.z }))
             placeCarts()
         },
         setTravel(on) {

@@ -4,6 +4,13 @@
 // prompt ("Golf cart - Drive"), and for the driver the speed, the key hints
 // and the touch buttons (brake, view, exit). Plain DOM; the game calls the
 // setters, the HUD never reads game state.
+//
+// One generic prompt (showPrompt) serves every interaction of the game
+// (game/interact.ts): a tee box, a vehicle, a person, the archery range.
+// It has two looks: 'tee' (the tee card with its two buttons) and 'card'
+// (the small card of the cart prompt). The rider HUD (setRide) serves every
+// vehicle: the speed, and for the seaplane the altitude and the throttle
+// (a slider on touch screens).
 import { ICONS, h, svg } from './dom'
 import { formatYards } from './format'
 
@@ -19,6 +26,26 @@ export interface TeePrompt {
      *  game gives 'Enter'. */
     key?: string
 }
+
+/** What the generic prompt card shows (a Prompt of game/interact.ts). */
+export interface PromptView {
+    /** The same id = the same card: it is not drawn again. */
+    id: string
+    /** 'tee': the tee card. Default 'card': the small card. */
+    look?: 'card' | 'tee'
+    /** Small line above the title. Default: 'Resort' ('Tee box'). */
+    eyebrow?: string
+    title: string
+    subtitle?: string
+    /** The label of the main button and its key (default 'E'). */
+    action: string
+    key?: string
+    /** A second button. */
+    secondary?: { label: string; key: string }
+}
+
+/** The vehicle of the rider HUD. */
+export type RideKind = 'cart' | 'bike' | 'jetski' | 'plane'
 
 /** The joystick for the HUD (a copy of the walk input state). */
 export interface StickView {
@@ -46,6 +73,23 @@ export interface ExploreHud {
     showHint(v: boolean, text?: string): void
     /** The cart prompt ("Golf cart - Drive"), for a walker near a cart. */
     showCart(v: boolean): void
+    /** The generic prompt card, or null to hide it. It takes the place of
+     *  showTee and showCart. */
+    showPrompt(view: PromptView | null): void
+    /** A button of the prompt card was used. */
+    onPrompt(cb: (button: 'primary' | 'secondary') => void): () => void
+    /** The rider HUD for a vehicle of this kind, or null on foot: the
+     *  speed, the key hints and the touch buttons. */
+    setRide(kind: RideKind | null): void
+    /** Height above the sea in m, or NaN to hide it. */
+    setAltitude(m: number): void
+    /** Throttle lever 0..1 (the readout and the touch slider), or NaN to
+     *  hide it. */
+    setThrottle(v: number): void
+    /** The player moved the touch throttle slider: 0..1. */
+    onThrottle(cb: (v: number) => void): () => void
+    /** A short message under the compass. It goes away by itself. */
+    notice(text: string): void
     /** The driver HUD: the speed, the key hints and the touch buttons. The
      *  run toggle and the walk hint hide while it shows. */
     setDriving(on: boolean): void
@@ -67,12 +111,53 @@ export interface ExploreHud {
     dispose(): void
 }
 
+/** The prompt card of a tee box. */
+export function teePromptView(info: TeePrompt): PromptView {
+    return {
+        id: `tee:${info.number}`,
+        look: 'tee',
+        title: `Hole ${info.number} - ${info.name}`,
+        subtitle: `Par ${info.par} - ${formatYards(info.lengthM)}`,
+        action: 'Play hole',
+        key: info.key ?? 'E',
+        secondary: info.round
+            ? { label: 'Start 9-hole round', key: 'R' }
+            : undefined,
+    }
+}
+
 export const WALK_HINT =
     'W A S D to walk, Shift to run. Click the view to look with the mouse, Esc to stop. Walk onto a tee to play a hole.'
 export const WALK_HINT_TOUCH =
     'Left thumb to walk, drag on the right to look. Walk onto a tee to play a hole.'
 
 export const DRIVE_HINT = 'W S drive, A D steer, Space brake, C view, E exit'
+export const RIDE_HINTS: Record<RideKind, string> = {
+    cart: DRIVE_HINT,
+    bike: 'W pedal, S brake, A D steer, C view, E get off',
+    jetski: 'W throttle, S reverse, A D steer, C view, E get off',
+    plane: 'W S throttle, mouse or arrows: climb and roll, A D rudder, C view, E exit',
+}
+export const RIDE_HINTS_TOUCH: Record<RideKind, string> = {
+    cart: '',
+    bike: '',
+    jetski: '',
+    plane: 'Slider: throttle. Left thumb: up to climb, sideways to turn.',
+}
+const RIDE_EXIT: Record<RideKind, string> = {
+    cart: 'Exit the cart',
+    bike: 'Get off the bike',
+    jetski: 'Get off the jetski',
+    plane: 'Leave the seaplane',
+}
+const RIDE_ICONS: Record<RideKind, string> = {
+    cart: ICONS.cart,
+    bike: '<circle cx="6" cy="16" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="18" cy="16" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 16l4-7h6l2 7M10 9l3.5 7M9 7h3M15.5 6.5H18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+    jetski: '<path d="M3 14.5h12.5l4.5-3.2-5.2-.6-2.3-3H9.8l1.2 3H6.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 18.5c1.5-1 3-1 4.500 0s3 1 4.500 0 3-1 4.500 0 3 1 4.500 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+    plane: '<path d="M2.500 12.500l7-1.500 3-6h2l-1.500 6 5-.8 1.500-2h1.500l-.8 3.800.8 3.800H19.500l-1.500-2-5-.8 1.500 6h-2l-3-6-7-1.500z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
+}
+/** A notice stays this long, in ms. */
+const NOTICE_MS = 3200
 
 const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
 /** How far the joystick knob moves at full push, in CSS px. */
@@ -186,27 +271,62 @@ export function createExploreHud(root: HTMLElement): ExploreHud {
     )
 
     // --- Cart prompt (bottom centre) -----------------------------------------
+    // It is also the generic prompt card of every other interaction.
+    const driveLabel = h('span', {}, 'Drive')
+    const driveKey = kbd('E')
     const driveBtn = h(
         'button',
         { type: 'button', class: 'fw-btn fw-btn-primary rs-cart-drive' },
-        h('span', {}, 'Drive'),
-        kbd('E')
+        driveLabel,
+        driveKey
     )
+    const cardSecondLabel = h('span', {}, '')
+    const cardSecondKey = kbd('')
+    const cardSecondBtn = h(
+        'button',
+        {
+            type: 'button',
+            class: 'fw-btn fw-btn-secondary rs-prompt-second',
+            hidden: true,
+        },
+        cardSecondLabel,
+        cardSecondKey
+    )
+    const cardEyebrow = h('span', { class: 'fw-eyebrow' }, 'Resort')
+    const cardTitle = h('h2', { class: 'rs-tee-title' }, 'Golf cart')
+    const cardFacts = h('p', { class: 'rs-tee-facts', hidden: true })
     const cartPrompt = h(
         'section',
         {
-            class: 'fw-panel rs-tee rs-cart-prompt',
+            class: 'fw-panel rs-tee rs-cart-prompt rs-prompt',
             'aria-label': 'Golf cart',
             'aria-live': 'polite',
             hidden: true,
         },
-        h('span', { class: 'fw-eyebrow' }, 'Resort'),
-        h('h2', { class: 'rs-tee-title' }, 'Golf cart'),
-        h('div', { class: 'rs-tee-actions' }, driveBtn)
+        cardEyebrow,
+        cardTitle,
+        cardFacts,
+        h('div', { class: 'rs-tee-actions' }, driveBtn, cardSecondBtn)
     )
 
     // --- Driver HUD ---------------------------------------------------------------
     const speedValue = h('span', { class: 'rs-speed-value fw-num' }, '0')
+    const speedIcon = h('span', { class: 'rs-speed-icon-box' })
+    speedIcon.append(svg(ICONS.cart, 'rs-speed-icon'))
+    const altValue = h('span', { class: 'rs-speed-value fw-num' }, '0')
+    const alt = h(
+        'span',
+        { class: 'rs-speed-extra rs-alt', hidden: true },
+        altValue,
+        h('span', { class: 'rs-speed-unit' }, 'm')
+    )
+    const thrValue = h('span', { class: 'rs-speed-value fw-num' }, '0')
+    const thr = h(
+        'span',
+        { class: 'rs-speed-extra rs-thr', hidden: true },
+        thrValue,
+        h('span', { class: 'rs-speed-unit' }, '% power')
+    )
     const speed = h(
         'div',
         {
@@ -215,9 +335,40 @@ export function createExploreHud(root: HTMLElement): ExploreHud {
             'aria-label': 'Speed 0 km/h',
             hidden: true,
         },
-        svg(ICONS.cart, 'rs-speed-icon'),
+        speedIcon,
         speedValue,
         h('span', { class: 'rs-speed-unit' }, 'km/h')
+    )
+    // The seaplane: altitude and power, in a second pill under the speed.
+    const flightRead = h(
+        'div',
+        { class: 'fw-panel rs-speed rs-flight', hidden: true },
+        alt,
+        thr
+    )
+    const noticeEl = h('div', {
+        class: 'fw-panel rs-notice',
+        role: 'status',
+        'aria-live': 'polite',
+        hidden: true,
+    })
+    // The touch throttle of the seaplane: a slider at the right edge.
+    const throttleFill = h('span', { class: 'rs-throttle-fill' })
+    const throttleKnob = h('span', { class: 'rs-throttle-knob' })
+    const throttle = h(
+        'div',
+        {
+            class: 'fw-panel rs-throttle',
+            role: 'slider',
+            'aria-label': 'Throttle',
+            'aria-orientation': 'vertical',
+            'aria-valuemin': 0,
+            'aria-valuemax': 100,
+            'aria-valuenow': 0,
+            hidden: true,
+        },
+        h('span', { class: 'rs-throttle-track' }, throttleFill, throttleKnob),
+        h('span', { class: 'rs-throttle-label' }, 'Power')
     )
     const driveHint = h(
         'div',
@@ -303,7 +454,10 @@ export function createExploreHud(root: HTMLElement): ExploreHud {
         tee,
         cartPrompt,
         speed,
+        flightRead,
+        noticeEl,
         driveHint,
+        throttle,
         stickEl,
         runBtn,
         brakeBtn,
@@ -324,6 +478,13 @@ export function createExploreHud(root: HTMLElement): ExploreHud {
         exit: new Set<Cb>(),
         view: new Set<Cb>(),
     }
+    const promptCbs = new Set<(button: 'primary' | 'secondary') => void>()
+    const firePrompt = (button: 'primary' | 'secondary') => {
+        for (const cb of [...promptCbs]) {
+            cb(button)
+        }
+    }
+    const throttleCbs = new Set<(v: number) => void>()
     const brakeCbs = new Set<(held: boolean) => void>()
     const fireBrake = (held: boolean) => {
         for (const cb of [...brakeCbs]) {
@@ -349,12 +510,53 @@ export function createExploreHud(root: HTMLElement): ExploreHud {
         roundBtn,
         runBtn,
         driveBtn,
+        cardSecondBtn,
         exitBtn,
         viewBtn,
     ]) {
         b.addEventListener('pointerdown', (e) => e.preventDefault())
     }
-    driveBtn.addEventListener('click', () => fire(cbs.drive))
+    driveBtn.addEventListener('click', () => {
+        fire(cbs.drive)
+        firePrompt('primary')
+    })
+    cardSecondBtn.addEventListener('click', () => firePrompt('secondary'))
+    // The throttle slider: the pointer sets the lever while it is down.
+    let throttleId = -1
+    const throttleAt = (e: PointerEvent) => {
+        const track = throttle.firstElementChild as HTMLElement
+        const r = track.getBoundingClientRect()
+        const span = r.height || 1
+        const v = 1 - (e.clientY - r.top) / span
+        const c = v < 0 ? 0 : v > 1 ? 1 : v
+        for (const cb of [...throttleCbs]) {
+            cb(c)
+        }
+    }
+    throttle.addEventListener('pointerdown', (e) => {
+        e.preventDefault()
+        throttleId = e.pointerId
+        try {
+            throttle.setPointerCapture?.(e.pointerId)
+        } catch {
+            // The pointer may be gone.
+        }
+        throttleAt(e)
+    })
+    throttle.addEventListener('pointermove', (e) => {
+        if (e.pointerId === throttleId) {
+            throttleAt(e)
+        }
+    })
+    const throttleUp = (e: Event) => {
+        if ((e as PointerEvent).pointerId === throttleId) {
+            throttleId = -1
+        }
+    }
+    throttle.addEventListener('pointerup', throttleUp)
+    throttle.addEventListener('pointercancel', throttleUp)
+    throttle.addEventListener('lostpointercapture', throttleUp)
+    throttle.addEventListener('contextmenu', (e) => e.preventDefault())
     exitBtn.addEventListener('click', () => fire(cbs.exit))
     viewBtn.addEventListener('click', () => fire(cbs.view))
     // The brake holds while the pointer is down on it.
@@ -381,8 +583,14 @@ export function createExploreHud(root: HTMLElement): ExploreHud {
     brakeBtn.addEventListener('pointercancel', brakeUp)
     brakeBtn.addEventListener('lostpointercapture', brakeUp)
     brakeBtn.addEventListener('contextmenu', (e) => e.preventDefault())
-    playBtn.addEventListener('click', () => fire(cbs.play))
-    roundBtn.addEventListener('click', () => fire(cbs.round))
+    playBtn.addEventListener('click', () => {
+        fire(cbs.play)
+        firePrompt('primary')
+    })
+    roundBtn.addEventListener('click', () => {
+        fire(cbs.round)
+        firePrompt('secondary')
+    })
     mapBtn.addEventListener('click', () => fire(cbs.map))
     menuBtn.addEventListener('click', () => fire(cbs.menu))
     runBtn.addEventListener('click', () => fire(cbs.run))
@@ -394,8 +602,102 @@ export function createExploreHud(root: HTMLElement): ExploreHud {
     let shownBearing = NaN
     let teeKey = ''
     let touch = false
-    let driving = false
+    let ride: RideKind | null = null
     let shownSpeed = -1
+    let shownAlt = -1
+    let shownThr = -1
+    let cardKey = ''
+    let noticeTimer: ReturnType<typeof setTimeout> | null = null
+
+    function setTee(view: PromptView | null): void {
+        if (!view) {
+            teeKey = ''
+            tee.hidden = true
+            el.removeAttribute('data-tee')
+            return
+        }
+        const key = `${view.id}:${view.title}:${view.subtitle ?? ''}:${view.key ?? 'E'}:${view.secondary?.label ?? ''}`
+        if (key === teeKey) {
+            return
+        }
+        teeKey = key
+        teeTitle.textContent = view.title
+        teeFacts.textContent = view.subtitle ?? ''
+        teeFacts.hidden = !view.subtitle
+        playBtn.firstElementChild!.textContent = view.action
+        playBtn.querySelector('.rs-kbd')!.textContent = view.key ?? 'E'
+        roundBtn.hidden = !view.secondary
+        if (view.secondary) {
+            roundBtn.firstElementChild!.textContent = view.secondary.label
+            roundBtn.querySelector('.rs-kbd')!.textContent = view.secondary.key
+        }
+        tee.hidden = false
+        el.setAttribute('data-tee', '')
+    }
+
+    function setCard(view: PromptView | null): void {
+        if (!view) {
+            cardKey = ''
+            cartPrompt.hidden = true
+            el.removeAttribute('data-cart')
+            return
+        }
+        const key = `${view.id}:${view.title}:${view.subtitle ?? ''}:${view.action}:${view.key ?? 'E'}:${view.secondary?.label ?? ''}`
+        if (key === cardKey) {
+            return
+        }
+        cardKey = key
+        cardEyebrow.textContent = view.eyebrow ?? 'Resort'
+        cardTitle.textContent = view.title
+        cartPrompt.setAttribute('aria-label', view.title)
+        cardFacts.textContent = view.subtitle ?? ''
+        cardFacts.hidden = !view.subtitle
+        driveLabel.textContent = view.action
+        driveKey.textContent = view.key ?? 'E'
+        cardSecondBtn.hidden = !view.secondary
+        if (view.secondary) {
+            cardSecondLabel.textContent = view.secondary.label
+            cardSecondKey.textContent = view.secondary.key
+        }
+        cartPrompt.hidden = false
+        el.setAttribute('data-cart', '')
+    }
+
+    function setRide(kind: RideKind | null): void {
+        if (ride === kind) {
+            return
+        }
+        ride = kind
+        const v = kind !== null
+        el.toggleAttribute('data-driving', v)
+        if (kind) {
+            el.setAttribute('data-ride', kind)
+            speedIcon.replaceChildren(svg(RIDE_ICONS[kind], 'rs-speed-icon'))
+            driveHint.textContent =
+                touch && RIDE_HINTS_TOUCH[kind]
+                    ? RIDE_HINTS_TOUCH[kind]
+                    : RIDE_HINTS[kind]
+            exitBtn.setAttribute('aria-label', RIDE_EXIT[kind])
+            exitBtn.title = `${RIDE_EXIT[kind]} (E)`
+        } else {
+            el.removeAttribute('data-ride')
+            alt.hidden = true
+            thr.hidden = true
+            flightRead.hidden = true
+            throttle.hidden = true
+            shownAlt = -1
+            shownThr = -1
+            throttleId = -1
+        }
+        speed.hidden = !v
+        driveHint.hidden = !v
+        driveBtns.hidden = !v
+        if (!v && brakeId !== -1) {
+            brakeId = -1
+            brakeBtn.removeAttribute('data-held')
+            fireBrake(false)
+        }
+    }
 
     return {
         el,
@@ -423,23 +725,74 @@ export function createExploreHud(root: HTMLElement): ExploreHud {
             }
         },
         showTee(info) {
-            if (!info) {
-                teeKey = ''
-                tee.hidden = true
-                el.removeAttribute('data-tee')
+            setTee(info ? teePromptView(info) : null)
+        },
+        showPrompt(view) {
+            if (view && view.look === 'tee') {
+                setCard(null)
+                setTee(view)
+            } else {
+                setTee(null)
+                setCard(view)
+            }
+        },
+        onPrompt(cb) {
+            promptCbs.add(cb)
+            return () => {
+                promptCbs.delete(cb)
+            }
+        },
+        setRide,
+        setAltitude(m) {
+            const show = Number.isFinite(m)
+            if (alt.hidden === show) {
+                alt.hidden = !show
+                flightRead.hidden = alt.hidden && thr.hidden
+            }
+            if (!show) {
                 return
             }
-            const key = `${info.number}:${info.round}:${info.key ?? 'E'}`
-            if (key === teeKey) {
+            const n = Math.round(m)
+            if (n !== shownAlt) {
+                shownAlt = n
+                altValue.textContent = String(n)
+            }
+        },
+        setThrottle(v) {
+            const show = Number.isFinite(v)
+            if (thr.hidden === show) {
+                thr.hidden = !show
+                throttle.hidden = !show
+                flightRead.hidden = alt.hidden && thr.hidden
+            }
+            if (!show) {
                 return
             }
-            teeKey = key
-            teeTitle.textContent = `Hole ${info.number} - ${info.name}`
-            teeFacts.textContent = `Par ${info.par} - ${formatYards(info.lengthM)}`
-            roundBtn.hidden = !info.round
-            playBtn.querySelector('.rs-kbd')!.textContent = info.key ?? 'E'
-            tee.hidden = false
-            el.setAttribute('data-tee', '')
+            const n = Math.round(v * 100)
+            if (n !== shownThr) {
+                shownThr = n
+                thrValue.textContent = String(n)
+                throttle.setAttribute('aria-valuenow', String(n))
+                throttleFill.style.height = `${n}%`
+                throttleKnob.style.bottom = `${n}%`
+            }
+        },
+        onThrottle(cb) {
+            throttleCbs.add(cb)
+            return () => {
+                throttleCbs.delete(cb)
+            }
+        },
+        notice(text) {
+            noticeEl.textContent = text
+            noticeEl.hidden = false
+            if (noticeTimer !== null) {
+                clearTimeout(noticeTimer)
+            }
+            noticeTimer = setTimeout(() => {
+                noticeTimer = null
+                noticeEl.hidden = true
+            }, NOTICE_MS)
         },
         setStick(s) {
             stickEl.toggleAttribute('data-active', s.active)
@@ -469,23 +822,12 @@ export function createExploreHud(root: HTMLElement): ExploreHud {
             hint.hidden = !v
         },
         showCart(v) {
-            cartPrompt.hidden = !v
-            el.toggleAttribute('data-cart', v)
+            setCard(
+                v ? { id: 'cart', title: 'Golf cart', action: 'Drive' } : null
+            )
         },
         setDriving(v) {
-            if (driving === v) {
-                return
-            }
-            driving = v
-            el.toggleAttribute('data-driving', v)
-            speed.hidden = !v
-            driveHint.hidden = !v
-            driveBtns.hidden = !v
-            if (!v && brakeId !== -1) {
-                brakeId = -1
-                brakeBtn.removeAttribute('data-held')
-                fireBrake(false)
-            }
+            setRide(v ? 'cart' : null)
         },
         setSpeed(kmh) {
             const n = Math.round(Math.abs(kmh))
@@ -518,6 +860,11 @@ export function createExploreHud(root: HTMLElement): ExploreHud {
                 s.clear()
             }
             brakeCbs.clear()
+            promptCbs.clear()
+            throttleCbs.clear()
+            if (noticeTimer !== null) {
+                clearTimeout(noticeTimer)
+            }
             el.remove()
         },
     }

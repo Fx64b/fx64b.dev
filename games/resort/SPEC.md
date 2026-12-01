@@ -11,7 +11,7 @@ little help.
 | Topic            | Decision                                                                          |
 | ---------------- | --------------------------------------------------------------------------------- |
 | World            | One fixed island (about 2.5 km long) with a fixed 9-hole course                   |
-| Getting around   | First-person walking, golf carts to drive, fast travel from the island map        |
+| Getting around   | First-person walking, golf carts, bikes, jetskis and a seaplane, fast travel      |
 | Golf modes       | 9-hole round with a scorecard, practice on one hole, daily challenge              |
 | Visual style     | Clean realism without much detail. Cozy and calm, not low poly.                   |
 | Power above 100% | Capped at 100%                                                                    |
@@ -75,7 +75,31 @@ little help.
 - Every release rule of 3.1 also releases the cart controls. Under a menu
   or a fade the cart brakes.
 
-### 3.3 Golf
+### 3.3 Bike, jetski and seaplane
+
+Get in and out as with a cart: the prompt near the vehicle ("Rental bike -
+Ride", "Jetski - Ride", "Seaplane - Fly"), E or a tap; E again or the Exit
+button gets out. C or the View button changes the view. Where an exit is
+not possible, a short message says why.
+
+- **Bike:** W pedals, S brakes (then pushes the bike back), A/D steer,
+  Space brakes. Touch: the joystick (up = pedal, down = brake, sideways =
+  steer) and the Brake button.
+- **Jetski:** W is the throttle, S the brake and then reverse, A/D steer
+  (the steering needs speed, and works best with the throttle open).
+  Touch: as the bike.
+- **Seaplane, desktop:** W/S move the throttle lever (it stays where it
+  is), Space closes it fast. The arrow keys or the mouse are the stick: up
+  climbs, down dives, left and right roll. A/D are the rudder on the water
+  (in the air they roll too). The mouse stick goes back to the centre when
+  the mouse stops. With a free stick the plane goes back to level flight.
+- **Seaplane, touch:** the joystick is the stick (up = climb), a vertical
+  slider at the right edge is the throttle, a drag on the right looks
+  around.
+- Every release rule of 3.1 also releases these controls. Under a menu or
+  a fade a vehicle brakes; the seaplane in the air waits.
+
+### 3.4 Golf
 
 - **Aim:** A/D or the arrow keys (faster the longer they are held, Shift for
   fine aim), or drag on the view. The view direction is the aim line.
@@ -111,6 +135,15 @@ little help.
 - **Cart, chase:** 5.4 m behind and 2.5 m above the cart; its heading
   follows the cart with a small delay, and it stays above the ground. The
   change between the two views is a blend of 0.45 s.
+- **Bike:** seated at the head of the rider (1.58 m, the handlebar and the
+  basket in view; the view takes half of the lean), or a chase view 4.4 m
+  behind. Seated by default; chase on touch screens.
+- **Jetski:** chase by default (7 m behind, 2.7 m up); a rider view too.
+- **Seaplane:** chase by default (15 m behind, 4.4 m up, a third of the
+  bank); a cockpit view with the cowl, the dash and three instruments
+  (speed, height, power), which takes the full pitch and bank. All chase
+  views stay above the ground and the sea, follow the heading with a small
+  delay and blend to the other view in 0.45 s.
 - **Address:** eye height 1.7 m, a few metres behind the ball, on the aim
   line.
 - **Putting:** on the green the view crouches lower and further back, and a
@@ -252,15 +285,18 @@ and a version by `src/island`. It is identical on every device.
 
 ### 6.2 Golf carts (`game/cart.ts`)
 
-- Each 'cart' prop of the island is a cart that the player can drive. A
-  cart keeps its place for the session (not after a reload).
-- **Model:** a kinematic bicycle (wheelbase 1.66 m). Top speed 9 m/s
-  (32 km/h) on paths, paved ground, lawn, fairway and decks; 6.5 m/s on
-  rough, 5.5 on forest floor, 5 on beach and rock, 4 in a bunker; 3.5 m/s
-  in reverse. From 0 to the top speed in 3.0 s, brake to a stop in 1.5 s
-  (handbrake 1.2 s), coast to a stop in about 5 s. The steering angle is at
-  most 25 degrees (a turning circle of 3.5 m radius) and is limited to a
-  side acceleration of 5.5 m/s^2, so the radius is about 15 m at top speed.
+- Each 'cart' spot of `island.vehicles` is a cart that the player can
+  drive (a 'cart' prop with no spot also makes a cart). A cart keeps its
+  place for the session (not after a reload).
+- **Model:** a kinematic bicycle (wheelbase 1.66 m). Top speed 13.9 m/s
+  (50 km/h) on paths, paved ground, lawn, fairway and decks; 10 m/s on
+  rough, 8.5 on forest floor, 7.7 on beach and rock, 6.2 in a bunker;
+  3.5 m/s in reverse. From 0 to the top speed in 4.0 s, brake to a stop in
+  2.0 s (handbrake 1.6 s), coast to a stop in about 6 s. The steering angle
+  is at most 25 degrees (a turning circle of 3.5 m radius) and is limited
+  to a side acceleration of 5.5 m/s^2, so the radius is about 35 m at top
+  speed. The steering wheel is slower at speed in the same ratio: full
+  lock always takes about 0.23 s. The body leans about 2 degrees at most.
   A slope pulls on the cart a little; a cart with no input holds on a slope.
 - **Where a cart can be:** the ground must carry all four wheels, the nose
   and the tail (`walkHeight` is not null: no deep water, building or map
@@ -288,6 +324,82 @@ and a version by `src/island`. It is identical on every device.
   parks beside the target (if no spot is within 30 m, the cart stays and
   the player travels on foot). On foot, all carts stay where they are.
 
+### 6.3 Vehicles (`game/vehicles/`)
+
+`island.vehicles` gives the start places. Every kind is a `Vehicle`
+(`types.ts`): `step(dt, intent)`, a pose, the speed, the surface, the HUD
+readouts, the sound values, `exitState()` and `exitSpot()`. The registry
+(`index.ts`) makes the vehicles, their obstacles and one view for each
+kind. A vehicle keeps its place for the session. The step functions do not
+allocate.
+
+- **Bike** (`bike.ts`): top speed 7.5 m/s (27 km/h) on paths, paving and
+  decks; 5.6 on lawn and fairway, 4.4 on rough, 4 on forest floor and
+  rock, 3.2 on beach, 3 in a bunker. 0 to the top speed in about 4 s, brake
+  in 1.4 s, a long freewheel (about 15 s). The handlebar is limited to a
+  side acceleration of 4.6 m/s^2 (a radius of 12 m at top speed); the bike
+  leans into the turn, up to 0.5 rad. It goes where a walker goes (decks
+  and bridges too), but not on a green or a tee box, not into water deeper
+  than 0.3 m and not on ground steeper than 35%. A blocked move slides
+  along the edge. The rider gets off below 0.6 m/s, 0.75 m to the left.
+- **Jetski** (`jetski.ts`): only on the sea (not the inland water, not
+  under a pier) with at least 0.35 m of water, within 250 m of the map.
+  Top speed 18 m/s (65 km/h), about 5 s from rest, with a drag hump at
+  4 m/s before the hull planes. Below 1.1 m of water (also 0.7 s ahead)
+  the top speed falls to 0.7 m/s, so it stops softly at a beach. The turn
+  rate is at most 1.5 rad/s and 8.5 m/s^2 to the side (a radius of 38 m at
+  top speed), half of it with the throttle closed, none at rest. The hull
+  drifts a little, banks into the turn (to 0.5 rad) and bobs on the swell.
+  The rider gets out below 1 m/s: on a deck within 5.5 m, else in shallow
+  water where a walker can stand. At sea there is no exit.
+- **Seaplane** (`plane.ts`): on the water a boat with a rudder (0.5 m of
+  water at least). Lift-off at 25 m/s when the pilot pulls, at 28 m/s by
+  itself; the run takes about 12 s. In the air: the stick asks for a climb
+  angle (to 0.40 rad up, 0.42 down) and a bank (to 0.95 rad); a free stick
+  means level flight. The wing carries (speed / 21 m/s)^2 times the
+  weight; below 26 m/s the nose goes down to keep the speed, below 21 m/s
+  the plane sinks (a soft stall). Level speed: 39 m/s at 40% power, 47 at
+  60%, 56 at 100%. The ceiling is 600 m. Close to the water the plane
+  flares: a landing with the throttle closed and a free stick touches at
+  less than 1 m/s of sink. A good landing has at most 3.2 m/s of sink and
+  0.22 rad of bank. A hard landing, or a touch of the land, a deck, a tree
+  or a building, ends the flight: a fade, and the plane is back at its
+  mooring with the pilot in it. From 1100 m outside the map the plane
+  banks back to the island by itself (1500 m is the limit). The pilot gets
+  out on the water below 1.5 m/s: on a deck within 10.5 m, else in
+  shallow water.
+- **Obstacles:** the walker cannot go through a cart or a parked bike; a
+  cart keeps clear of bikes; a bike of carts and (a little) of other bikes.
+
+### 6.4 Prompts and activities (`game/interact.ts`)
+
+- **Prompts:** providers offer prompts near the player; the flow shows
+  one in the prompt card of the explore HUD. A provider is a function
+  `(ctx) => Prompt | null`, registered with
+  `flow.interactions.register(provider)`. `ctx` has the place of the
+  player (`x, y, z, yaw`), `riding` (the kind of the vehicle, or null) and
+  `isCurrent(id)` (for a wider leave range). A `Prompt` has `id`, `title`,
+  `subtitle?`, `eyebrow?`, `action` (the button label), `priority`,
+  `distance`, `run()`, `secondary?` (a second button with a key), `look?`
+  and `riding?` (true: also offered to a rider). Providers keep their
+  Prompt objects and do not allocate.
+- **Pick:** the highest priority wins, then the smallest distance. The
+  prompt on show keeps its place until a rival of the same priority is
+  0.6 m nearer. Priorities: tee box 30, activity 26, talk 22, vehicle 20,
+  the edge of a tee box 10, small things 5.
+- **Keys:** E or Enter (or a click or a tap) runs the action; in a vehicle
+  E is the exit, so the card shows Enter. The key of `secondary` runs the
+  second action. No action runs under a menu or a fade.
+- The tee boxes and the vehicles are providers of the flow.
+- **Activities:** `flow.startActivity(activity)` gives the frame to an
+  `Activity` (`id`, `start()`, `step(dt)`, `stop()`, and optional
+  `setPaused(paused)`, `exitSpot()`, `listener()`). The flow fades, hides
+  the explore HUD, turns the walk input off and sets the mode 'activity'.
+  The activity sets the camera (`renderer.setWalkView`) and reads its own
+  input. Escape opens the pause menu (the activity is paused).
+  `flow.endActivity()` fades back to the walk at `exitSpot()`. `stop()` is
+  called once at every end (also from the title or a hole).
+
 ## 7. Wind
 
 - Each hole has the calm default conditions of the island. A 9-hole round
@@ -304,11 +416,14 @@ and a version by `src/island`. It is identical on every device.
   walker is on, else a landmark within 220 m, else "Resort island"), the
   compass point and bearing, and the menu button.
 - Top centre: a compass strip. Top right: the map button (M).
-- Bottom: the tee prompt or the cart prompt (in a tee box the tee prompt
-  wins; beside a cart and not in a tee box the cart prompt wins); a
+- Bottom: the prompt card (6.4): one prompt at a time, in the look of the
+  tee prompt or of the small cart prompt (in a tee box the tee prompt
+  wins; beside a vehicle and not in a tee box the vehicle prompt wins); a
   first-time hint; on touch screens the joystick ring and the Run toggle.
-- In a cart: the speed in km/h in a small pill under the compass, a line of
-  key hints (desktop), and on touch the Brake, View and Exit buttons.
+- In a vehicle: the speed in km/h in a small pill under the compass (for
+  the seaplane a second pill with the height in m and the power in %), a
+  line of key hints (desktop), short messages, and on touch the Brake, View
+  and Exit buttons (for the seaplane the throttle slider and no brake).
 
 ### 8.2 Golf
 
@@ -332,8 +447,8 @@ and a version by `src/island`. It is identical on every device.
   can reach; the first button has the focus.
 - **Island map:** the ground types, the coast, decks, buildings, the holes
   (tee to green lines, a flag and a numbered badge at the tee), landmarks
-  the parked carts (small icons) and the player arrow (the cart, while the
-  player drives). North is up. It zooms (buttons, wheel, two fingers,
+  the parked vehicles (a small icon for each kind) and the player arrow
+  (the vehicle, while the player rides). North is up. It zooms (buttons, wheel, two fingers,
   up to 4 times) and pans with a drag. A hole badge or a landmark is a fast
   travel target in explore mode; in golf the map is a view only.
 
@@ -377,6 +492,12 @@ gesture.
 - Golf cart: a soft electric whine (pitch 96 to 520 Hz with the speed), a
   light tyre noise by surface (loud on sand paths and beach, almost none on
   lawn), and a small creak over a bump. No footsteps while driving.
+- Bike: tyre noise by surface, a soft chain while the rider pedals and
+  the clicks of the freewheel (5 to 39 in a second with the speed) while
+  not. Jetski: a motor (52 to 170 Hz with the throttle and the speed), the
+  rush of the water and a slap on the swell at speed. Seaplane: a motor
+  (58 to 120 Hz with the power), the water under the floats, the wind (it
+  grows with the square of the speed) and a splash at the touch-down.
 - Golf effects: swing whoosh, club impact, landings by surface, splash, cup
   drop, lip-out, a chime for a holed ball and soft menu clicks.
 - Music: very faint generative music; on a walk it is fainter still.
@@ -395,7 +516,10 @@ games/resort/
     island/    the fixed island, walk heights, hole variants, the daily hole
     game/      flow (title, walk, golf modes, menus, fast travel), walk
                (walker physics, tee boxes), cart (cart physics, exit and
-               parking spots, the views from the cart), places, card (scorecard),
+               parking spots, the views from the cart), vehicles/ (the
+               Vehicle contract, the registry, bike, jetski, seaplane,
+               views, exit spots), interact (prompts and activities),
+               places, card (scorecard),
                controller (golf phase machine), round rules, storage,
                flight playback, path preview, sound settings, debug hook
     render/    Three.js scene of the island and the holes, cameras
@@ -412,13 +536,25 @@ helpers `shoot(power, aimOffset?, club?)`, `phase`, `round`, `golf`, and
 the cart helpers `carts`, `drive` (the cart of the driver or null),
 `cartPrompt`, `enterCart(i)`, `exitCart()`, `setCartInput(throttle, steer,
 brake?)` (no arguments: back to the controls), `setCartView(chase)`,
-`placeCart(i, x, z, heading)` and `advance(seconds)`.
+`placeCart(i, x, z, heading)` and `advance(seconds)`; the vehicle helpers
+`vehicles`, `ride`, `prompt`, `runPrompt()`, `placeVehicle(kind, x, z,
+heading, index?)` (it makes a new vehicle if there is none), `enterVehicle
+(i)`, `exitVehicle()`, `setVehicleInput(throttle, steer, elevator?,
+brake?)`, `setThrottle(v)`, `launch(height, speed)`, `setVehicleView
+(chase)`, and `interactions`, `startActivity`, `endActivity`.
 
 Renderer additions for the carts: `setCarts(poses)` (one pose for each
 cart: place, heading, pitch, roll, wheel angle, wheel turn; the carts are
 separate small meshes in `render/carts.ts`, not in the merged prop mesh).
 The views from a cart use `setWalkView`. Audio additions: `setCart(on,
 speed, grit)` and `cartCreak(strength)`.
+
+The bikes, the jetskis and the seaplane are meshes of `render/vehicles.ts`
+in the scene of the renderer, with the rider, the spray and the wake.
+`main.ts` calls its `update(dt, camera)` after the renderer update (it also
+rolls the camera for the cockpit view). The flow gets it as
+`vehicleScene`. Audio: `setVehicle(kind, drive, rush, extra)` and
+`vehicleBump(kind, strength)`.
 
 ## 12. Later
 

@@ -340,14 +340,14 @@ describe('golf carts in the game flow', () => {
         flow.step(DT)
         const before = audio.calls.length
         key('KeyW')
-        run(3)
+        run(4.5)
         const c = flow.carts[0]
         // The front faces -z.
         expect(c.pose.z).toBeLessThan(20 - 10)
         expect(c.pose.x).toBeCloseTo(-30, 3)
-        expect(c.speed).toBeGreaterThan(8.5)
+        expect(c.speed).toBeGreaterThan(13.5)
         expect(Number(text(exploreHud.el, '.rs-speed-value'))).toBeGreaterThan(
-            30
+            48
         )
         const since = audio.calls.slice(before)
         expect(since.some((x) => x.name === 'footstep')).toBe(false)

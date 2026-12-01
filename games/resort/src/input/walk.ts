@@ -13,9 +13,16 @@
 // look input turns the view of the driver. On touch the joystick steers and
 // drives, and the HUD has a brake button (setBrake).
 //
+// On a bike and a jetski the controls are the same as in a cart
+// (readVehicle). In the seaplane W/S move the throttle lever, the arrow
+// keys and the mouse are the stick (up = climb, sideways = roll; the mouse
+// stick goes back to the centre when the mouse stops), A/D are the rudder
+// on the water and also roll, Space closes the throttle. On touch the
+// joystick is the stick; the HUD has a throttle slider.
+//
 // Blur, a hidden page, a lost pointer lock, pointercancel and setEnabled
 // (false) release every key, stick and drag, so no input can get stuck.
-import type { DriveIntent } from '../game/cart'
+import type { DriveIntent, VehicleIntent } from '../game/vehicles/types'
 import type { WalkIntent } from '../game/walk'
 import { isEditable } from './index'
 
@@ -30,6 +37,12 @@ export const STICK_ZONE = 0.42
 /** Joystick radius in CSS px, and the dead zone as a part of it. */
 export const STICK_RADIUS = 56
 export const STICK_DEAD = 0.12
+/** The mouse stick of the seaplane: full deflection after this many CSS
+ *  px, the wait before it goes back to the centre and the time constant
+ *  of the way back, in s. */
+export const FLIGHT_MOUSE_PX = 170
+export const FLIGHT_HOLD_S = 0.12
+export const FLIGHT_RETURN_TAU = 0.35
 
 export interface StickState {
     active: boolean
@@ -48,6 +61,12 @@ export interface WalkInput {
     /** Fill the intent of a cart driver for this frame. It takes the look
      *  change since the last call. Does not allocate. */
     readDrive(intent: DriveIntent): void
+    /** Fill the intent of the rider of a vehicle of this kind. For the
+     *  seaplane ('plane') the mouse is the stick; for the other kinds it
+     *  is readDrive. Does not allocate. */
+    readVehicle(intent: VehicleIntent, kind: string, dt: number): void
+    /** The mouse is the stick of the seaplane (true) or the look (false). */
+    setFlight(on: boolean): void
     /** The touch brake button: held or not. Every release clears it. */
     setBrake(held: boolean): void
     /** Off while a menu shows or in golf mode. Off releases everything. */
@@ -126,6 +145,11 @@ export function createWalkInput(opts: WalkInputOptions): WalkInput {
     let touchBrake = false
     let lookYaw = 0
     let lookPitch = 0
+    /** The mouse stick of the seaplane, -1..1 (x right, y up). */
+    let flight = false
+    let flyX = 0
+    let flyY = 0
+    let flyIdle = 0
     let locked = false
     let unlockedAt = -Infinity
     /** A drag that turns the view: pointer id and last position. */
@@ -173,6 +197,21 @@ export function createWalkInput(opts: WalkInputOptions): WalkInput {
         releaseStick()
         lookYaw = 0
         lookPitch = 0
+        flyX = 0
+        flyY = 0
+    }
+
+    /** A mouse move: the look, or the stick of the seaplane. */
+    function mouseLook(dx: number, dy: number, k: number): void {
+        if (flight) {
+            const c = (v: number) => (v < -1 ? -1 : v > 1 ? 1 : v)
+            flyX = c(flyX + dx / FLIGHT_MOUSE_PX)
+            flyY = c(flyY - dy / FLIGHT_MOUSE_PX)
+            flyIdle = 0
+        } else {
+            lookYaw += dx * k
+            lookPitch -= dy * k
+        }
     }
 
     // --- Keys --------------------------------------------------------------
@@ -296,8 +335,12 @@ export function createWalkInput(opts: WalkInputOptions): WalkInput {
             const dy = e.clientY - look.y
             look.x = e.clientX
             look.y = e.clientY
-            lookYaw += dx * look.k
-            lookPitch -= dy * look.k
+            if (look.k === LOOK_MOUSE_DRAG) {
+                mouseLook(dx, dy, look.k)
+            } else {
+                lookYaw += dx * look.k
+                lookPitch -= dy * look.k
+            }
         }
     }
 
@@ -306,8 +349,7 @@ export function createWalkInput(opts: WalkInputOptions): WalkInput {
         if (!enabled || !locked) {
             return
         }
-        lookYaw += (e.movementX || 0) * LOOK_MOUSE_LOCKED
-        lookPitch -= (e.movementY || 0) * LOOK_MOUSE_LOCKED
+        mouseLook(e.movementX || 0, e.movementY || 0, LOOK_MOUSE_LOCKED)
     }
 
     function onUp(ev: Event): void {
@@ -384,7 +426,7 @@ export function createWalkInput(opts: WalkInputOptions): WalkInput {
         return false
     }
 
-    return {
+    const api: WalkInput = {
         stick,
         read(intent, dt) {
             let f = 0
@@ -438,6 +480,57 @@ export function createWalkInput(opts: WalkInputOptions): WalkInput {
             lookYaw = 0
             lookPitch = 0
         },
+        readVehicle(intent, kind, dt) {
+            if (kind !== 'plane') {
+                api.readDrive(intent)
+                intent.elevator = 0
+                return
+            }
+            let t = 0
+            let s = 0
+            let p = 0
+            if (enabled) {
+                t = (held.has('KeyW') ? 1 : 0) - (held.has('KeyS') ? 1 : 0)
+                s =
+                    (has(RIGHT) || has(TURN_RIGHT) ? 1 : 0) -
+                    (has(LEFT) || has(TURN_LEFT) ? 1 : 0)
+                p =
+                    (held.has('ArrowUp') ? 1 : 0) -
+                    (held.has('ArrowDown') ? 1 : 0)
+                if (stick.active) {
+                    const m = Math.hypot(stick.x, stick.y)
+                    if (m > STICK_DEAD) {
+                        const k = (m - STICK_DEAD) / (1 - STICK_DEAD) / m
+                        p -= stick.y * k
+                        s += stick.x * k
+                    }
+                }
+                s += flyX
+                p += flyY
+            }
+            // The mouse stick goes back to the centre when the mouse stops.
+            flyIdle += Math.max(0, dt)
+            if (flyIdle > FLIGHT_HOLD_S) {
+                const k = Math.exp(-Math.max(0, dt) / FLIGHT_RETURN_TAU)
+                flyX *= k
+                flyY *= k
+            }
+            intent.throttle = t
+            intent.steer = s < -1 ? -1 : s > 1 ? 1 : s
+            intent.elevator = p < -1 ? -1 : p > 1 ? 1 : p
+            intent.brake = enabled && (touchBrake || has(HANDBRAKE))
+            intent.yaw = lookYaw
+            intent.pitch = lookPitch
+            lookYaw = 0
+            lookPitch = 0
+        },
+        setFlight(v) {
+            if (flight !== v) {
+                flight = v
+                flyX = 0
+                flyY = 0
+            }
+        },
         setBrake(v) {
             touchBrake = enabled && v
         },
@@ -483,4 +576,5 @@ export function createWalkInput(opts: WalkInputOptions): WalkInput {
             changeCbs.clear()
         },
     }
+    return api
 }

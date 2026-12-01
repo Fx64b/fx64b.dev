@@ -6,11 +6,21 @@
 //   title -> explore <-> golf (practice | round | daily)
 //            pause, map, confirm and result cards show over a mode.
 //
-// Golf carts: the walker gets into a cart near it (E or the prompt), drives
-// it (game/cart.ts) and gets out beside it. A cart keeps its place for the
-// session. A hole that starts from a cart (or with a cart beside the tee)
-// takes that cart along: after the hole it stands beside the player. Fast
-// travel takes the cart along when the player sits in it.
+// Vehicles (game/vehicles): the walker gets into a vehicle near it (E or the
+// prompt), rides it and gets out beside it. A vehicle keeps its place for
+// the session. The flow talks to every kind (golf cart, bike, jetski,
+// seaplane) through the Vehicle interface. A hole that starts from a cart
+// (or with a cart beside the tee) takes that cart along: after the hole it
+// stands beside the player. Fast travel takes the cart along when the
+// player sits in it.
+//
+// Prompts (game/interact.ts): providers offer prompts near the player; the
+// flow shows one in the prompt card of the explore HUD. The tee boxes and
+// the vehicles are providers; other parts of the game register theirs on
+// `flow.interactions`.
+//
+// Activities (game/interact.ts): `startActivity` gives the frame, the
+// camera and the input to an activity (archery) until `endActivity`.
 //
 // Every jump (fast travel, the start of a hole, the way back to the
 // island) runs under a short fade, so there is no hard cut.
@@ -32,9 +42,9 @@ import {
     type MapTarget,
     type PauseData,
     type Screens,
-    type TeePrompt,
     dailyNumber,
     formatToPar,
+    formatYards,
     todayUtc,
 } from '../ui'
 import {
@@ -44,24 +54,15 @@ import {
     createCard,
     recordHole,
 } from './card'
-import {
-    CART_ENTER_RANGE,
-    CART_EXIT_SPEED,
-    CART_LEAVE_RANGE,
-    CART_TOP_SPEED,
-    type Cart,
-    type CartView,
-    type DriveIntent,
-    createCartView,
-    createCartWorld,
-    createCarts,
-    exitSpot,
-    nearestCart,
-    parkNear,
-    tyreGrit,
-    withCarts,
-} from './cart'
+import { type Cart, type CartView, nearestCart, parkNear } from './cart'
 import type { RoundController } from './controller'
+import {
+    type Activity,
+    type Interactions,
+    PRIORITY,
+    type Prompt,
+    createInteractions,
+} from './interact'
 import {
     type Spot,
     besideBallSpot,
@@ -75,6 +76,15 @@ import {
 } from './places'
 import type { Round } from './round'
 import type { Storage } from './storage'
+import {
+    VEHICLE_NAMES,
+    type Vehicle,
+    type VehicleScene,
+    type VehicleView,
+    createIntent,
+    createVehicleSystem,
+} from './vehicles'
+import type { VehicleKind } from './vehicles/types'
 import {
     RUN_SPEED,
     type WalkIntent,
@@ -105,7 +115,7 @@ export type GolfSession =
     | { kind: 'practice'; index: number }
     | { kind: 'daily'; date: string; index: number; official: boolean }
 
-export type FlowMode = 'title' | 'explore' | 'golf'
+export type FlowMode = 'title' | 'explore' | 'golf' | 'activity'
 
 export interface FlowDeps {
     island: IslandData
@@ -120,6 +130,9 @@ export interface FlowDeps {
     audio: GameAudio
     storage: Storage
     controller: RoundController
+    /** The meshes of the vehicles (not the carts). Optional: without it
+     *  the bikes, the jetskis and the seaplane work but are not drawn. */
+    vehicleScene?: VehicleScene
     /** Show the touch controls. */
     touch?: boolean
     /** Today's date (UTC, YYYY-MM-DD). */
@@ -150,6 +163,48 @@ export interface Flow {
     setCartInput(
         input: { throttle: number; steer: number; brake?: boolean } | null
     ): void
+    /** Every vehicle of the island (the carts too). */
+    readonly vehicles: readonly Vehicle[]
+    /** The view of each kind of vehicle. */
+    readonly views: Record<VehicleKind, VehicleView>
+    /** Index (in `vehicles`) of the vehicle that the player rides, or -1. */
+    riding(): number
+    /** Index of the vehicle of the prompt on show, or -1. */
+    vehiclePrompt(): number
+    /** Get into vehicle `index` (explore mode, not in a vehicle). */
+    enterVehicle(index: number): boolean
+    /** Stop the vehicle and get out at once (a seaplane in the air goes
+     *  back to its mooring). */
+    exitVehicle(): void
+    /** Ride by script, as setCartInput; `elevator` is for the seaplane. */
+    setVehicleInput(
+        input: {
+            throttle: number
+            steer: number
+            brake?: boolean
+            elevator?: number
+        } | null
+    ): void
+    /** Put a vehicle at a place at once: vehicle `index`, else the first
+     *  vehicle of this kind; a new vehicle if there is none. Returns its
+     *  index. For tests and the debug hook. */
+    placeVehicle(
+        kind: VehicleKind,
+        x: number,
+        z: number,
+        heading: number,
+        index?: number
+    ): number
+    /** The prompts of the walk: register providers here. */
+    readonly interactions: Interactions
+    /** The prompt on show, or null. */
+    prompt(): Prompt | null
+    /** Give the frame, the camera and the input to an activity (explore
+     *  mode only). It runs under a fade. See game/interact.ts. */
+    startActivity(activity: Activity): Promise<void>
+    /** End the activity and walk again. */
+    endActivity(): Promise<void>
+    activity(): Activity | null
     /** Index of the tee box of the tee prompt (the walker stands in it, or
      *  the cart is beside it), or -1. */
     teeIndex(): number
@@ -194,27 +249,22 @@ export function createFlow(deps: FlowDeps): Flow {
     const keyTarget = deps.keyTarget ?? window
     const holes = island.holes
     const staticWorld = createWalkWorld(island, ground)
-    const carts = createCarts(
-        island,
-        createCartWorld(island, ground, staticWorld.obstacles)
-    )
-    // The walker does not go through a cart.
+    const system = createVehicleSystem(island, ground, staticWorld.obstacles, {
+        touch: deps.touch === true,
+    })
+    const vehicles = system.list
+    const carts = system.carts
+    const views = system.views
+    const scene = deps.vehicleScene
+    // The walker does not go through a cart or a bike.
     const world: WalkWorld = {
         ...staticWorld,
-        obstacles: withCarts(staticWorld.obstacles, carts),
+        obstacles: system.walkObstacles,
     }
     const poses = carts.map((c) => c.pose)
-    const cartView = createCartView(ground)
-    // On a phone the seated view is mostly canopy and steering wheel, so
-    // touch devices start in the chase view (the View button switches).
-    cartView.chase = deps.touch === true
-    const drive: DriveIntent = {
-        throttle: 0,
-        steer: 0,
-        brake: false,
-        yaw: 0,
-        pitch: 0,
-    }
+    const cartView: CartView = views.cart
+    const drive = createIntent()
+    const interactions = createInteractions()
     const walker = createWalker(world, {
         x: island.spawn.position.x,
         z: island.spawn.position.z,
@@ -233,22 +283,33 @@ export function createFlow(deps: FlowDeps): Flow {
     let golf: GolfSession | null = null
     /** Where the map was opened from: the pause menu or the game. */
     let mapFrom: 'pause' | 'game' = 'game'
+    /** The tee box of the prompt on show, or -1. */
     let shownTee = -1
-    /** The tee prompt was made for a driver (its key is Enter). */
-    let shownTeeDriving = false
-    /** The cart that the player drives, or -1. */
-    let driving = -1
-    /** The cart of the cart prompt, or -1. */
-    let nearCart = -1
+    /** What the prompt card shows: the version of the pick and the key. */
+    let shownVersion = -1
+    let shownKey = ''
+    /** The vehicle that the player rides (index in `vehicles`), or -1. */
+    let riding = -1
+    /** The vehicle of the vehicle prompt, or -1. */
+    let nearVehicle = -1
     /** The tee box beside the cart of the driver, or -1. */
     let cartTee = -1
-    /** The driver asked to get out: the cart brakes, then the exit. */
+    /** The rider asked to get out: the vehicle brakes, then the exit. */
     let pendingExit = false
     /** The cart that goes along with the hole in play, or -1. */
     let golfCart = -1
-    let scripted: { throttle: number; steer: number; brake: boolean } | null =
-        null
+    let scripted: {
+        throttle: number
+        steer: number
+        brake: boolean
+        elevator: number
+    } | null = null
     let lastBumps = 0
+    let lastResets = 0
+    let lastNotice = ''
+    /** The activity that runs (mode 'activity'), or null. */
+    let activity: Activity | null = null
+    let activityPaused = false
     let lastSteps = 0
     let slowTimer = 0
     let titleYaw = 0
@@ -257,6 +318,13 @@ export function createFlow(deps: FlowDeps): Flow {
 
     exploreHud.setTouch(deps.touch === true)
     renderer.setCarts(poses)
+    scene?.setVehicles(vehicles)
+
+    /** Index of the cart that the player drives, or -1. */
+    function drivingCart(): number {
+        const v = vehicles[riding]
+        return v && v.kind === 'cart' ? carts.indexOf(v as Cart) : -1
+    }
 
     // --- Helpers -----------------------------------------------------------------
 
@@ -269,11 +337,6 @@ export function createFlow(deps: FlowDeps): Flow {
             par: d.par,
             lengthM: playLength(d),
         }
-    }
-
-    function teePrompt(index: number): TeePrompt {
-        const s = summary(index)
-        return { ...s, round: index === 0 }
     }
 
     function cardView(card: Scorecard, current?: number): CardView {
@@ -327,8 +390,9 @@ export function createFlow(deps: FlowDeps): Flow {
     // --- Modes -------------------------------------------------------------------
 
     function showTitle(): void {
-        if (driving >= 0) {
-            exitCart()
+        stopActivity()
+        if (riding >= 0) {
+            exitVehicle()
         }
         golfCart = -1
         mode = 'title'
@@ -389,17 +453,15 @@ export function createFlow(deps: FlowDeps): Flow {
 
     function playGolf(session: GolfSession, data: HoleData): void {
         const h = holes[session.index]
-        if (driving >= 0) {
-            exitCart()
+        stopActivity()
+        if (riding >= 0) {
+            exitVehicle()
         }
         golf = session
         mode = 'golf'
         screens.hide()
         exploreHud.setVisible(false)
-        exploreHud.showTee(null)
-        exploreHud.showCart(false)
-        shownTee = -1
-        nearCart = -1
+        hidePrompt()
         renderer.setMode('golf')
         controller.startRound(
             data,
@@ -580,13 +642,17 @@ export function createFlow(deps: FlowDeps): Flow {
                       }
                     : null
             )
-        } else if (driving >= 0) {
-            const p = carts[driving].pose
+        } else if (riding >= 0) {
+            const p = vehicles[riding].pose
             map.setPlayer({ x: p.x, z: p.z, yaw: p.heading })
         } else {
             map.setPlayer({ x: st.x, z: st.z, yaw: st.yaw })
         }
-        map.setCarts(poses.filter((_, i) => i !== driving))
+        map.setVehicles(
+            vehicles
+                .filter((_, i) => i !== riding)
+                .map((v) => ({ kind: v.kind, x: v.pose.x, z: v.pose.z }))
+        )
         screens.showMap(map, mode === 'explore')
         sync()
     }
@@ -620,16 +686,17 @@ export function createFlow(deps: FlowDeps): Flow {
             return Promise.resolve()
         }
         return go(() => {
-            const c = carts[driving]
+            const c = carts[drivingCart()]
             if (c && parkNear(c, spot.x, spot.z, spot.yaw)) {
                 // The player sits in the cart: the cart comes along.
                 c.halt()
                 cartView.snap(c)
                 renderer.setCarts(poses)
             } else {
-                if (c) {
-                    // No room for a cart there: the cart stays.
-                    exitCart()
+                if (riding >= 0) {
+                    // No room for a cart there, or another vehicle: it
+                    // stays.
+                    exitVehicle()
                 }
                 walker.teleport(spot.x, spot.z, spot.yaw)
             }
@@ -639,68 +706,131 @@ export function createFlow(deps: FlowDeps): Flow {
         })
     }
 
-    // --- Golf carts ------------------------------------------------------------------
+    // --- Vehicles ----------------------------------------------------------------------
 
-    function enterCart(index: number): boolean {
-        const c = carts[index]
-        if (mode !== 'explore' || driving >= 0 || !c) {
+    function enterVehicle(index: number): boolean {
+        const v = vehicles[index]
+        if (mode !== 'explore' || riding >= 0 || !v) {
             return false
         }
-        driving = index
+        const view = views[v.kind]
+        riding = index
         pendingExit = false
         walker.halt()
-        cartView.snap(c)
-        lastBumps = c.bumps
-        exploreHud.setDriving(true)
-        exploreHud.setChase(cartView.chase)
+        view.snap(v)
+        lastBumps = v.sound.bumps
+        lastResets = v.resets
+        lastNotice = ''
+        exploreHud.setRide(v.kind)
+        exploreHud.setChase(view.chase)
         exploreHud.setSpeed(0)
+        exploreHud.setAltitude(v.hud.altitude)
+        exploreHud.setThrottle(v.hud.throttle)
+        walkInput.setFlight(v.kind === 'plane')
+        scene?.setRider(index, !view.chase)
         refreshPrompts()
         return true
     }
 
-    /** Stop the cart and put the player beside the driver seat. */
-    function exitCart(): void {
-        const c = carts[driving]
-        if (!c) {
-            return
-        }
-        c.halt()
-        const s = exitSpot(c, world, ground)
-        driving = -1
+    /** The rider stands at (x, z): the common end of every exit. */
+    function leaveVehicle(v: Vehicle, s: { x: number; z: number }): void {
+        riding = -1
         pendingExit = false
-        walker.teleport(s.x, s.z, c.pose.heading)
+        walker.teleport(s.x, s.z, v.pose.heading)
         lastSteps = walker.state.steps
-        exploreHud.setDriving(false)
+        exploreHud.setRide(null)
         walkInput.setBrake(false)
-        audio.setCart(false, 0, 0)
-        renderer.setCarts(poses)
+        walkInput.setFlight(false)
+        if (v.kind === 'cart') {
+            audio.setCart(false, 0, 0)
+            renderer.setCarts(poses)
+        } else {
+            audio.setVehicle(null, 0, 0, 0)
+        }
+        scene?.setRider(-1, false)
+        scene?.setCameraRoll(0)
         if (mode === 'explore') {
             resetPrompts()
         }
     }
 
-    /** The driver wants to get out: at once when the cart is slow, else
-     *  the cart brakes first. */
-    function askExit(): void {
-        const c = carts[driving]
-        if (!c || mode !== 'explore' || screens.current()) {
+    /** Stop the vehicle and put the player beside it, at once. A seaplane
+     *  in the air goes back to its mooring first. */
+    function exitVehicle(): void {
+        const v = vehicles[riding]
+        if (!v) {
             return
         }
-        if (Math.abs(c.speed) <= CART_EXIT_SPEED) {
-            exitCart()
-        } else {
-            pendingExit = true
+        v.halt()
+        if (v.exitState() === 'no') {
+            v.reset()
         }
+        const s = v.exitSpot(world)
+        // With no spot the walker goes to the nearest place to stand.
+        leaveVehicle(v, s ?? v.pose)
+    }
+
+    /** The rider wants to get out: at once when the vehicle is slow, else
+     *  the vehicle brakes first. Where it is not possible, a short message
+     *  says why. */
+    function askExit(): void {
+        const v = vehicles[riding]
+        if (!v || mode !== 'explore' || screens.current()) {
+            return
+        }
+        const state = v.exitState()
+        if (state === 'moving') {
+            pendingExit = true
+            return
+        }
+        const s = state === 'ready' ? v.exitSpot(world) : null
+        if (!s) {
+            pendingExit = false
+            exploreHud.notice(v.exitHint || 'There is no room to get out here.')
+            return
+        }
+        v.halt()
+        leaveVehicle(v, s)
     }
 
     function toggleView(): void {
-        if (driving >= 0) {
-            cartView.chase = !cartView.chase
-            exploreHud.setChase(cartView.chase)
+        const v = vehicles[riding]
+        if (v) {
+            const view = views[v.kind]
+            view.chase = !view.chase
+            exploreHud.setChase(view.chase)
+            scene?.setRider(riding, !view.chase)
         }
     }
 
-    // --- Tee prompt and cart prompt ------------------------------------------------
+    function placeVehicle(
+        kind: VehicleKind,
+        x: number,
+        z: number,
+        heading: number,
+        index?: number
+    ): number {
+        let v =
+            index !== undefined
+                ? vehicles[index]
+                : vehicles.find((o) => o.kind === kind)
+        if (v && v.kind === kind) {
+            v.place(x, z, heading)
+        } else {
+            v = system.add(kind, x, z, heading)
+            if (v.kind === 'cart') {
+                poses.push((v as Cart).pose)
+            }
+            scene?.setVehicles(vehicles)
+        }
+        renderer.setCarts(poses)
+        if (vehicles[riding] === v) {
+            views[v.kind].snap(v)
+        }
+        return vehicles.indexOf(v)
+    }
+
+    // --- Prompts: the tee boxes and the vehicles ------------------------------------
 
     /** The tee box beside the cart at (x, z), with hysteresis, or -1. */
     function teeBesideCart(x: number, z: number): number {
@@ -719,48 +849,145 @@ export function createFlow(deps: FlowDeps): Flow {
         return cartTee
     }
 
+    /** One prompt for each tee box: "Play hole", and on the first tee also
+     *  "Start 9-hole round". */
+    const teePrompts: Prompt[] = holes.map((_, i) => {
+        const s = summary(i)
+        return {
+            id: `tee:${i}`,
+            look: 'tee',
+            eyebrow: 'Tee box',
+            title: `Hole ${s.number} - ${s.name}`,
+            subtitle: `Par ${s.par} - ${formatYards(s.lengthM)}`,
+            action: 'Play hole',
+            priority: PRIORITY.tee,
+            distance: 0,
+            riding: true,
+            run: () => playFromTee(i),
+            secondary:
+                i === 0
+                    ? {
+                          label: 'Start 9-hole round',
+                          key: 'R',
+                          code: 'KeyR',
+                          run: roundFromTee,
+                      }
+                    : undefined,
+        }
+    })
+
     /**
-     * Which prompt shows. A driver gets the tee prompt beside a tee box. A
-     * walker in a tee box gets the tee prompt; a walker near a cart and not
-     * in a tee box gets the cart prompt (the cart is nearer than the tee).
+     * The tee provider. A driver (a cart or a bike) gets the prompt beside
+     * a tee box. A walker gets it in the tee box; at the edge of the box
+     * (the leave margin of the tracker) the prompt has a low priority, so a
+     * cart there wins.
      */
-    function refreshPrompts(): void {
+    interactions.register((ctx) => {
         let tee: number
-        let cart = -1
-        if (driving >= 0) {
-            const p = carts[driving].pose
-            tee = teeBesideCart(p.x, p.z)
+        let edge = false
+        if (ctx.riding === 'cart' || ctx.riding === 'bike') {
+            tee = teeBesideCart(ctx.x, ctx.z)
+        } else if (ctx.riding) {
+            return null
         } else {
-            const st = walker.state
-            tee = tracker.update(st.x, st.z)
-            cart = nearestCart(
-                carts,
-                st.x,
-                st.z,
-                nearCart >= 0 ? CART_LEAVE_RANGE : CART_ENTER_RANGE
-            )
-            if (cart >= 0) {
-                if (tee >= 0 && inTeeBox(holes[tee].teeBox, st.x, st.z)) {
-                    cart = -1
-                } else {
-                    tee = -1
-                }
+            tee = tracker.update(ctx.x, ctx.z)
+            edge = tee >= 0 && !inTeeBox(holes[tee].teeBox, ctx.x, ctx.z)
+        }
+        if (tee < 0) {
+            return null
+        }
+        const p = teePrompts[tee]
+        const c = holes[tee].teeBox.center
+        p.priority = edge ? PRIORITY.teeEdge : PRIORITY.tee
+        p.distance = Math.hypot(ctx.x - c.x, ctx.z - c.z)
+        return p
+    })
+
+    /** The vehicle provider: the nearest vehicle in its enter range. */
+    const vehiclePrompt: Prompt = {
+        id: '',
+        title: '',
+        action: '',
+        priority: PRIORITY.vehicle,
+        distance: 0,
+        run: () => void enterVehicle(nearVehicle),
+    }
+    interactions.register((ctx) => {
+        if (ctx.riding) {
+            nearVehicle = -1
+            return null
+        }
+        const held = ctx.isCurrent(vehiclePrompt.id) ? nearVehicle : -1
+        const i = system.nearest(ctx.x, ctx.z, held)
+        if (i !== nearVehicle) {
+            nearVehicle = i
+            if (i >= 0) {
+                const name = VEHICLE_NAMES[vehicles[i].kind]
+                vehiclePrompt.id = `vehicle:${i}`
+                vehiclePrompt.title = name.title
+                vehiclePrompt.action = name.action
             }
         }
-        const inCart = driving >= 0
-        if (tee !== shownTee || (tee >= 0 && inCart !== shownTeeDriving)) {
-            shownTee = tee
-            shownTeeDriving = inCart
-            exploreHud.showTee(
-                tee >= 0
-                    ? { ...teePrompt(tee), key: inCart ? 'Enter' : 'E' }
-                    : null
-            )
+        if (i < 0) {
+            return null
         }
-        if (cart !== nearCart) {
-            nearCart = cart
-            exploreHud.showCart(cart >= 0)
+        const p = vehicles[i].pose
+        vehiclePrompt.distance = Math.hypot(ctx.x - p.x, ctx.z - p.z)
+        return vehiclePrompt
+    })
+
+    const at = { x: 0, y: 0, z: 0, yaw: 0, riding: null as string | null }
+
+    /** Ask the providers and show the prompt that wins. */
+    function refreshPrompts(): void {
+        const v = vehicles[riding]
+        if (v) {
+            at.x = v.pose.x
+            at.y = v.pose.y
+            at.z = v.pose.z
+            at.yaw = v.pose.heading
+            at.riding = v.kind
+        } else {
+            const st = walker.state
+            at.x = st.x
+            at.y = st.y
+            at.z = st.z
+            at.yaw = st.yaw
+            at.riding = null
         }
+        const p = interactions.update(at)
+        // In a vehicle E is the exit, so the key of the prompt is Enter.
+        const key = v ? 'Enter' : 'E'
+        if (interactions.version === shownVersion && key === shownKey) {
+            return
+        }
+        shownVersion = interactions.version
+        shownKey = key
+        shownTee = p ? teePrompts.indexOf(p) : -1
+        exploreHud.showPrompt(
+            p
+                ? {
+                      id: p.id,
+                      look: p.look,
+                      eyebrow: p.eyebrow,
+                      title: p.title,
+                      subtitle: p.subtitle,
+                      action: p.action,
+                      key,
+                      secondary: p.secondary
+                          ? { label: p.secondary.label, key: p.secondary.key }
+                          : undefined,
+                  }
+                : null
+        )
+    }
+
+    function hidePrompt(): void {
+        interactions.reset()
+        shownVersion = interactions.version
+        shownTee = -1
+        nearVehicle = -1
+        exploreHud.showPrompt(null)
     }
 
     function resetPrompts(): void {
@@ -769,18 +996,31 @@ export function createFlow(deps: FlowDeps): Flow {
         refreshPrompts()
     }
 
+    /** Run an action of the prompt on show (a key, a click or a tap). */
+    function runPrompt(button: 'primary' | 'secondary'): void {
+        const p = interactions.current()
+        if (mode !== 'explore' || !p || screens.current() || fader.busy()) {
+            return
+        }
+        if (button === 'primary') {
+            p.run()
+        } else {
+            p.secondary?.run()
+        }
+    }
+
     /** The cart that goes along with a hole from this tee: the cart of the
      *  driver, else a cart parked beside the tee. */
     function cartForHole(t: number): number {
-        if (driving >= 0) {
-            return driving
+        const d = drivingCart()
+        if (d >= 0) {
+            return d
         }
         const c = holes[t].teeBox.center
         return nearestCart(carts, c.x, c.z, CART_FOLLOW_RANGE)
     }
 
-    function playFromTee(): void {
-        const t = shownTee
+    function playFromTee(t: number): void {
         if (mode === 'explore' && t >= 0 && !screens.current()) {
             golfCart = cartForHole(t)
             void go(() => practiceNow(t))
@@ -792,6 +1032,48 @@ export function createFlow(deps: FlowDeps): Flow {
             golfCart = cartForHole(0)
             void go(() => roundHole(newCard(), 0))
         }
+    }
+
+    // --- Activities ------------------------------------------------------------------------
+
+    /** End the activity at once (no fade). */
+    function stopActivity(): void {
+        const a = activity
+        if (a) {
+            activity = null
+            activityPaused = false
+            a.stop()
+        }
+    }
+
+    function startActivity(a: Activity): Promise<void> {
+        if (mode !== 'explore' || activity || fader.busy()) {
+            return Promise.resolve()
+        }
+        screens.hide()
+        return go(() => {
+            if (riding >= 0) {
+                exitVehicle()
+            }
+            activity = a
+            activityPaused = false
+            mode = 'activity'
+            exploreHud.setVisible(false)
+            hidePrompt()
+            a.start()
+        })
+    }
+
+    function endActivity(): Promise<void> {
+        const a = activity
+        if (!a) {
+            return Promise.resolve()
+        }
+        const spot = a.exitSpot?.() ?? undefined
+        return go(() => {
+            stopActivity()
+            enterExplore(spot)
+        })
     }
 
     // --- Events --------------------------------------------------------------------------
@@ -821,6 +1103,10 @@ export function createFlow(deps: FlowDeps): Flow {
         screens.on('toIsland', () => {
             const s = golf
             const screen = screens.current()
+            if (activity) {
+                void endActivity()
+                return
+            }
             if (!s) {
                 void go(() => enterExplore())
                 return
@@ -899,16 +1185,15 @@ export function createFlow(deps: FlowDeps): Flow {
         hud.onHintDismiss(() => storage.dismissHint()),
         exploreHud.onMenu(() => openPause()),
         exploreHud.onMap(() => openMap('game')),
-        exploreHud.onPlay(playFromTee),
-        exploreHud.onStartRound(roundFromTee),
+        exploreHud.onPrompt(runPrompt),
         exploreHud.onRun(() => walkInput.toggleRun()),
         exploreHud.onHintDismiss(() => storage.dismissWalkHint()),
-        exploreHud.onDrive(() => {
-            if (!screens.current()) {
-                enterCart(nearCart)
+        exploreHud.onExit(askExit),
+        exploreHud.onThrottle((v) => {
+            if (walkInput.isEnabled()) {
+                vehicles[riding]?.setThrottle?.(v)
             }
         }),
-        exploreHud.onExit(askExit),
         exploreHud.onView(toggleView),
         exploreHud.onBrake((held) => walkInput.setBrake(held)),
         walkInput.onChange(() => {
@@ -942,7 +1227,7 @@ export function createFlow(deps: FlowDeps): Flow {
                 }
                 e.preventDefault()
                 openPause()
-            } else if (golfLive) {
+            } else if (golfLive || mode === 'activity') {
                 e.preventDefault()
                 openPause()
             }
@@ -968,59 +1253,106 @@ export function createFlow(deps: FlowDeps): Flow {
             e.target instanceof HTMLElement && e.target.closest('button')
         const enter =
             (e.code === 'Enter' || e.code === 'NumpadEnter') && !onButton
-        if (e.code === 'KeyE' && driving >= 0) {
-            // In a cart, E is the exit; Enter plays the hole.
+        const p = interactions.current()
+        if (e.code === 'KeyE' && riding >= 0) {
+            // In a vehicle, E is the exit; Enter is the key of the prompt.
             e.preventDefault()
             askExit()
-        } else if (e.code === 'KeyE' && nearCart >= 0) {
-            e.preventDefault()
-            enterCart(nearCart)
-        } else if (e.code === 'KeyC' && driving >= 0) {
+        } else if (e.code === 'KeyC' && riding >= 0) {
             e.preventDefault()
             toggleView()
-        } else if ((e.code === 'KeyE' || enter) && shownTee >= 0) {
+        } else if ((e.code === 'KeyE' || enter) && p) {
             e.preventDefault()
-            playFromTee()
-        } else if (e.code === 'KeyR' && shownTee === 0) {
+            runPrompt('primary')
+        } else if (p?.secondary && e.code === p.secondary.code) {
             e.preventDefault()
-            roundFromTee()
+            runPrompt('secondary')
         }
     }
     keyTarget.addEventListener('keydown', onKey)
 
     // --- Frame -------------------------------------------------------------------------
 
-    /** One frame in a cart. False when the driver got out in this frame. */
-    function stepDrive(dt: number): boolean {
-        const c = carts[driving]
-        walkInput.readDrive(drive)
+    /** The seaplane touched the land: back to the mooring, under a fade. */
+    function backToStart(v: Vehicle): void {
+        void go(() => {
+            v.reset()
+            if (vehicles[riding] === v) {
+                views[v.kind].snap(v)
+                exploreHud.notice('Back at the mooring.')
+            }
+            slowTimer = 0
+        })
+    }
+
+    /** One frame in a vehicle. False when the rider got out in this
+     *  frame. */
+    function stepRide(dt: number): boolean {
+        const v = vehicles[riding]
+        const view = views[v.kind]
+        const live = walkInput.isEnabled()
+        walkInput.readVehicle(drive, v.kind, dt)
         if (scripted) {
             drive.throttle = scripted.throttle
             drive.steer = scripted.steer
             drive.brake = scripted.brake
+            drive.elevator = scripted.elevator
         }
-        if (pendingExit || !walkInput.isEnabled()) {
-            // The exit, a menu or a fade: the cart brakes.
+        if (pendingExit || !live) {
+            // The exit, a menu or a fade: the vehicle brakes.
             drive.throttle = 0
             drive.steer = 0
+            drive.elevator = 0
             drive.brake = true
         }
-        c.step(dt, drive)
-        if (pendingExit && Math.abs(c.speed) <= CART_EXIT_SPEED) {
-            exitCart()
-            return false
+        if (live || v.surface !== 'air') {
+            // A seaplane in the air waits under a menu or a fade.
+            v.step(dt, drive)
         }
-        const p = c.pose
-        cartView.update(dt, c, drive.yaw, drive.pitch)
-        renderer.setWalkView(cartView.eye, cartView.yaw, cartView.pitch)
-        renderer.setCarts(poses)
-        exploreHud.setHeading(cartView.yaw)
-        const v = c.groundSpeed
-        exploreHud.setSpeed(v * 3.6)
-        audio.setCart(true, v / CART_TOP_SPEED, tyreGrit(c.surface))
-        if (c.bumps !== lastBumps) {
-            lastBumps = c.bumps
-            audio.cartCreak(c.bumpStrength)
+        if (v.resets !== lastResets) {
+            lastResets = v.resets
+            pendingExit = false
+            backToStart(v)
+        }
+        if (pendingExit) {
+            const state = v.exitState()
+            if (state !== 'moving') {
+                askExit()
+                if (riding < 0) {
+                    return false
+                }
+            }
+        }
+        const p = v.pose
+        view.update(dt, v, drive.yaw, drive.pitch)
+        renderer.setWalkView(view.eye, view.yaw, view.pitch)
+        scene?.setCameraRoll(view.roll)
+        scene?.setRider(riding, !view.chase)
+        exploreHud.setHeading(view.yaw)
+        exploreHud.setSpeed(v.hud.speedKmh)
+        exploreHud.setAltitude(v.hud.altitude)
+        exploreHud.setThrottle(v.hud.throttle)
+        const snd = v.sound
+        if (v.kind === 'cart') {
+            renderer.setCarts(poses)
+            audio.setCart(true, snd.drive, snd.rush)
+        } else {
+            audio.setVehicle(v.kind, snd.drive, snd.rush, snd.extra)
+        }
+        if (snd.bumps !== lastBumps) {
+            lastBumps = snd.bumps
+            if (v.kind === 'cart') {
+                audio.cartCreak(snd.bumpStrength)
+            } else {
+                audio.vehicleBump(v.kind, snd.bumpStrength)
+            }
+        }
+        const note = v.notice ?? ''
+        if (note !== lastNotice) {
+            lastNotice = note
+            if (note) {
+                exploreHud.notice(note)
+            }
         }
         refreshPrompts()
         slowTimer -= dt
@@ -1035,7 +1367,7 @@ export function createFlow(deps: FlowDeps): Flow {
     }
 
     function stepExplore(dt: number): void {
-        if (driving >= 0 && stepDrive(dt)) {
+        if (riding >= 0 && stepRide(dt)) {
             return
         }
         walkInput.read(intent, dt)
@@ -1068,6 +1400,16 @@ export function createFlow(deps: FlowDeps): Flow {
         if (mode === 'title') {
             titleYaw += TITLE_TURN * dt
             renderer.setWalkView(walker.eye, titleYaw, -0.02)
+        } else if (mode === 'activity') {
+            const a = activity
+            const paused = screens.current() !== null || fader.busy()
+            if (a && paused !== activityPaused) {
+                activityPaused = paused
+                a.setPaused?.(paused)
+            }
+            if (a && !paused) {
+                a.step(dt)
+            }
         } else {
             controller.step(dt)
         }
@@ -1081,11 +1423,33 @@ export function createFlow(deps: FlowDeps): Flow {
         }
     }
 
+    function setVehicleInput(
+        input: {
+            throttle: number
+            steer: number
+            brake?: boolean
+            elevator?: number
+        } | null
+    ): void {
+        scripted = input
+            ? {
+                  throttle: input.throttle,
+                  steer: input.steer,
+                  brake: input.brake === true,
+                  elevator: input.elevator ?? 0,
+              }
+            : null
+    }
+
     function listener(): Vec3 {
         if (mode === 'golf') {
             return renderer.camera.position
         }
-        return driving >= 0 ? cartView.eye : walker.eye
+        if (activity) {
+            return activity.listener?.() ?? walker.eye
+        }
+        const v = vehicles[riding]
+        return v ? views[v.kind].eye : walker.eye
     }
 
     return {
@@ -1095,19 +1459,29 @@ export function createFlow(deps: FlowDeps): Flow {
         world,
         carts,
         cartView,
-        driving: () => driving,
-        cartPrompt: () => nearCart,
-        enterCart,
-        exitCart,
-        setCartInput(input) {
-            scripted = input
-                ? {
-                      throttle: input.throttle,
-                      steer: input.steer,
-                      brake: input.brake === true,
-                  }
-                : null
+        driving: drivingCart,
+        cartPrompt() {
+            const v = interactions.current() === vehiclePrompt
+            const c = v ? vehicles[nearVehicle] : undefined
+            return c && c.kind === 'cart' ? carts.indexOf(c as Cart) : -1
         },
+        enterCart: (index) => enterVehicle(vehicles.indexOf(carts[index])),
+        exitCart: exitVehicle,
+        setCartInput: setVehicleInput,
+        vehicles,
+        views,
+        riding: () => riding,
+        vehiclePrompt: () =>
+            interactions.current() === vehiclePrompt ? nearVehicle : -1,
+        enterVehicle,
+        exitVehicle,
+        setVehicleInput,
+        placeVehicle,
+        interactions,
+        prompt: () => interactions.current(),
+        startActivity,
+        endActivity,
+        activity: () => activity,
         teeIndex: () => shownTee,
         step,
         listener,
@@ -1118,8 +1492,8 @@ export function createFlow(deps: FlowDeps): Flow {
         startDaily: () => go(dailyNow),
         travel,
         teleport(x, z, yaw) {
-            if (driving >= 0) {
-                exitCart()
+            if (riding >= 0) {
+                exitVehicle()
             }
             walker.teleport(x, z, yaw)
             lastSteps = walker.state.steps
@@ -1133,6 +1507,7 @@ export function createFlow(deps: FlowDeps): Flow {
         openPause,
         openMap: () => openMap('game'),
         dispose() {
+            stopActivity()
             keyTarget.removeEventListener('keydown', onKey)
             for (const off of offs) {
                 off()

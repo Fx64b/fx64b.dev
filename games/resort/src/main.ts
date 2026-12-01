@@ -11,6 +11,7 @@ import { createInput } from './input'
 import { createWalkInput } from './input/walk'
 import { createIslandGround, generateIsland } from './island'
 import { type Quality, createRenderer } from './render'
+import { createVehicleMeshes } from './render/vehicles'
 import {
     createExploreHud,
     createFader,
@@ -41,6 +42,12 @@ const island = generateIsland()
 const ground = createIslandGround(island)
 const renderer = createRenderer(canvas, { quality: pickQuality(params) })
 renderer.setIsland(island)
+
+// The bikes, the jetskis and the seaplane: their own meshes in the scene.
+const vehicleMeshes = createVehicleMeshes({
+    scene: renderer.scene,
+    shadows: renderer.quality === 'high',
+})
 
 const hud = createHud(uiRoot)
 const minimap = createMinimap(uiRoot)
@@ -89,6 +96,7 @@ const flow = createFlow({
     audio,
     storage,
     controller,
+    vehicleScene: vehicleMeshes,
     touch: prefersTouch(),
 })
 
@@ -98,6 +106,7 @@ function frame(now: number): void {
     last = now
     flow.step(dt)
     renderer.update(dt)
+    vehicleMeshes.update(dt, renderer.camera)
     renderer.render()
     audio.setListener(flow.listener())
     audio.update()
@@ -116,4 +125,9 @@ installDebugHook({
     audio,
     controller,
     flow,
+    step(dt) {
+        flow.step(dt)
+        renderer.update(dt)
+        vehicleMeshes.update(dt, renderer.camera)
+    },
 })

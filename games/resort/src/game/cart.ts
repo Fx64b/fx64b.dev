@@ -25,6 +25,13 @@
 import type { IslandGround } from '../island'
 import type { Vec3 } from '../shared/hole'
 import type { IslandData, IslandSurfaceId, TeeBox } from '../shared/island'
+import type {
+    DriveIntent,
+    ExitState,
+    Vehicle,
+    VehicleHud,
+    VehicleSound,
+} from './vehicles/types'
 import {
     type MutablePoint,
     type Obstacles,
@@ -33,8 +40,10 @@ import {
     findStandingSpot,
 } from './walk'
 
-/** Top speed on paths and lawn, in m/s (about 32 km/h). */
-export const CART_TOP_SPEED = 9
+export type { DriveIntent } from './vehicles/types'
+
+/** Top speed on paths and lawn, in m/s (50 km/h). */
+export const CART_TOP_SPEED = 13.9
 /** Top speed in reverse, in m/s. */
 export const CART_REVERSE_SPEED = 3.5
 /** Distance between the axles, and between the wheels of one axle, in m. */
@@ -58,23 +67,25 @@ export const CART_MAX_GRADE = 0.3
 export const CART_EXIT_SPEED = 0.4
 
 /** Acceleration from rest at full throttle, in m/s^2. */
-const ACCEL = 4.6
+const ACCEL = 5.3
 /** The acceleration falls by this part at top speed. */
 const ACCEL_FADE = 0.6
 const REVERSE_ACCEL = 3
 /** Foot brake (the opposite key) and handbrake, in m/s^2. */
-const BRAKE = 6
-const HANDBRAKE = 7.5
+const BRAKE = 7
+const HANDBRAKE = 8.5
 /** Coasting: a constant part and a part per m/s. */
 const COAST = 1.1
 const COAST_DRAG = 0.14
 /** Above the top speed of the surface the cart slows at this rate. */
-const OVER_DECEL = 5
+const OVER_DECEL = 6
 /** Part of gravity along the slope that the cart feels. */
 const SLOPE_PULL = 0.35 * 9.81
 /** Largest side acceleration, in m/s^2: it limits the steering at speed. */
 const SIDE_ACCEL = 5.5
-/** Speed of the steering angle, in rad/s. */
+/** Speed of the steering angle at low speed, in rad/s. At speed it is
+ *  slower in the same ratio as the largest angle, so full lock always takes
+ *  about 0.23 s and the cart does not twitch. */
 const STEER_RATE = 1.9
 /** Below this speed with no throttle, the cart holds, in m/s. */
 const HOLD_SPEED = 0.25
@@ -135,11 +146,11 @@ const TOP_SPEED: Record<CartSurface, number> = {
     firstCut: CART_TOP_SPEED,
     path: CART_TOP_SPEED,
     paved: CART_TOP_SPEED,
-    rough: 6.5,
-    forest: 5.5,
-    beach: 5,
-    rock: 5,
-    bunker: 4,
+    rough: 10,
+    forest: 8.5,
+    beach: 7.7,
+    rock: 7.7,
+    bunker: 6.2,
     tee: 4,
     green: 4,
     water: 3,
@@ -175,19 +186,6 @@ export function tyreGrit(surface: CartSurface): number {
     return TYRE_GRIT[surface] ?? 0.2
 }
 
-/** What the driver asks for in one frame. */
-export interface DriveIntent {
-    /** +1 = full forward, -1 = brake and then reverse. */
-    throttle: number
-    /** +1 = full right, -1 = full left. */
-    steer: number
-    /** The handbrake. */
-    brake: boolean
-    /** Look change since the last frame, in rad (as WalkIntent). */
-    yaw: number
-    pitch: number
-}
-
 /** Where a cart is, for the renderer and the map. The same object for the
  *  whole life of the cart. */
 export interface CartPose {
@@ -209,33 +207,26 @@ export interface CartPose {
     variant: number
 }
 
-export interface Cart {
-    readonly pose: CartPose
-    /** Speed along the heading, in m/s (reverse < 0). */
-    readonly speed: number
+/** A golf cart. It is a Vehicle (game/vehicles/types.ts) of the kind
+ *  'cart'; `step` reads only the drive part of the intent. */
+export interface Cart extends Vehicle<CartPose> {
+    readonly kind: 'cart'
     /** The real speed over the ground, in m/s (0 when a wall holds the
      *  cart). For the speed display and the sound. */
     readonly groundSpeed: number
     readonly surface: CartSurface
-    /** True when the last move was blocked or turned to slide. */
-    readonly blocked: boolean
     /** Counts the bumps; a change means a new one. */
     readonly bumps: number
     /** Strength of the last bump, 0..1. */
     readonly bumpStrength: number
     /** Move by one frame. Does not allocate. */
     step(dt: number, intent: DriveIntent): void
-    /** True when the cart can stand at this pose. */
-    fits(x: number, z: number, heading: number): boolean
-    /** Put the cart there at once, at rest. */
-    place(x: number, z: number, heading: number): void
-    /** Stop at once (the parking brake). */
-    halt(): void
 }
 
 export interface CartWorld {
     ground: Pick<IslandGround, 'walkHeight' | 'surface' | 'height'>
-    /** Buildings and tree trunks (not the carts). */
+    /** Buildings, tree trunks and the vehicles of the other kinds (not the
+     *  carts). */
     obstacles: Obstacles
     /** Tee boxes: closed for carts. */
     tees: readonly TeeBox[]
@@ -305,6 +296,14 @@ export function createCart(
     let bumps = 0
     let bumpStrength = 0
     let bumpTimer = 0
+    const hud: VehicleHud = { speedKmh: 0, altitude: NaN, throttle: NaN }
+    const sound: VehicleSound = {
+        drive: 0,
+        rush: 0,
+        extra: 0,
+        bumps: 0,
+        bumpStrength: 0,
+    }
     let slideSide = 0
     /** Time until the side of the slide is free again, in s. */
     let slideTimer = 0
@@ -586,6 +585,15 @@ export function createCart(
         bumpTimer = BUMP_COOLDOWN
         bumpStrength = clamp(strength, 0, 1)
         bumps++
+        sound.bumps = bumps
+        sound.bumpStrength = bumpStrength
+    }
+
+    /** The readouts for the HUD and the sound. */
+    function report(): void {
+        hud.speedKmh = groundSpeed * 3.6
+        sound.drive = groundSpeed / CART_TOP_SPEED
+        sound.rush = tyreGrit(surface)
     }
 
     function substep(d: number, intent: DriveIntent): void {
@@ -648,7 +656,11 @@ export function createCart(
         )
         const want = clamp(intent.steer, -1, 1) * most
         pose.steer = clamp(
-            approach(pose.steer, want, STEER_RATE * d),
+            approach(
+                pose.steer,
+                want,
+                ((STEER_RATE * most) / CART_MAX_STEER) * d
+            ),
             -most,
             most
         )
@@ -741,7 +753,24 @@ export function createCart(
     }
 
     const cart: Cart = {
+        kind: 'cart',
         pose,
+        hud,
+        sound,
+        enterRange: CART_ENTER_RANGE,
+        leaveRange: CART_LEAVE_RANGE,
+        resets: 0,
+        exitHint: '',
+        exitState(): ExitState {
+            return Math.abs(v) <= CART_EXIT_SPEED ? 'ready' : 'moving'
+        },
+        exitSpot(walk) {
+            return exitSpot(cart, walk, ground)
+        },
+        reset() {
+            place(start.x, start.z, start.heading)
+            report()
+        },
         get speed() {
             return v
         },
@@ -770,6 +799,7 @@ export function createCart(
                 substep(d, intent)
                 left -= d
             }
+            report()
         },
         fits(x, z, heading) {
             return sample(x, z, heading, true)
@@ -779,9 +809,11 @@ export function createCart(
             v = 0
             groundSpeed = 0
             slideSide = 0
+            report()
         },
     }
     place(start.x, start.z, start.heading)
+    report()
     return cart
 }
 
@@ -791,14 +823,43 @@ export function propHeading(rotation: number): number {
     return Math.PI / 2 - rotation
 }
 
-/** The carts of the island: one for each 'cart' prop. They go into
- *  `world.carts`. */
+/**
+ * The carts of the island: one for each 'cart' spot of `island.vehicles`,
+ * and one for each 'cart' prop that has no spot (an island with no vehicle
+ * list). A cart of a spot takes the colour of the prop at that place. They
+ * go into `world.carts`.
+ */
 export function createCarts(
-    island: Pick<IslandData, 'props'>,
+    island: Pick<IslandData, 'props'> & Partial<Pick<IslandData, 'vehicles'>>,
     world: CartWorld
 ): Cart[] {
-    for (const p of island.props) {
-        if (p.kind === 'cart') {
+    const props = island.props.filter((p) => p.kind === 'cart')
+    const used = new Set<number>()
+    let n = 0
+    for (const spot of island.vehicles ?? []) {
+        if (spot.kind !== 'cart') {
+            continue
+        }
+        const i = props.findIndex(
+            (p, k) =>
+                !used.has(k) &&
+                Math.hypot(p.x - spot.position.x, p.z - spot.position.z) < 1
+        )
+        if (i >= 0) {
+            used.add(i)
+        }
+        world.carts.push(
+            createCart(world, {
+                x: spot.position.x,
+                z: spot.position.z,
+                heading: spot.heading,
+                variant: i >= 0 ? props[i].variant : (n * 0.618) % 1,
+            })
+        )
+        n++
+    }
+    props.forEach((p, k) => {
+        if (!used.has(k)) {
             world.carts.push(
                 createCart(world, {
                     x: p.x,
@@ -808,7 +869,7 @@ export function createCarts(
                 })
             )
         }
-    }
+    })
     return world.carts
 }
 
@@ -1061,6 +1122,8 @@ export interface CartView {
     /** View heading atan2(dz, dx) and pitch, in rad. */
     readonly yaw: number
     readonly pitch: number
+    /** The horizon stays level: always 0. */
+    readonly roll: number
     /** True for the chase view, false for the seated view. */
     chase: boolean
     /** Go to the view of this cart at once (when the driver gets in). */
@@ -1150,6 +1213,7 @@ export function createCartView(
         get pitch() {
             return pitch
         },
+        roll: 0,
         get chase() {
             return chase
         },

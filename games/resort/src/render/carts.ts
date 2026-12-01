@@ -60,7 +60,7 @@ const STEERING_R = 0.15
 const STEERING_RATIO = 4.5
 
 /** A straight bar between two points, with a square section. */
-function strut(s: Shapes, a: V3, b: V3, t: number, colour: number) {
+export function strut(s: Shapes, a: V3, b: V3, t: number, colour: number) {
     const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2])
     const side = new THREE.Vector3(1, 0, 0)
     if (Math.abs(d.clone().normalize().x) > 0.9) {

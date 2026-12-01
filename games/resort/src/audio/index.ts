@@ -30,6 +30,11 @@ import {
 } from './fx'
 import { type Music, createMusic } from './music'
 import { type Shore, createShore } from './shore'
+import {
+    type VehicleSoundKind,
+    type VehicleSounds,
+    createVehicleSounds,
+} from './vehicles'
 
 export * from './cues'
 export * from './score'
@@ -37,6 +42,13 @@ export { STRONG_WIND, windParams } from './ambient'
 export { SHORE_FAR, SHORE_NEAR, shoreLevel } from './shore'
 export type { StepSurface } from './fx'
 export { motorLevel, motorPitch, tyreLevel } from './cart'
+export {
+    type VehicleSoundKind,
+    freewheelRate,
+    planeWindLevel,
+    vehicleMotorLevel,
+    vehiclePitch,
+} from './vehicles'
 
 /** menu: title and menus; round: golf; explore: walking on the island. */
 export type AudioScene = 'menu' | 'round' | 'explore'
@@ -77,6 +89,19 @@ export interface GameAudio {
     setCart(on: boolean, speed: number, grit: number): void
     /** A creak of the cart over a bump; `strength` 0..1. */
     cartCreak(strength: number): void
+    /** The bike, the jetski or the seaplane that the player rides (null:
+     *  none). `drive`, `rush` and `extra` are 0..1 (VehicleSound in
+     *  game/vehicles/types.ts). Call it every frame of a ride, and once
+     *  with null at the end. */
+    setVehicle(
+        kind: VehicleSoundKind | null,
+        drive: number,
+        rush: number,
+        extra: number
+    ): void
+    /** A splash of the jetski or the seaplane, or a rattle of the bike;
+     *  `strength` 0..1. */
+    vehicleBump(kind: VehicleSoundKind, strength: number): void
     /** Wind speed of the hole in m/s: level and brightness of the wind. */
     setWind(speedMs: number): void
     /** 0..1: the ball flight (height, speed) lifts the wind a little. */
@@ -172,6 +197,8 @@ interface Graph {
     music: Music | null
     /** Made when the player first drives a cart. */
     cart: CartSound | null
+    /** Made when the player first rides a bike, a jetski or the seaplane. */
+    vehicles: VehicleSounds | null
 }
 
 function clamp01(v: number): number {
@@ -194,6 +221,10 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
     let cartOn = false
     let cartSpeed = 0
     let cartGrit = 0
+    let rideKind: VehicleSoundKind | null = null
+    let rideDrive = 0
+    let rideRush = 0
+    let rideExtra = 0
     let listener: Vec3 | null = null
     let cues: CuePlayer | null = null
     let suspendTimer: ReturnType<typeof setTimeout> | null = null
@@ -278,6 +309,7 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
             musicDuck,
             music: null,
             cart: null,
+            vehicles: null,
         }
     }
 
@@ -535,6 +567,15 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
         cartCreak(strength) {
             play((g, t) => g.cart?.creak(t, clamp01(strength)))
         },
+        setVehicle(kind, drive, rush, extra) {
+            rideKind = kind
+            rideDrive = drive
+            rideRush = rush
+            rideExtra = extra
+        },
+        vehicleBump(kind, strength) {
+            play((g, t) => g.vehicles?.bump(t, kind, clamp01(strength)))
+        },
         setListener(pos) {
             // Copied into one object: no allocation per frame.
             if (listener) {
@@ -557,6 +598,13 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
                     if (g.cart) {
                         g.cart.set(cartOn, cartSpeed, cartGrit)
                         g.cart.tick(g.ctx.currentTime)
+                    }
+                    if (rideKind && !g.vehicles) {
+                        g.vehicles = createVehicleSounds(g.ctx, g.steps)
+                    }
+                    if (g.vehicles) {
+                        g.vehicles.set(rideKind, rideDrive, rideRush, rideExtra)
+                        g.vehicles.tick(g.ctx.currentTime)
                     }
                     if (musicOn) {
                         g.music?.tick(g.ctx.currentTime)
@@ -638,6 +686,7 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
                     g.ambient.dispose()
                     g.shore.dispose()
                     g.cart?.dispose()
+                    g.vehicles?.dispose()
                     g.music?.dispose()
                     void g.ctx.close().catch(() => {})
                 } catch {
