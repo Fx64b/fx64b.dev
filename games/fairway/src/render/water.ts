@@ -10,9 +10,10 @@ export interface Water {
 }
 
 /**
- * Calm water: a flat sheet that mirrors the sky colour, with the dark far
- * bank near the horizon, slow ripples (high quality only) and a soft edge
- * where it meets the shore.
+ * Calm, clear pond water: a flat sheet with a dark, deep body colour that
+ * mirrors the sky at flat angles (Fresnel) and the far bank and its trees
+ * near the horizon, with small slow ripples (high quality only) and an edge
+ * that thins out at the shore.
  */
 export function createWater(
     bodies: readonly WaterBody[],
@@ -30,9 +31,9 @@ export function createWater(
             uSplatB: terrain.uSplatB,
             uSplatRect: terrain.uSplatRect,
             uTime: time,
-            uDeep: { value: new THREE.Color(0x1c3a3d) },
-            uShallow: { value: new THREE.Color(0x4f7f78) },
-            uBank: { value: new THREE.Color(0x2f4c2a) },
+            uDeep: { value: new THREE.Color(0x18393a) },
+            uShallow: { value: new THREE.Color(0x3a6a5c) },
+            uBank: { value: new THREE.Color(0x27421f) },
         },
         defines: ripples ? { FW_RIPPLES: '' } : {},
         transparent: true,
@@ -64,44 +65,57 @@ export function createWater(
             uniform vec3 uBank;
             varying vec3 vWorld;
             void main() {
-                vec3 V = normalize(cameraPosition - vWorld);
+                vec3 toEye = cameraPosition - vWorld;
+                float dist = length(toEye);
+                vec3 V = toEye / dist;
                 vec2 p = vWorld.xz;
                 vec3 N = vec3(0.0, 1.0, 0.0);
+                vec2 rip = vec2(0.0);
                 #ifdef FW_RIPPLES
-                vec2 r1 = texture2D(uNoise, p * 0.03 + uTime * vec2(0.007, 0.004)).rg - 0.5;
-                vec2 r2 = texture2D(uNoise, p * 0.085 - uTime * vec2(0.005, 0.009)).gr - 0.5;
-                N = normalize(vec3((r1.x + r2.x) * 0.02, 1.0, (r1.y + r2.y) * 0.02));
+                // Small, slow ripples at two scales that drift across each
+                // other. They flatten with distance, before they could
+                // shimmer.
+                vec2 r1 = texture2D(uNoise, p * 0.045 + uTime * vec2(0.009, 0.005)).rg - 0.5;
+                vec2 r2 = texture2D(uNoise, p * 0.17 - uTime * vec2(0.011, 0.016)).gr - 0.5;
+                vec2 r3 = texture2D(uNoise, p * 0.41 + uTime * vec2(-0.021, 0.014)).rg - 0.5;
+                rip = (r1 * 0.9 + r2 * 0.75 + r3 * 0.5) * (1.0 - smoothstep(60.0, 260.0, dist));
+                N = normalize(vec3(rip.x * 0.03, 1.0, rip.y * 0.03));
                 #endif
                 vec3 R = reflect(-V, N);
                 R.y = abs(R.y);
                 // The sky in the water: taken a little higher up than the true
                 // mirror direction, so a pond seen at a flat angle is still
-                // blue and not the pale colour of the horizon.
-                vec3 refl = fwSky(normalize(vec3(R.x, R.y * 2.0 + 0.22, R.z)));
-                refl *= vec3(0.8, 0.86, 0.93);
-                // The far bank and its trees, mirrored: an uneven dark band.
-                float az = atan(R.z, R.x);
-                float line = 0.075 + 0.05 * texture2D(uNoise, vec2(az * 0.55, 0.37)).b;
-                // Use the flat mirror direction here: ripples would break the
-                // band into blotches.
-                float flatY = abs(V.y);
-                float bank = 1.0 - smoothstep(line - 0.05, line + 0.07, flatY);
-                refl = mix(refl, uBank, bank * 0.85);
-                float fres = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+                // blue and not the pale colour of the horizon. Water gives
+                // back less light than it gets.
+                vec3 refl = fwSky(normalize(vec3(R.x, R.y * 1.8 + 0.3, R.z)));
+                refl *= vec3(0.62, 0.7, 0.76);
+                // The far bank and its trees, mirrored: a dark band with an
+                // uneven top, like crowns. It uses the flat mirror direction
+                // and only a little of the ripples, so it is a band with a
+                // soft, streaky edge and not blotches.
+                float az = atan(V.z, V.x);
+                float crowns = texture2D(uNoise, vec2(az * 1.7, 0.37)).b * 0.72
+                    + texture2D(uNoise, vec2(az * 4.3, 0.61)).r * 0.28;
+                float line = 0.05 + 0.11 * crowns;
+                float flatY = abs(V.y) + (rip.x + rip.y) * 0.011;
+                float bank = 1.0 - smoothstep(line - 0.035, line + 0.045, flatY);
+                vec3 trees = uBank * (0.85 + 0.3 * texture2D(uNoise, vec2(az * 2.3, 0.83)).g);
+                refl = mix(refl, trees, bank * 0.9);
+                float fres = 0.025 + 0.975 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
                 // Depth from the baked ground: 0 at the shore, 1 at 1.6 m.
                 vec2 suv = (p - uSplatRect.xy) * uSplatRect.zw;
                 float depth = texture2D(uSplatB, suv).b;
-                // Lighter and clearer over the shelf, deep in the middle.
-                vec3 body = mix(uShallow, uDeep, smoothstep(0.0, 0.6, depth));
-                vec3 col = mix(body, refl, clamp(fres + 0.18, 0.0, 1.0));
-                float glint = pow(max(dot(R, uSunDir), 0.0), 260.0);
-                col += uSunGlow * glint * 1.2;
-                // A soft, slightly bright edge where the water thins out.
-                float edge = smoothstep(0.0, 0.045, depth);
-                col += vec3(0.05, 0.055, 0.045) * (1.0 - smoothstep(0.03, 0.16, depth));
-                float alpha = edge * mix(0.6, 0.96, smoothstep(0.02, 0.4, depth));
+                // Clear over the shelf at the shore, dark and deep in the
+                // middle.
+                vec3 body = mix(uShallow, uDeep, smoothstep(0.0, 0.5, depth));
+                vec3 col = mix(body, refl, clamp(fres * 0.94 + 0.035, 0.0, 1.0));
+                float glint = pow(max(dot(R, uSunDir), 0.0), 220.0);
+                col += uSunGlow * glint * 1.1;
+                // The water thins out to nothing at the shore.
+                float edge = smoothstep(0.0, 0.05, depth);
+                float alpha = edge * mix(0.5, 0.97, smoothstep(0.02, 0.36, depth));
                 // Mirror-like at a flat angle even in the shallows.
-                alpha = max(alpha, edge * clamp(fres * 1.3, 0.0, 0.96));
+                alpha = max(alpha, edge * clamp(fres * 1.3, 0.0, 0.97));
                 gl_FragColor = vec4(col, alpha);
                 #include <tonemapping_fragment>
                 #include <colorspace_fragment>

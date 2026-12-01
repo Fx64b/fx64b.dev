@@ -5,6 +5,8 @@
 import * as aero from './aero'
 import * as constants from './constants'
 import { atan2Positive, cos, sin } from './detmath'
+import * as obstacles from './obstacles'
+import type { TreeObstacles } from './obstacles'
 import { surfaceTable } from './surfaces'
 import type {
     BounceEvent,
@@ -17,6 +19,7 @@ import type {
     ShotResult,
     SurfaceId,
     TrajectorySample,
+    TreeHit,
     Vec3,
 } from './types'
 
@@ -35,12 +38,20 @@ const BALL_RADIUS = constants.BALL_RADIUS
 const CUP_RADIUS = constants.CUP_RADIUS
 const DT = constants.DT
 const GRAVITY = constants.GRAVITY
+const T = obstacles.T
+const treeAirStep = obstacles.treeAirStep
+const treeRollStep = obstacles.treeRollStep
 
 export interface SimulationOptions {
     /** Stop at the first ground contact. Used to measure the carry. */
     stopAtLanding?: boolean
     /** Record the path samples. Default true. */
     samples?: boolean
+    /**
+     * The trees of the hole, from `createTreeObstacles`. Without them the
+     * ball flies through trees.
+     */
+    obstacles?: TreeObstacles
 }
 
 /** The simulation gives up after this time (a ball on an endless slope). */
@@ -230,6 +241,9 @@ function horizontalDistance(a: Vec3, b: Vec3): number {
  *
  * Water and OB only count where the ball touches the ground. A ball may fly
  * over them.
+ *
+ * With `options.obstacles` the ball also hits trees: it bounces off trunks
+ * and is slowed and turned by canopies (see obstacles.ts).
  */
 export function simulateShot(
     shot: ShotInput,
@@ -243,6 +257,14 @@ export function simulateShot(
     const cup = env.cup
     const cupR2 = CUP_RADIUS * CUP_RADIUS
     const launch = shot.launch
+    const trees =
+        options.obstacles && options.obstacles.count > 0
+            ? options.obstacles
+            : null
+    const treeHits: TreeHit[] = []
+    if (trees !== null) {
+        obstacles.resetTreeState()
+    }
 
     // Unit aim direction in the horizontal plane.
     let dx = shot.aim.x
@@ -383,10 +405,50 @@ export function simulateShot(
             wy *= keep
             wz *= keep
 
-            const gh = ground.height(px, pz)
+            let gh = ground.height(px, pz)
             if (py >= gh) {
-                // Still in the air.
-                t += h
+                // Still in the air. Trees may slow, turn or stop the ball.
+                let used = h
+                let trunk = false
+                if (trees !== null) {
+                    T[0] = prevX
+                    T[1] = prevY
+                    T[2] = prevZ
+                    T[3] = px
+                    T[4] = py
+                    T[5] = pz
+                    T[6] = vx
+                    T[7] = vy
+                    T[8] = vz
+                    const code = treeAirStep(trees)
+                    if (code !== 0) {
+                        vx = T[6]
+                        vy = T[7]
+                        vz = T[8]
+                        wx *= T[9]
+                        wy *= T[9]
+                        wz *= T[9]
+                        if (code === 2) {
+                            // The step ends at the trunk.
+                            trunk = true
+                            used = T[10] * h
+                            px = T[3]
+                            pz = T[5]
+                            gh = ground.height(px, pz)
+                            py = Math.max(T[4], gh)
+                        }
+                        if (T[11] !== 0) {
+                            treeHits.push({
+                                t: t + used,
+                                position: { x: px, y: py, z: pz },
+                                part: trunk ? 'trunk' : 'canopy',
+                                speedIn: T[12],
+                                tree: T[13],
+                            })
+                        }
+                    }
+                }
+                t += used
                 groundH = gh
                 const under = ground.surface(px, pz)
                 if (under === 'water' && surface !== 'water') {
@@ -403,7 +465,7 @@ export function simulateShot(
                     apexY = py
                     apexZ = pz
                 }
-                if (step % SAMPLE_EVERY === 0) {
+                if (step % SAMPLE_EVERY === 0 || trunk) {
                     if (record) {
                         samples.push({ t, x: px, y: py, z: pz, phase })
                     }
@@ -592,11 +654,41 @@ export function simulateShot(
             vz *= k
         }
 
+        const fromX = px
+        const fromZ = pz
         px += vx * DT
         pz += vz * DT
+        let trunk = false
+        if (trees !== null) {
+            // A rolling ball is below the leaves and only meets trunks.
+            T[0] = fromX
+            T[2] = fromZ
+            T[3] = px
+            T[5] = pz
+            T[6] = vx
+            T[8] = vz
+            if (treeRollStep(trees) !== 0) {
+                trunk = true
+                px = T[3]
+                pz = T[5]
+                vx = T[6]
+                // The projection below puts it back into the ground plane.
+                vy = 0
+                vz = T[8]
+            }
+        }
         py = ground.height(px, pz)
         groundH = py
         t += DT
+        if (trunk) {
+            treeHits.push({
+                t,
+                position: { x: px, y: py, z: pz },
+                part: 'trunk',
+                speedIn: T[12],
+                tree: T[13],
+            })
+        }
         // Keep the velocity in the ground plane. The speed is not changed
         // here: gravity along the slope already accounts for the energy.
         n = ground.normal(px, pz)
@@ -666,7 +758,7 @@ export function simulateShot(
             inCup = inside
         }
 
-        if (step % SAMPLE_EVERY === 0) {
+        if (step % SAMPLE_EVERY === 0 || trunk) {
             if (record) {
                 samples.push({ t, x: px, y: py, z: pz, phase })
             }
@@ -709,6 +801,7 @@ export function simulateShot(
                 ? { t: apexT, position: { x: apexX, y: apexY, z: apexZ } }
                 : null,
         bounces,
+        treeHits,
         carry: land !== null ? horizontalDistance(start, land.position) : 0,
         total: horizontalDistance(start, rest),
         outcome,

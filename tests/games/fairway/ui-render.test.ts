@@ -124,6 +124,21 @@ describe('HUD', () => {
         expect(dismissed).toHaveBeenCalledTimes(1)
     })
 
+    it('shows the lie detail and the last shot in yards', () => {
+        hud.setLie('rough', 'sitting up')
+        expect(root.textContent).toContain('Rough, sitting up')
+        const last = root.querySelector('.fw-last') as HTMLElement
+        expect(last.hidden).toBe(true)
+        // 137.16 m = 150 yd, 146.304 m = 160 yd.
+        hud.setLastShot({ carryM: 137.16, totalM: 146.304 })
+        expect(last.hidden).toBe(false)
+        expect(last.textContent).toBe('Last shot 150 carry, 160 yd total')
+        hud.setLastShot({ carryM: null, totalM: 3.6576 })
+        expect(last.textContent).toBe('Last putt 4.0 yd')
+        hud.setLastShot(null)
+        expect(last.hidden).toBe(true)
+    })
+
     it('contains no emoji', () => {
         hud.toast('In the hole!')
         expect(root.textContent).not.toMatch(/\p{Extended_Pictographic}/u)

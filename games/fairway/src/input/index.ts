@@ -51,6 +51,8 @@ export interface Input {
     isCharging(): boolean
     /** True while a pad swing is dragged far enough to cancel on release. */
     isCancelArmed(): boolean
+    /** Scale key and drag aim (1 = normal, 0.4 = fine, e.g. putting). */
+    setAimScale(scale: number): void
     /** Aim, club and swing input. Off while the ball moves or a menu is
      *  open. Turning it off cancels a swing in progress. */
     setEnabled(v: boolean): void
@@ -185,6 +187,8 @@ export function createInput(opts: InputOptions): Input {
     const held = new Set<string>()
     let shiftHeld = false
     let aimHoldTime = 0
+    // Scales key and drag aim, e.g. finer aim with the putter.
+    let aimScale = 1
     let drag: { id: number; x: number } | null = null
 
     // --- Swing -----------------------------------------------------------
@@ -409,7 +413,7 @@ export function createInput(opts: InputOptions): Input {
         const dx = e.clientX - drag.x
         drag.x = e.clientX
         if (dx !== 0 && enabled && !swing) {
-            emit('aim', dx * aimOpts.dragPerPixel)
+            emit('aim', dx * aimOpts.dragPerPixel * aimScale)
         }
     }
 
@@ -513,7 +517,7 @@ export function createInput(opts: InputOptions): Input {
         if (shiftHeld) {
             speed *= aimOpts.fineFactor
         }
-        emit('aim', dir * speed * d)
+        emit('aim', dir * speed * aimScale * d)
     }
 
     return {
@@ -527,6 +531,9 @@ export function createInput(opts: InputOptions): Input {
         power,
         isCharging: () => swing !== null,
         isCancelArmed: () => cancelArmed,
+        setAimScale(s: number) {
+            aimScale = s > 0 ? s : 1
+        },
         setEnabled(v) {
             if (enabled === v) {
                 return

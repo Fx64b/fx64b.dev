@@ -39,6 +39,7 @@ function shot(over: Partial<ShotResult> = {}): ShotResult {
         landing: null,
         apex: null,
         bounces: [],
+        treeHits: [],
         carry: 90,
         total: 100,
         outcome: 'rest',

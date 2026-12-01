@@ -5,7 +5,12 @@ import { msToKmh } from '../physics/units'
 import type { SurfaceId } from '../shared/hole'
 import { CLUB_LABELS, clampClubIndex } from './clubs'
 import { ICONS, h, prefersTouch, soundButton, svg } from './dom'
-import { formatKmhValue, formatYardsValue, lieName } from './format'
+import {
+    formatKmhValue,
+    formatYards,
+    formatYardsValue,
+    lieName,
+} from './format'
 
 export interface HoleInfo {
     /** Daily hole number; 0 or less for a random or custom seed. */
@@ -35,7 +40,11 @@ export interface Hud {
     setHoleInfo(info: HoleInfo): void
     /** Strokes taken so far, penalties included. */
     setStrokes(n: number): void
-    setLie(lie: SurfaceId): void
+    /** The lie, with an optional detail such as 'sitting up'. */
+    setLie(lie: SurfaceId, detail?: string): void
+    /** The result of the last shot, or null to hide it. Distances in m;
+     *  carryM is null for a putt. */
+    setLastShot(shot: LastShot | null): void
     /** Distance to the pin in metres. */
     setDistance(m: number): void
     /** Selected club (0..7, physics CLUB_ORDER) and its nominal carry in
@@ -72,6 +81,14 @@ function wrapPi(a: number): number {
     return ((((a + Math.PI) % t) + t) % t) - Math.PI
 }
 
+/** The last shot for the HUD line under the lie. */
+export interface LastShot {
+    /** Carry in m; null for a putt. */
+    carryM: number | null
+    /** Total distance in m. */
+    totalM: number
+}
+
 export function createHud(root: HTMLElement): Hud {
     // --- Build -----------------------------------------------------------
 
@@ -80,6 +97,7 @@ export function createHud(root: HTMLElement): Hud {
     const strokesEl = h('span', { class: 'fw-num' }, '0')
     const lieDot = h('span', { class: 'fw-lie-dot', 'data-lie': 'tee' })
     const lieText = h('span', {}, 'Tee')
+    const lastShot = h('div', { class: 'fw-last', hidden: '' })
     const sound = soundButton('fw-hole-sound')
     const holePanel = h(
         'section',
@@ -93,6 +111,7 @@ export function createHud(root: HTMLElement): Hud {
             h('span', {}, 'Strokes ', strokesEl)
         ),
         h('div', { class: 'fw-lie' }, lieDot, lieText),
+        lastShot,
         sound.el
     )
 
@@ -312,9 +331,23 @@ export function createHud(root: HTMLElement): Hud {
         setStrokes(n) {
             strokesEl.textContent = String(n)
         },
-        setLie(lie) {
+        setLie(lie, detail) {
             lieDot.dataset.lie = lie
-            lieText.textContent = lieName(lie)
+            lieText.textContent = detail
+                ? `${lieName(lie)}, ${detail}`
+                : lieName(lie)
+        },
+        setLastShot(shot) {
+            if (!shot) {
+                lastShot.hidden = true
+                lastShot.textContent = ''
+                return
+            }
+            lastShot.hidden = false
+            lastShot.textContent =
+                shot.carryM === null
+                    ? `Last putt ${formatYards(shot.totalM)}`
+                    : `Last shot ${formatYardsValue(shot.carryM)} carry, ${formatYards(shot.totalM)} total`
         },
         setDistance(m) {
             distValue.textContent = formatYardsValue(m)

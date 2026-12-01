@@ -12,6 +12,7 @@ import {
     createSkyUniforms,
 } from './atmosphere'
 import { CameraRig } from './cameraRig'
+import { type Decor, createDecor } from './decor'
 import { type GreenGrid, createGreenGrid } from './greenGrid'
 import type { HeightSampler } from './height'
 import { type Markers, createObStakes } from './markers'
@@ -23,7 +24,8 @@ import {
     createGround,
     createTerrain,
 } from './terrain'
-import { createNoiseTexture } from './textures'
+import { createDetailTexture, createNoiseTexture } from './textures'
+import { type Trail, createTrail } from './trail'
 import { type Trees, createBackdropTrees, createTrees } from './trees'
 import { type Water, createWater } from './water'
 
@@ -52,6 +54,15 @@ export interface Renderer {
     /** Faint dots along the start of the predicted path (ball bottoms).
      *  null hides them. */
     setPathPreview(points: Vec3[] | null): void
+    /** The trail of the last shot: a thin white line along the recorded
+     *  path (ball bottoms, as for setBall; air and ground). It stays until
+     *  it is replaced, cleared with null, or a new hole is set. It is fully
+     *  drawn after this call, and hidden in the overview. */
+    setTrail(points: Vec3[] | null): void
+    /** How much of the trail is drawn, 0 to 1, by sample index (so by time
+     *  for evenly timed samples). Call each frame of a playback to let the
+     *  trail grow behind the ball; setTrail resets it to 1. */
+    setTrailProgress(t01: number): void
 
     /** Eye 1.7 m, 3 m behind the ball on the aim line. aimAngle is in
      *  radians, atan2(dz, dx). Snaps on the first call, then smooths. */
@@ -88,6 +99,7 @@ interface World {
     trees: Trees
     water: Water
     props: Props
+    decor: Decor
     grid: GreenGrid
     stakes: Markers
     isGreen: (x: number, z: number) => boolean
@@ -95,6 +107,8 @@ interface World {
 }
 
 const SHADOW_MAP = 1536
+/** Half sizes of the real shadow area, in metres. */
+const SHADOW_HALF = [62, 105, 180, 300]
 
 export function createRenderer(
     canvas: HTMLCanvasElement,
@@ -113,6 +127,10 @@ export function createRenderer(
     gl.toneMappingExposure = atmo.exposure
     gl.shadowMap.type = THREE.PCFShadowMap
 
+    // With a multisampled canvas, leafy edges use alpha to coverage.
+    const ctx = gl.getContext()
+    const multisampled = Number(ctx.getParameter(ctx.SAMPLES)) > 1
+
     const scene = new THREE.Scene()
     const fog = new THREE.FogExp2(atmo.skyHorizon.getHex(), atmo.fogDensity)
     scene.fog = fog
@@ -122,6 +140,7 @@ export function createRenderer(
 
     const time = { value: 0 }
     const noise = createNoiseTexture()
+    const detail = createDetailTexture()
     const skyUniforms = createSkyUniforms(atmo)
 
     const hemi = new THREE.HemisphereLight(
@@ -143,6 +162,7 @@ export function createRenderer(
 
     let sky: Sky | null = null
     let world: World | null = null
+    let trail: Trail | null = null
     // Where the ball is, for the putting aids on the green.
     const ballAt = { x: 0, z: 0 }
     let ballShown = false
@@ -168,6 +188,11 @@ export function createRenderer(
         const cap = quality === 'high' ? 2 : 1.25
         gl.setPixelRatio(Math.min(pixelRatio, cap))
         gl.setSize(width, height, false)
+        trail?.setResolution(
+            gl.domElement.width,
+            gl.domElement.height,
+            gl.getPixelRatio()
+        )
         rig.setAspect(width / height)
     }
 
@@ -180,9 +205,11 @@ export function createRenderer(
             world.trees.group,
             world.water.group,
             world.props.group,
+            world.decor.group,
             world.grid.group,
             world.stakes.group
         )
+        world.decor.dispose()
         world.terrain.dispose()
         world.trees.dispose()
         world.water.dispose()
@@ -196,6 +223,18 @@ export function createRenderer(
         disposeWorld()
         hole = h
         const high = quality === 'high'
+        // The trail belongs to a shot on the old hole (or the old tier).
+        if (trail) {
+            scene.remove(trail.group)
+            trail.dispose()
+        }
+        trail = createTrail(quality)
+        trail.setResolution(
+            gl.domElement.width,
+            gl.domElement.height,
+            gl.getPixelRatio()
+        )
+        scene.add(trail.group)
         // The same ground function as the physics, so the ball always sits
         // on the drawn surface.
         const sampler = createCourseGround(h).height
@@ -207,11 +246,22 @@ export function createRenderer(
             ground,
             quality,
             noise,
+            detail,
             atmo.sunDir,
             [...h.trees, ...backdrop],
             high
         )
-        const trees = createTrees(h.trees, backdrop, quality, time, noise, high)
+        const trees = createTrees(
+            h.trees,
+            backdrop,
+            quality,
+            time,
+            noise,
+            high,
+            multisampled,
+            Math.hypot(atmo.sunDir.x, atmo.sunDir.z) /
+                Math.max(atmo.sunDir.y, 0.1)
+        )
         const water = createWater(
             h.water,
             skyUniforms,
@@ -220,6 +270,15 @@ export function createRenderer(
             high
         )
         const props = createProps(h, terrain.ground, atmo.sunDir, time, high)
+        const decor = createDecor(
+            h,
+            terrain.ground,
+            quality,
+            time,
+            noise,
+            high,
+            multisampled
+        )
         const sf = h.surfaces
         const greenId = SURFACE_IDS.indexOf('green')
         const isGreen = (x: number, z: number) => {
@@ -246,6 +305,7 @@ export function createRenderer(
             trees.group,
             water.group,
             props.group,
+            decor.group,
             grid.group,
             stakes.group
         )
@@ -254,6 +314,7 @@ export function createRenderer(
             trees,
             water,
             props,
+            decor,
             grid,
             stakes,
             sampler,
@@ -265,14 +326,20 @@ export function createRenderer(
     }
 
     // Shadow area: follows the view. It is small and sharp when the camera
-    // is near the ground, and grows with the distance to what is on screen.
+    // is near the ground, and larger when more is on screen. Its size moves
+    // in a few fixed steps with hysteresis and its place snaps to shadow
+    // texels, so shadows do not crawl or pulse while the camera flies.
     const fwd = new THREE.Vector3()
     const centre = new THREE.Vector3()
     const lightRight = new THREE.Vector3()
     const lightUp = new THREE.Vector3()
     lightRight.crossVectors(new THREE.Vector3(0, 1, 0), atmo.sunDir).normalize()
     lightUp.crossVectors(atmo.sunDir, lightRight).normalize()
-    const updateShadows = () => {
+    let shadowLevel = 0
+    // The radius where real shadows hand over to the baked ones. It eases
+    // to the size of the current step, so the handover never jumps.
+    let shadowFade = SHADOW_HALF[0]
+    const updateShadows = (dt: number) => {
         if (!world) {
             return
         }
@@ -281,8 +348,39 @@ export function createRenderer(
         const above = Math.max(1, camera.position.y - g)
         // Distance along the view to the ground, limited.
         const reach = fwd.y < -0.02 ? Math.min(above / -fwd.y, 420) : 420
-        const dist = THREE.MathUtils.clamp(reach * 0.6, 30, 260)
-        const half = THREE.MathUtils.clamp(dist * 1.45, 62, 300)
+        // A level view from near the ground only needs the near shadows.
+        const wantDist = THREE.MathUtils.clamp(
+            Math.min(reach, 40 + above * 9) * 0.6,
+            30,
+            260
+        )
+        const want = THREE.MathUtils.clamp(wantDist * 1.45, 62, 300)
+        // Go up a step as soon as it is needed, down only when the smaller
+        // step is clearly enough.
+        while (
+            shadowLevel < SHADOW_HALF.length - 1 &&
+            want > SHADOW_HALF[shadowLevel] * 1.08
+        ) {
+            shadowLevel++
+        }
+        while (shadowLevel > 0 && want < SHADOW_HALF[shadowLevel - 1] * 0.8) {
+            shadowLevel--
+        }
+        const target = SHADOW_HALF[shadowLevel]
+        shadowFade += (target - shadowFade) * (1 - Math.exp(-dt * 3.5))
+        if (Math.abs(target - shadowFade) < 0.4) {
+            shadowFade = target
+        }
+        // The shadow map covers the handover radius: it grows at once when
+        // the step goes up, and shrinks only when the radius has come down.
+        let half = SHADOW_HALF[SHADOW_HALF.length - 1]
+        for (const h of SHADOW_HALF) {
+            if (h >= shadowFade - 0.01) {
+                half = h
+                break
+            }
+        }
+        const dist = Math.min(wantDist, shadowFade / 1.45)
         centre.copy(camera.position).addScaledVector(fwd, dist)
         centre.y = world.terrain.ground(centre.x, centre.z)
         // Snap to shadow texels, so shadows do not swim when the view moves.
@@ -302,12 +400,18 @@ export function createRenderer(
             cam.top = half
             cam.bottom = -half
             cam.updateProjectionMatrix()
+            // The same softness on the ground at every step.
+            sun.shadow.radius = Math.max(1, (4 * SHADOW_HALF[0]) / half)
         }
         sun.target.position.copy(centre)
         sun.position.copy(centre).addScaledVector(atmo.sunDir, 600)
         sun.target.updateMatrixWorld()
-        world.terrain.uniforms.uShadowArea.value.set(centre.x, centre.z, half)
-        world.trees.setFarShadows(half > 110)
+        world.trees.setShadowArea(centre.x, centre.z, half)
+        world.terrain.uniforms.uShadowArea.value.set(
+            centre.x,
+            centre.z,
+            shadowFade
+        )
     }
 
     sun.position.copy(atmo.sunDir).multiplyScalar(600)
@@ -344,6 +448,12 @@ export function createRenderer(
         setPathPreview(points) {
             world?.props.setPathPreview(points)
         },
+        setTrail(points) {
+            trail?.setPoints(points)
+        },
+        setTrailProgress(t01) {
+            trail?.setProgress(t01)
+        },
         cameraAddress(ball, aimAngle) {
             rig.address(ball, aimAngle)
         },
@@ -372,6 +482,7 @@ export function createRenderer(
             }
             world.trees.regroup(camera.position.x, camera.position.z)
             world.props.update(camera, height)
+            trail?.setShown(rig.view !== 'overview' && rig.view !== 'none')
             // The slope grid shows while the ball is on the green and the
             // player stands at it (or watches a putt roll).
             const view = rig.view
@@ -387,7 +498,7 @@ export function createRenderer(
                     (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2))
             )
             if (quality === 'high') {
-                updateShadows()
+                updateShadows(dt)
             }
         },
         render() {
@@ -424,7 +535,9 @@ export function createRenderer(
         dispose() {
             disposeWorld()
             sky?.dispose()
+            trail?.dispose()
             noise.dispose()
+            detail.dispose()
             gl.dispose()
         },
     }

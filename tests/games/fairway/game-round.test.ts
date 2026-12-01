@@ -18,13 +18,13 @@ import {
     launchFor,
     simulateShot,
 } from '../../../games/fairway/src/physics'
-import type { SurfaceId } from '../../../games/fairway/src/shared/hole'
+import type { SurfaceId, Tree } from '../../../games/fairway/src/shared/hole'
 
 const hole = generateHole('alpha')
 
 // A flat test range: tee at the origin, the hole along +z. Water from 100 m
 // to 140 m, out of bounds beyond x = 30, the green around the pin.
-function testRound() {
+function testRound(trees: Tree[] = []) {
     const pin = { x: 0, y: 0, z: 300 }
     const surface = (x: number, z: number): SurfaceId => {
         if (Math.abs(x) > 30) {
@@ -41,7 +41,7 @@ function testRound() {
     const ground = createPlaneGround({ surface })
     const env = defaultEnvironment({ cup: { x: pin.x, z: pin.z } })
     const round = createRound(
-        { ...hole, tee: { x: 0, y: 0, z: 0 }, pin },
+        { ...hole, tee: { x: 0, y: 0, z: 0 }, pin, trees, bunkers: [] },
         { ground, env }
     )
     return round
@@ -125,6 +125,24 @@ describe('round rules', () => {
         // From the corner: aim along the second leg, toward the pin.
         r.ball = { x: 0, y: 0, z: 250 }
         expect(defaultAim(r, 'iron5')).toBeCloseTo(0, 6)
+    })
+
+    it('stops a shot at a tree in the line and notes it', () => {
+        // A tall broadleaf 40 m out, right on the line of play.
+        const tree: Tree = {
+            x: 0,
+            z: 40,
+            y: 0,
+            height: 16,
+            radius: 5,
+            kind: 'broadleaf',
+        }
+        const clear = testRound()
+        playShot(clear, { club: 'iron7', aim: UP, power: 1 })
+        const blocked = testRound([tree])
+        const out = playShot(blocked, { club: 'iron7', aim: UP, power: 1 })
+        expect(out.result.treeHits.length).toBeGreaterThan(0)
+        expect(blocked.ball.z).toBeLessThan(clear.ball.z - 50)
     })
 
     it('stops at the stroke limit', () => {

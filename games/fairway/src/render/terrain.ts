@@ -15,6 +15,8 @@ export interface TerrainUniforms {
     uSplatA: { value: THREE.Texture }
     uSplatB: { value: THREE.Texture }
     uNoise: { value: THREE.Texture }
+    /** Blades, clumps and grain for the ground near the camera. */
+    uDetail: { value: THREE.Texture }
     uSplatRect: { value: THREE.Vector4 }
     uBounds: { value: THREE.Vector4 }
     uGreenRect: { value: THREE.Vector4 }
@@ -304,6 +306,7 @@ const FRAG_PARS = /* glsl */ `
 uniform sampler2D uSplatA;
 uniform sampler2D uSplatB;
 uniform sampler2D uNoise;
+uniform sampler2D uDetail;
 uniform vec4 uSplatRect;
 uniform vec4 uBounds;
 uniform vec4 uGreenRect;
@@ -348,16 +351,35 @@ const FRAG_COLOR = /* glsl */ `
     float nLarge = texture2D(uNoise, p * 0.0077).b;
     // Broad patches, 15 to 40 m across, so big areas are not one flat tone.
     float nPatch = texture2D(uNoise, p * 0.0131 + 0.37).r;
-    float nGrain = texture2D(uNoise, p * 0.9).a;
     float camDist = length(vFwPos - cameraPosition);
     float nearK = 1.0 - smoothstep(6.0, 60.0, camDist);
+    // Blades of grass and grains of sand, only near the camera. The detail
+    // texture has a flat mean, so its mipmaps let it fade out by itself.
+    float bladeK = 1.0 - smoothstep(6.0, 42.0, camDist);
+    vec4 dFine = texture2D(uDetail, p * 0.57);
+    float blade = dFine.r - 0.5;
+    #ifdef FW_FINE
+    float nGrain = texture2D(uNoise, p * 0.9).a;
+    vec4 dWide = texture2D(uDetail, vec2(p.y, -p.x) * 0.21 + 0.31);
+    float bladeWide = dWide.r - 0.5;
+    float clump = dWide.g - 0.5;
+    float bladeGreen = texture2D(uDetail, vec2(p.x + p.y, p.y - p.x) * 0.93).r - 0.5;
+    float sandGrain = texture2D(uDetail, p * 1.7).b - 0.5;
+    #else
+    // The low tier reads the detail texture once and nothing more.
+    float nGrain = dFine.g;
+    float bladeWide = blade;
+    float clump = nGrain - 0.5;
+    float bladeGreen = blade;
+    float sandGrain = dFine.b - 0.5;
+    #endif
 
     float jit = (nMed - 0.5) * 0.1;
     float wCut = smoothstep(0.44, 0.56, sa.r + jit);
     float wFair = smoothstep(0.46, 0.54, sa.g + jit * 0.5);
     float wGreen = smoothstep(0.47, 0.53, sa.b);
     float wTee = smoothstep(0.46, 0.54, sa.a);
-    float wSand = smoothstep(0.47, 0.53, sb.r + (nMed - 0.5) * 0.03);
+    float wSand = smoothstep(0.475, 0.525, sb.r + (nMed - 0.5) * 0.03);
     float wWater = smoothstep(0.42, 0.62, sb.g);
 
     vec2 dOut = max(max(uBounds.xy - p, p - uBounds.zw), 0.0);
@@ -370,36 +392,43 @@ const FRAG_COLOR = /* glsl */ `
     float edgeD = outD > 0.0 ? outD : -min(dIn.x, dIn.y);
     float wForest = smoothstep(-4.0, 20.0, edgeD + (nLarge - 0.5) * 30.0 + (nMed - 0.5) * 12.0);
 
-    // Rough: darker, mottled at several scales, a little grain up close.
+    // Rough: darker, mottled at several scales. Up close it is longer
+    // grass: coarse blades, and tufts that stand a little darker.
     vec3 col = uRough * (0.8 + 0.4 * nMed) * (0.9 + 0.2 * nLarge);
-    col *= 1.0 + (nFine - 0.5) * 0.22 + (nGrain - 0.5) * 0.3 * nearK;
+    col *= 1.0 + (nFine - 0.5) * 0.22 + (nGrain - 0.5) * 0.14 * nearK;
+    col *= 1.0 + (bladeWide * 0.5 + blade * 0.22) * bladeK + clump * 0.3 * nearK;
     col = mix(col, col * vec3(1.12, 1.04, 0.8), smoothstep(0.55, 0.8, nLarge) * 0.35);
     // Drier, lighter patches and lusher, darker ones.
     col *= mix(vec3(0.9, 0.95, 0.96), vec3(1.1, 1.06, 0.92), smoothstep(0.3, 0.72, nPatch));
 
-    // First cut.
-    vec3 cCut = uCut * (0.93 + 0.14 * nMed) * (1.0 + (nGrain - 0.5) * 0.16 * nearK);
+    // First cut: a shorter, even cut with faint narrow stripes.
+    float stC = fwStripes(p, vec2(0.7071, 0.7071), 1.9);
+    vec3 cCut = uCut * (0.93 + 0.14 * nMed) * (0.98 + 0.04 * stC);
+    cCut *= 1.0 + (blade * 0.26 + bladeWide * 0.14) * bladeK + (nGrain - 0.5) * 0.06 * nearK;
     col = mix(col, cCut, wCut);
 
-    // Fairway with broad diagonal stripes.
-    float stF = fwStripes(p, vec2(0.7071, 0.7071), 5.5);
-    vec3 cFair = uFair * (0.93 + 0.14 * stF) * (0.96 + 0.08 * nLarge);
+    // Fairway: diagonal stripes, and a fainter second pass across them.
+    float stF = fwStripes(p, vec2(0.7071, 0.7071), 3.8);
+    float stX = fwStripes(p, vec2(-0.7071, 0.7071), 3.8);
+    vec3 cFair = uFair * (0.925 + 0.11 * stF + 0.04 * stX) * (0.96 + 0.08 * nLarge);
     cFair *= mix(vec3(0.955, 0.975, 0.97), vec3(1.045, 1.03, 0.96), smoothstep(0.3, 0.72, nPatch));
-    cFair *= 1.0 + (nGrain - 0.5) * 0.1 * nearK;
+    cFair *= 1.0 + blade * 0.2 * bladeK + (nGrain - 0.5) * 0.04 * nearK;
     col = mix(col, cFair, wFair);
 
-    // Tee box: fairway turf, cut a little finer.
-    float stT = fwStripes(p, vec2(1.0, 0.0), 1.6);
-    vec3 cTee = uFair * 1.04 * (0.96 + 0.08 * stT);
+    // Tee box: fairway turf, cut finer, in narrow straight stripes.
+    float stT = fwStripes(p, vec2(1.0, 0.0), 1.0);
+    vec3 cTee = uFair * 1.04 * (0.96 + 0.08 * stT) * (1.0 + blade * 0.13 * bladeK);
     col = mix(col, cTee, wTee);
 
-    // Green: smooth and bright with fine stripes.
-    float stG = fwStripes(p, vec2(0.7071, -0.7071), 1.5);
+    // Green: smooth and bright with fine stripes and a very fine grain.
+    float stG = fwStripes(p, vec2(0.7071, -0.7071), 1.15);
     vec3 cGreen = uGreen * (0.965 + 0.07 * stG) * (0.98 + 0.04 * nLarge);
+    cGreen *= 1.0 + bladeGreen * 0.085 * bladeK;
     // The fringe: a ring of short, even turf about a metre wide around the
     // putting surface, with a thin seam where the two cuts meet.
     float fringe = smoothstep(0.1, 0.26, sa.b) * (1.0 - wGreen);
     vec3 cFringe = mix(uFair, uGreen, 0.38) * 0.95 * (0.98 + 0.04 * nMed);
+    cFringe *= 1.0 + blade * 0.14 * bladeK;
     col = mix(col, cFringe, fringe * (1.0 - wSand) * 0.9);
     float seam = smoothstep(0.38, 0.47, sa.b) * (1.0 - wGreen);
     col = mix(col, col * 0.86, seam * 0.6);
@@ -409,22 +438,35 @@ const FRAG_COLOR = /* glsl */ `
     cGreen *= 1.0 + clamp(tilt * 5.0, -0.16, 0.16);
     col = mix(col, cGreen, wGreen);
 
-    // Bunker: a dark lip of earth, then warm sand.
-    float lip = smoothstep(0.26, 0.46, sb.r) * (1.0 - wSand);
-    col = mix(col, uEarth, lip * 0.75);
-    vec3 cSand = uSand * (0.95 + 0.08 * nMed) * (1.0 + (nGrain - 0.5) * 0.1 * nearK);
-    cSand *= mix(0.84, 1.0, smoothstep(0.5, 0.9, sb.r));
-    // Soft rake lines, gently wavy, gone before they could shimmer.
-    float rakePh = (dot(p, vec2(0.83, 0.56)) + (nMed - 0.5) * 1.6) * (6.2832 / 0.42);
-    float rake = sin(rakePh) * (1.0 - smoothstep(0.35, 1.3, fwidth(rakePh)));
-    cSand *= 1.0 + 0.035 * rake;
+    // Bunker: the turf darkens a little toward the edge, then a thin, clean
+    // lip of earth, then warm sand.
+    float lipTurf = smoothstep(0.2, 0.47, sb.r) * (1.0 - wSand);
+    col *= 1.0 - 0.2 * lipTurf;
+    float lip = smoothstep(0.405, 0.475, sb.r) * (1.0 - wSand);
+    col = mix(col, uEarth * 0.9, lip * 0.85);
+    vec3 cSand = uSand * (0.95 + 0.08 * nMed);
+    // Fine grains up close.
+    cSand *= 1.0 + sandGrain * 0.22 * bladeK + (nGrain - 0.5) * 0.05 * nearK;
+    // The sand lies in shade just under the lip.
+    cSand *= mix(0.8, 1.0, smoothstep(0.5, 0.82, sb.r));
+    // Soft rake lines, gone before they could shimmer: gently wavy across
+    // the floor, and a few that follow the edge of the bunker.
+    float rakePh = (dot(p, vec2(0.83, 0.56)) + (nMed - 0.5) * 1.6) * (6.2832 / 0.32);
+    float rake = sin(rakePh) * (1.0 - smoothstep(0.25, 0.95, fwidth(rakePh)));
+    float ringPh = sb.r * 58.0;
+    float ring = sin(ringPh) * (1.0 - smoothstep(0.25, 0.95, fwidth(ringPh)));
+    float atEdge = 1.0 - smoothstep(0.62, 0.8, sb.r);
+    cSand *= 1.0 + mix(0.04 * rake, 0.028 * ring, atEdge);
     cSand *= mix(vec3(0.97, 0.965, 0.95), vec3(1.03, 1.02, 0.99), nPatch);
     col = mix(col, cSand, wSand);
 
-    // Water: damp earth at the shore, a dark bed below.
-    col = mix(col, uEarth * 0.9, smoothstep(0.3, 0.5, sb.g) * 0.6);
+    // Water: the turf is wet and dark toward the shore, with a thin band
+    // of damp earth at the waterline.
+    float wetTurf = smoothstep(0.16, 0.42, sb.g);
+    col *= mix(vec3(1.0), vec3(0.74, 0.78, 0.7), wetTurf);
+    col = mix(col, uEarth * 0.72, smoothstep(0.34, 0.5, sb.g) * 0.72);
     // Under water: a pale shelf at the shore, a dark bed further in.
-    col = mix(col, mix(uShallow, uBed, smoothstep(0.0, 0.55, sb.b)), wWater);
+    col = mix(col, mix(uShallow, uBed, smoothstep(0.0, 0.5, sb.b)), wWater);
 
     // Beyond the bounds: forest floor.
     // Far outside, past the last trees, the land reads as tree tops.
@@ -472,7 +514,8 @@ function lightsChunk(): string {
 function createMaterial(
     uniforms: TerrainUniforms,
     main: boolean,
-    realShadows: boolean
+    realShadows: boolean,
+    fine: boolean
 ): THREE.MeshLambertMaterial {
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff })
     const colors: Record<string, { value: THREE.Color }> = {}
@@ -485,6 +528,9 @@ function createMaterial(
     }
     if (realShadows) {
         mat.defines.FW_REAL_SHADOWS = ''
+    }
+    if (fine) {
+        mat.defines.FW_FINE = ''
     }
     mat.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, uniforms, colors)
@@ -503,7 +549,7 @@ function createMaterial(
             .replace('#include <lights_fragment_begin>', lightsChunk())
     }
     mat.customProgramCacheKey = () =>
-        `fw-terrain-${main ? 1 : 0}-${realShadows ? 1 : 0}`
+        `fw-terrain-${main ? 1 : 0}-${realShadows ? 1 : 0}-${fine ? 1 : 0}`
     return mat
 }
 
@@ -622,6 +668,7 @@ export function createTerrain(
     ground: HeightSampler,
     quality: Quality,
     noise: THREE.Texture,
+    detail: THREE.Texture,
     sunDir: THREE.Vector3,
     shadowTrees: readonly Tree[],
     realShadows: boolean
@@ -643,6 +690,7 @@ export function createTerrain(
         uSplatA: { value: splat.texA },
         uSplatB: { value: splat.texB },
         uNoise: { value: noise },
+        uDetail: { value: detail },
         uSplatRect: { value: splat.rect },
         uBounds: { value: new THREE.Vector4(b.minX, b.minZ, b.maxX, b.maxZ) },
         uGreenRect: {
@@ -678,7 +726,7 @@ export function createTerrain(
             }
         }
     )
-    const mainMat = createMaterial(uniforms, true, realShadows)
+    const mainMat = createMaterial(uniforms, true, realShadows, high)
     const main = new THREE.Mesh(mainGeo, mainMat)
     main.receiveShadow = true
     main.frustumCulled = false
@@ -723,7 +771,7 @@ export function createTerrain(
                 )
             }
         )
-        patchMat = createMaterial(uniforms, false, realShadows)
+        patchMat = createMaterial(uniforms, false, realShadows, high)
         const patch = new THREE.Mesh(patchGeo, patchMat)
         patch.receiveShadow = true
         group.add(patch)

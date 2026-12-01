@@ -5,6 +5,7 @@
  */
 import { generateHole } from '../../course'
 import type { HoleData, Vec3 } from '../../shared/hole'
+import { decorPlaces } from '../decor'
 import { type Quality, type Renderer, createRenderer } from '../index'
 import { createTestHole } from './testHole'
 
@@ -96,6 +97,32 @@ function flightState(t: number): { pos: Vec3; vel: Vec3 } {
             z: Math.sin(a) * v,
         },
     }
+}
+
+// The flight as recorded samples (60 per second) plus a short roll, with a
+// little sideways drift as if the wind pushed the ball.
+function flightSamples(): Vec3[] {
+    const out: Vec3[] = []
+    const a = aimAt(hole.tee, driveTarget())
+    const sx = -Math.sin(a)
+    const sz = Math.cos(a)
+    const n = Math.round(FLIGHT.time * 60)
+    for (let i = 0; i <= n; i++) {
+        const k = i / n
+        const s = flightState(k * FLIGHT.time).pos
+        const drift = 9 * k * k
+        const x = s.x + sx * drift
+        const z = s.z + sz * drift
+        out.push({ x, y: Math.max(s.y, renderer.groundHeight(x, z)), z })
+    }
+    const end = out[out.length - 1]
+    for (let i = 1; i <= 90; i++) {
+        const d = 14 * (1 - (1 - i / 90) ** 2)
+        const x = end.x + Math.cos(a) * d + sx * d * 0.1
+        const z = end.z + Math.sin(a) * d + sz * d * 0.1
+        out.push({ x, y: renderer.groundHeight(x, z), z })
+    }
+    return out
 }
 
 function applyView(snap: boolean) {
@@ -283,10 +310,19 @@ declare global {
             putt(dist: number, angleDeg: number, aimOffsetDeg?: number): void
             /** Slope (rise over run) of the ground at a point. */
             slopeAt(x: number, z: number): number
+            /** Show the shot trail: mid flight, from the next address
+             *  position, or from the tee. */
+            trail(mode: 'flight' | 'next' | 'tee', t?: number): void
             step(seconds: number): void
+            /** Continue the chase-camera flight to time t (seconds) in
+             *  steps of 1/60 s, for frame sequences. Call
+             *  setView('flight', { t }) first. */
+            flightTo(t: number): void
             pause(on: boolean): void
             /** Draw one frame while paused. */
             draw(): void
+            /** Where the decoration was put, by kind. */
+            decor: typeof decorPlaces
             stats(): ReturnType<Renderer['stats']>
             renderer(): Renderer
             ready: boolean
@@ -301,6 +337,18 @@ window.__fairwayDev = {
         const n = Math.ceil(seconds * 60)
         for (let i = 0; i < n; i++) {
             renderer.update(1 / 60)
+        }
+    },
+    flightTo(t) {
+        view = 'flight'
+        flightAuto = false
+        const dt = 1 / 60
+        while (flightT < t - 1e-6) {
+            flightT += dt
+            const s = flightState(flightT)
+            renderer.setBall(s.pos, true)
+            renderer.cameraFollow(s.pos, s.vel)
+            renderer.update(dt)
         }
     },
     pause(on) {
@@ -339,6 +387,47 @@ window.__fairwayDev = {
             renderer.groundHeight(x, z + e) - renderer.groundHeight(x, z - e)
         )
     },
+    trail(mode, t = 0.55) {
+        const pts = flightSamples()
+        renderer.setAimRing(null)
+        renderer.setTrail(pts)
+        view = 'custom'
+        const tee = hole.tee
+        if (mode === 'flight') {
+            // Replay to a point in the flight with the chase camera.
+            const a = aimAt(tee, driveTarget())
+            renderer.cameraGlideTo(tee, a, 0)
+            renderer.cameraAddress(tee, a)
+            renderer.update(0)
+            const upTo = Math.floor(t * (pts.length - 1))
+            for (let i = 1; i <= upTo; i++) {
+                const p = pts[i]
+                const q = pts[i - 1]
+                renderer.setBall(p, true)
+                renderer.setTrailProgress(i / (pts.length - 1))
+                renderer.cameraFollow(p, {
+                    x: (p.x - q.x) * 60,
+                    y: (p.y - q.y) * 60,
+                    z: (p.z - q.z) * 60,
+                })
+                renderer.update(1 / 60)
+            }
+        } else if (mode === 'next') {
+            // The next address position, at the end of the trail.
+            const end = pts[pts.length - 1]
+            renderer.setBall(end, true)
+            const a = aimAt(end, hole.pin)
+            renderer.cameraGlideTo(end, a, 0)
+            renderer.cameraAddress(end, a)
+        } else {
+            // Back on the tee, looking down the line at the whole trail.
+            renderer.setBall(tee, true)
+            const a = aimAt(tee, driveTarget())
+            renderer.cameraGlideTo(tee, a, 0)
+            renderer.cameraAddress(tee, a)
+        }
+    },
+    decor: decorPlaces,
     stats: () => renderer.stats(),
     renderer: () => renderer,
     ready: true,
