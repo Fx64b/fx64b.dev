@@ -86,6 +86,10 @@ export interface Tree {
     /** Canopy radius. */
     radius: number
     kind: TreeKind
+    /** Look within the kind, 0..1 (species, flowers, colour), for the
+     *  renderer only: the physics shape depends on kind, height and radius
+     *  alone. */
+    variant?: number
 }
 
 export interface Bunker {
