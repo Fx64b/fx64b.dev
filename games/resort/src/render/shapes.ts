@@ -27,10 +27,32 @@ export function mixTone(a: number, b: number, t: number): THREE.Color {
 type Paint = number | THREE.Color
 const paint = (c: Paint): THREE.Color => (typeof c === 'number' ? tone(c) : c)
 
+/** What a face is made of, for the detail material: it draws the pattern
+ *  of the material (roof tiles, boards, stones) on the plain colour. */
+export const MARK = {
+    plain: 0,
+    /** Clay roof tiles in courses. */
+    tiles: 1,
+    /** A painted wall: faint stains and streaks. */
+    plaster: 2,
+    /** Boards that lie level (a wooden wall). */
+    boards: 3,
+    /** Blocks of cut stone. */
+    stone: 4,
+    /** Thatch: straw that runs down the slope. */
+    thatch: 5,
+    /** Clipped leaves (a hedge). */
+    leaves: 6,
+} as const
+
 export class Shapes {
     readonly pos: number[] = []
     readonly nor: number[] = []
     readonly col: number[] = []
+    /** The mark of the next faces (see MARK). */
+    mark = 0
+    private readonly marks: number[] = []
+    private marked = false
     private readonly mat = new THREE.Matrix4()
     private readonly a = new THREE.Vector3()
     private readonly b = new THREE.Vector3()
@@ -104,8 +126,12 @@ export class Shapes {
             e2.set(n3[0], n3[1], n3[2]).applyMatrix3(this.nm).normalize()
             this.nor.push(e2.x, e2.y, e2.z)
             this.col.push(A.r, A.g, A.b, c2.r, c2.g, c2.b, c3.r, c3.g, c3.b)
+            this.marks.push(this.mark, this.mark, this.mark)
+            this.marked ||= this.mark !== 0
             return
         }
+        this.marks.push(this.mark, this.mark, this.mark)
+        this.marked ||= this.mark !== 0
         this.pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z)
         this.nor.push(n.x, n.y, n.z, n.x, n.y, n.z, n.x, n.y, n.z)
         this.col.push(A.r, A.g, A.b, B.r, B.g, B.b, C.r, C.g, C.b)
@@ -279,7 +305,9 @@ export class Shapes {
         over: number,
         roof: Paint,
         wall: Paint,
-        alongZ = false
+        alongZ = false,
+        /** The mark of the two triangles of wall (see MARK). */
+        wallMark = this.mark
     ) {
         const [cx, y, cz] = centre
         // Work with the ridge along x, then swap for the other case.
@@ -299,7 +327,10 @@ export class Shapes {
                 roof
             )
             // The wall under the ridge.
+            const roofMark = this.mark
+            this.mark = wallMark
             this.tri(p(s * L, 0, -W), p(s * L, 0, W), p(s * L, rise, 0), wall)
+            this.mark = roofMark
         }
     }
 
@@ -352,6 +383,12 @@ export class Shapes {
             new THREE.Float32BufferAttribute(this.nor, 3)
         )
         geo.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3))
+        if (this.marked) {
+            geo.setAttribute(
+                'aMark',
+                new THREE.BufferAttribute(new Uint8Array(this.marks), 1)
+            )
+        }
         geo.computeBoundingSphere()
         return geo
     }
@@ -364,4 +401,114 @@ export function createShapesMaterial(): THREE.MeshLambertMaterial {
         vertexColors: true,
         side: THREE.DoubleSide,
     })
+}
+
+/**
+ * The material for the static things of the island (buildings, props,
+ * decks): as createShapesMaterial, and it draws the pattern of each marked
+ * face (see MARK) in world space. The patterns fade out before they are
+ * too small for the screen, so nothing shimmers far away. A geometry
+ * without marks (no 'aMark' attribute) reads as plain.
+ */
+export function createShapesDetailMaterial(
+    noise: THREE.Texture
+): THREE.MeshLambertMaterial {
+    const mat = new THREE.MeshLambertMaterial({
+        vertexColors: true,
+        side: THREE.DoubleSide,
+    })
+    mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uNoise = { value: noise }
+        shader.vertexShader = shader.vertexShader
+            .replace(
+                '#include <common>',
+                /* glsl */ `#include <common>
+                attribute float aMark;
+                varying float vMark;
+                varying vec3 vShapePos;
+                varying vec3 vShapeN;`
+            )
+            .replace(
+                '#include <begin_vertex>',
+                /* glsl */ `#include <begin_vertex>
+                vMark = aMark;
+                vShapeN = mat3(modelMatrix) * normal;
+                vShapePos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+            )
+        shader.fragmentShader = shader.fragmentShader
+            .replace(
+                '#include <common>',
+                /* glsl */ `#include <common>
+                uniform sampler2D uNoise;
+                varying float vMark;
+                varying vec3 vShapePos;
+                varying vec3 vShapeN;`
+            )
+            .replace(
+                '#include <color_fragment>',
+                /* glsl */ `#include <color_fragment>
+                if (vMark > 0.5) {
+                    vec3 fwP = vShapePos;
+                    vec3 fwN = normalize(vShapeN);
+                    // Along the face, level.
+                    vec3 fwT = normalize(cross(vec3(0.0, 1.0, 0.0), fwN) + vec3(1e-4, 0.0, 0.0));
+                    float fwU = dot(fwP, fwT);
+                    // Up the face (up the slope of a roof).
+                    float fwV = fwP.y / max(length(fwN.xz), 0.3);
+                    float fwTone = 0.0;
+                    if (vMark < 1.5) {
+                        // Roof tiles: courses that overlap, each tile with
+                        // its own tone, and a gap between the tiles.
+                        vec2 q = vec2(fwU / 0.32, fwV / 0.36);
+                        float row = floor(q.y);
+                        q.x += mod(row, 2.0) * 0.5;
+                        float k = 1.0 - smoothstep(0.12, 0.55, max(fwidth(q.x), fwidth(q.y)));
+                        float tile = textureLod(uNoise, (vec2(floor(q.x), row) + 0.5) / 256.0, 0.0).a - 0.5;
+                        float under = 1.0 - smoothstep(0.0, 0.3, fract(q.y));
+                        float gap = smoothstep(0.4, 0.5, abs(fract(q.x) - 0.5));
+                        fwTone = (tile * 0.3 - under * 0.24 - gap * 0.14) * k;
+                        // Old roofs weather in wide, soft patches.
+                        fwTone += (texture2D(uNoise, vec2(fwU, fwV) * 0.07).g - 0.5) * 0.16;
+                    } else if (vMark < 2.5) {
+                        // Paint on plaster: soft stains, and faint streaks
+                        // that the rain leaves.
+                        float stain = texture2D(uNoise, vec2(fwU * 0.13, fwP.y * 0.11)).g - 0.5;
+                        float run = texture2D(uNoise, vec2(fwU * 0.3, fwP.y * 0.03)).r;
+                        fwTone = stain * 0.08 - smoothstep(0.62, 0.85, run) * 0.05;
+                    } else if (vMark < 3.5) {
+                        // Boards: a dark joint under each one.
+                        float v = fwP.y / 0.19;
+                        float k = 1.0 - smoothstep(0.15, 0.6, fwidth(v));
+                        float board = textureLod(uNoise, vec2(floor(v) + 0.5, 7.5) / 256.0, 0.0).a - 0.5;
+                        float grain = texture2D(uNoise, vec2(fwU * 0.35, fwP.y * 2.1)).r - 0.5;
+                        fwTone = (board * 0.2 - smoothstep(0.84, 0.97, fract(v)) * 0.26 + grain * 0.1) * k;
+                    } else if (vMark < 4.5) {
+                        // Stone blocks with joints of mortar.
+                        vec2 q = vec2(fwU / 0.52, fwP.y / 0.27);
+                        if (abs(fwN.y) > 0.7) q = fwP.xz / vec2(0.52, 0.4);
+                        float row = floor(q.y);
+                        q.x += mod(row, 2.0) * 0.5 + row * 0.13;
+                        float k = 1.0 - smoothstep(0.12, 0.55, max(fwidth(q.x), fwidth(q.y)));
+                        float block = textureLod(uNoise, (vec2(floor(q.x), row) + 0.5) / 256.0, 0.0).a - 0.5;
+                        vec2 e = abs(fract(q) - 0.5);
+                        float joint = max(smoothstep(0.44, 0.49, e.x), smoothstep(0.4, 0.48, e.y));
+                        fwTone = (block * 0.26 - joint * 0.24) * k;
+                    } else if (vMark < 5.5) {
+                        // Thatch: fine straw down the slope, in layers.
+                        float straw = texture2D(uNoise, vec2(fwU * 1.9, fwV * 0.12)).a - 0.5;
+                        float layer = fract(fwV / 0.7);
+                        float k = 1.0 - smoothstep(0.2, 0.8, fwidth(fwV / 0.7));
+                        fwTone = straw * 0.22 - (1.0 - smoothstep(0.0, 0.2, layer)) * 0.2 * k;
+                    } else {
+                        // Clipped leaves: a fine, soft mottle.
+                        float leaf = texture2D(uNoise, vec2(fwU, fwP.y) * 0.9 + fwP.xz * 0.31).a - 0.5;
+                        float wide = texture2D(uNoise, vec2(fwU, fwP.y) * 0.17).g - 0.5;
+                        fwTone = leaf * 0.3 + wide * 0.2;
+                    }
+                    diffuseColor.rgb *= 1.0 + fwTone;
+                }`
+            )
+    }
+    mat.customProgramCacheKey = () => 'fw-shapes-detail'
+    return mat
 }

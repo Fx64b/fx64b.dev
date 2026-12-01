@@ -53,6 +53,139 @@ const BARK: Record<TreeKind, THREE.Color> = {
     palm: lin(0x9a876c),
 }
 
+/** The colours of one species. */
+interface Palette {
+    top: THREE.Color
+    low: THREE.Color
+    bark: THREE.Color
+    /** Blossoms on the outside of the canopy. */
+    bloom?: THREE.Color
+    /** How much of the canopy is in bloom, 0 to 1. */
+    bloomPart?: number
+}
+
+/**
+ * A species: one look of a tree kind. The physics shape of a tree depends
+ * only on its kind, so every look of a kind stays inside the same trunk and
+ * canopy (see shared/hole.ts and physics/obstacles.ts).
+ *
+ * Tree.variant picks the species:
+ * - palm: 0 to 0.5 coconut palm, 0.5 to 0.8 royal palm, 0.8 to 1 fan palm
+ * - broadleaf: 0 to 0.45 mango, 0.45 to 0.7 spreading tree, 0.7 to 0.85
+ *   pink blossom tree, 0.85 to 1 flame tree
+ * - pine, birch: one species each
+ * A tree without a variant is a coconut palm or a mango.
+ */
+type Style =
+    | 'mango'
+    | 'spreading'
+    | 'pink'
+    | 'flame'
+    | 'pine'
+    | 'birch'
+    | 'coconut'
+    | 'royal'
+    | 'fan'
+
+interface Look {
+    kind: TreeKind
+    style: Style
+    /** A second shape of the same species. */
+    variant: number
+    /** How much the trunk of a palm bows, 0 to 1. */
+    bend: number
+    palette: Palette
+}
+
+const paletteOf = (kind: TreeKind, extra: Partial<Palette> = {}): Palette => ({
+    top: FOLIAGE[kind].top,
+    low: FOLIAGE[kind].low,
+    bark: BARK[kind],
+    ...extra,
+})
+
+const PALETTES: Record<Style, Palette> = {
+    mango: paletteOf('broadleaf', { top: lin(0x7fa646), low: lin(0x34592a) }),
+    spreading: paletteOf('broadleaf', {
+        top: lin(0x8fb24e),
+        low: lin(0x41662e),
+        bark: lin(0x6a5a48),
+    }),
+    pink: paletteOf('broadleaf', {
+        top: lin(0x8cae52),
+        low: lin(0x46682f),
+        bark: lin(0x8a7a68),
+        bloom: lin(0xf0a4be),
+        bloomPart: 0.46,
+    }),
+    flame: paletteOf('broadleaf', {
+        top: lin(0x86aa46),
+        low: lin(0x3e622c),
+        bark: lin(0x6f5f4c),
+        bloom: lin(0xe4552c),
+        bloomPart: 0.48,
+    }),
+    pine: paletteOf('pine'),
+    birch: paletteOf('birch'),
+    coconut: paletteOf('palm'),
+    royal: paletteOf('palm', {
+        top: lin(0x7fae44),
+        low: lin(0x33602c),
+        bark: lin(0xb4ad9c),
+    }),
+    fan: paletteOf('palm', {
+        top: lin(0x8fb056),
+        low: lin(0x3c6636),
+        bark: lin(0x7a6348),
+    }),
+}
+
+const look = (
+    kind: TreeKind,
+    style: Style,
+    variant: number,
+    bend = 0
+): Look => ({ kind, style, variant, bend, palette: PALETTES[style] })
+
+/** Every look, in the order of the draw calls. */
+const LOOKS: readonly Look[] = [
+    look('broadleaf', 'mango', 0),
+    look('broadleaf', 'mango', 1),
+    look('broadleaf', 'spreading', 0),
+    look('broadleaf', 'pink', 0),
+    look('broadleaf', 'flame', 0),
+    look('pine', 'pine', 0),
+    look('pine', 'pine', 1),
+    look('birch', 'birch', 0),
+    look('birch', 'birch', 1),
+    look('palm', 'coconut', 0, 1),
+    look('palm', 'coconut', 1, 1),
+    look('palm', 'royal', 0, 0.12),
+    look('palm', 'fan', 0, 0.3),
+]
+
+/** The index into LOOKS of a tree. */
+function lookOf(t: Tree): number {
+    const second = variantOf(t)
+    const v = t.variant
+    switch (t.kind) {
+        case 'palm':
+            if (v === undefined || v < 0.5) {
+                return 9 + second
+            }
+            return v < 0.8 ? 11 : 12
+        case 'pine':
+            return 5 + second
+        case 'birch':
+            return 7 + second
+        default:
+            if (v === undefined || v < 0.45) {
+                return second
+            }
+            return v < 0.7 ? 2 : v < 0.85 ? 3 : 4
+    }
+}
+
 const tmpC = new THREE.Color()
 
 interface BlobShape {
@@ -63,7 +196,7 @@ interface BlobShape {
 /** A lumpy ellipsoid. Units: canopy radius 1 in x/z, tree height 1 in y. */
 function addBlob(
     acc: Acc,
-    kind: TreeKind,
+    pal: Palette,
     c: [number, number, number],
     r: [number, number, number],
     detail: number,
@@ -74,7 +207,8 @@ function addBlob(
 ) {
     const g = new THREE.IcosahedronGeometry(1, detail)
     const p = g.attributes.position
-    const { top, low } = FOLIAGE[kind]
+    const { top, low, bloom } = pal
+    const bloomPart = pal.bloomPart ?? 0
     const s = seed * 1.7
     const first = acc.pos.length / 3
     for (let i = 0; i < p.count; i++) {
@@ -145,6 +279,23 @@ function addBlob(
             (0.96 +
                 0.06 * Math.sin(px * 7 + seed) * Math.sin(pz * 6 + py * 9)) *
             (0.86 + 0.14 * open)
+        if (bloom) {
+            // Blossoms: in loose masses on the top and the outside of the
+            // crown, with green between them.
+            const patch =
+                0.5 +
+                0.26 * Math.sin(9.3 * px + seed * 2.1) * Math.sin(8.1 * pz) +
+                0.2 * Math.sin(12.7 * py + 6.1 * x + seed) +
+                0.12 * Math.sin(17 * z + 5 * y)
+            const part = Math.min(
+                1,
+                Math.max(
+                    0,
+                    (patch + (k - 0.5) * 0.7 - (1 - bloomPart)) / 0.1 + 0.5
+                )
+            )
+            tmpC.lerp(bloom, part * 0.92)
+        }
         acc.col.push(tmpC.r * tint, tmpC.g * tint, tmpC.b * tint)
     }
     // The true, smooth normal of the lumpy surface, for the leafy outline:
@@ -194,7 +345,8 @@ function addTrunk(
     rBottom: number,
     rTop: number,
     segments: number,
-    rings: number
+    rings: number,
+    bark: THREE.Color = BARK[kind]
 ) {
     const g = new THREE.CylinderGeometry(
         rTop,
@@ -206,7 +358,6 @@ function addTrunk(
     ).toNonIndexed()
     const p = g.attributes.position
     const n = g.attributes.normal
-    const bark = BARK[kind]
     for (let i = 0; i < p.count; i++) {
         const y = p.getY(i) + height / 2
         // A little flare at the foot.
@@ -232,7 +383,7 @@ function addTrunk(
  */
 function addCanopy(
     acc: Acc,
-    kind: TreeKind,
+    pal: Palette,
     level: Level,
     seed: number,
     shape: {
@@ -281,7 +432,7 @@ function addCanopy(
     blobs.forEach((b, i) => {
         addBlob(
             acc,
-            kind,
+            pal,
             b.c,
             b.r,
             // The core is mostly hidden behind the lumps.
@@ -440,19 +591,26 @@ float fwPalmBend(float t) {
  * belongs to its height (0.03 H at the foot, 0.02 H at the top) and not to
  * the size of its crown. The trunk is straight here; the shader bows it.
  */
-function addPalm(acc: Acc, level: Level, seed: number) {
+function addPalm(acc: Acc, level: Level, seed: number, lk: Look) {
     const rnd = mulberry32(seed * 7717 + 3)
-    const bark = BARK.palm
+    const style = lk.style
+    const bark = lk.palette.bark
+    const { top, low } = lk.palette
     const segs =
         level === 'near' ? 9 : level === 'far' ? 6 : level === 'low' ? 5 : 4
     const rings =
         level === 'near' ? 8 : level === 'far' ? 4 : level === 'low' ? 3 : 2
     const trunkTop = 0.9
+    // A royal palm has a smooth green shaft under its crown.
+    const shaftFrom = style === 'royal' ? 0.8 : 2
     const ring = (j: number) => {
         const t = j / rings
         const y = t * trunkTop
-        const r =
-            lerp(0.03, 0.02, t) * (1 + 0.4 * Math.max(0, 1 - t / 0.07) ** 2)
+        let r = lerp(0.03, 0.02, t) * (1 + 0.4 * Math.max(0, 1 - t / 0.07) ** 2)
+        if (style === 'royal') {
+            // A slight belly in the lower half.
+            r *= 1 + 0.16 * Math.sin(Math.PI * clamp((t - 0.05) / 0.6, 0, 1))
+        }
         return { y, r, t }
     }
     const barkVert = (a: number, q: { y: number; r: number; t: number }) => {
@@ -462,6 +620,10 @@ function addPalm(acc: Acc, level: Level, seed: number) {
         acc.nor.push(c, 0, s)
         acc.edge.push(0, 0, 0)
         acc.rim.push(-3)
+        if (q.t >= shaftFrom) {
+            acc.col.push(low.r * 1.5, low.g * 1.45, low.b * 1.2)
+            return
+        }
         // Paler toward the top, darker at the foot.
         const k = 0.8 + 0.25 * q.t
         acc.col.push(bark.r * k, bark.g * k, bark.b * k)
@@ -480,7 +642,7 @@ function addPalm(acc: Acc, level: Level, seed: number) {
             barkVert(a1, q1)
         }
     }
-    if (level === 'near') {
+    if (level === 'near' && style === 'coconut') {
         // A few coconuts under the crown.
         const nut = new THREE.IcosahedronGeometry(1, 0)
         const p = nut.attributes.position
@@ -503,33 +665,142 @@ function addPalm(acc: Acc, level: Level, seed: number) {
         }
         nut.dispose()
     }
+    // In tree units a real normal that points up has a large y.
+    const ny = 3.4
+    const start = rnd() * 6.28
+
+    if (style === 'fan') {
+        // Fan leaves: a round, pleated blade on a stalk. The young ones
+        // stand up, the old ones hang. The shader cuts the fingers at the
+        // rim (the place around the fan is in edge.x, the place from the
+        // hub to the rim in edge.y).
+        const count =
+            level === 'near'
+                ? 13
+                : level === 'far'
+                  ? 10
+                  : level === 'low'
+                    ? 7
+                    : 6
+        const arc = level === 'near' ? 10 : level === 'far' ? 6 : 4
+        const mid = level === 'near' || level === 'far'
+        // Height units for each canopy unit, for a usual fan palm.
+        const q = 0.4
+        for (let f = 0; f < count; f++) {
+            const e = (f + 0.5) / count
+            const az = start + f * 2.39996 + (rnd() - 0.5) * 0.4
+            const ca = Math.cos(az)
+            const sa = Math.sin(az)
+            const el = lerp(1.1, -0.55, e) + (rnd() - 0.5) * 0.2
+            const stalk = lerp(0.34, 0.5, smooth01(e * 1.5))
+            const fan = 0.6 * (0.85 + 0.25 * rnd())
+            const tone = 0.86 + 0.24 * rnd()
+            const age = smooth01((e - 0.65) / 0.35)
+            const ce = Math.cos(el)
+            const se = Math.sin(el)
+            const hx = ca * ce * stalk
+            const hy = 0.9 + se * stalk * q
+            const hz = sa * ce * stalk
+            const colour = (k: number) => {
+                tmpC.copy(low).lerp(top, k)
+                acc.col.push(
+                    tmpC.r * tone * (1 + 0.25 * age),
+                    tmpC.g * tone * (1 + 0.03 * age),
+                    tmpC.b * tone * (1 - 0.35 * age)
+                )
+            }
+            const normal = (ox: number, oz: number) => {
+                const l = Math.hypot(ox, ny * Math.max(0.25, ce), oz)
+                acc.nor.push(ox / l, (ny * Math.max(0.25, ce)) / l, oz / l)
+            }
+            // The stalk: a thin strip from the crown to the hub.
+            const sw = 0.018
+            const stalkVert = (t: number, side: number) => {
+                acc.pos.push(
+                    hx * t - sa * sw * side,
+                    0.9 + (hy - 0.9) * t,
+                    hz * t + ca * sw * side
+                )
+                normal(ca * 0.2, sa * 0.2)
+                acc.edge.push(0, 0, 1)
+                acc.rim.push(0)
+                colour(0.35)
+            }
+            stalkVert(0, -1)
+            stalkVert(1, -1)
+            stalkVert(0, 1)
+            stalkVert(0, 1)
+            stalkVert(1, -1)
+            stalkVert(1, 1)
+            // The blade: an arc around the hub in the plane of the stalk.
+            const rim = (i: number, rad: number) => {
+                const u = i / arc
+                const phi = (u - 0.5) * 3.7
+                const along = Math.cos(phi) * fan * rad
+                const across = Math.sin(phi) * fan * rad
+                // The sides of the fan fold up a little, the tips droop.
+                const fold =
+                    (1 - Math.cos(phi)) * 0.05 * rad - rad * rad * 0.035
+                acc.pos.push(
+                    hx + ca * ce * along - sa * across,
+                    hy + (se * along * q + fold),
+                    hz + sa * ce * along + ca * across
+                )
+                normal(
+                    ca * (0.3 * rad - 0.15) - sa * Math.sin(phi) * 0.3,
+                    sa * (0.3 * rad - 0.15) + ca * Math.sin(phi) * 0.3
+                )
+                acc.edge.push(u * 0.45, rad, 1)
+                acc.rim.push(0)
+                colour(0.25 + 0.75 * Math.pow(rad, 0.7))
+            }
+            const radii = mid ? [0, 0.55, 1] : [0, 1]
+            for (let i = 0; i < arc; i++) {
+                for (let r = 0; r < radii.length - 1; r++) {
+                    const r0 = radii[r]
+                    const r1 = radii[r + 1]
+                    if (r0 > 0) {
+                        rim(i, r0)
+                        rim(i, r1)
+                        rim(i + 1, r0)
+                    }
+                    rim(i + 1, r0)
+                    rim(i, r1)
+                    rim(i + 1, r1)
+                }
+            }
+        }
+        return
+    }
 
     // The fronds: the young ones stand up in the middle, the old ones
     // hang down around them.
-    const { top, low } = FOLIAGE.palm
+    const royal = style === 'royal'
+    const full = royal ? 17 : 14
     const count =
-        level === 'near' ? 14 : level === 'far' ? 10 : level === 'low' ? 7 : 6
+        level === 'near' ? full : level === 'far' ? 10 : level === 'low' ? 7 : 6
     const steps =
         level === 'near' ? 7 : level === 'far' ? 4 : level === 'low' ? 3 : 2
     const split = level === 'near' || level === 'far'
-    const start = rnd() * 6.28
-    // In tree units a real normal that points up has a large y.
-    const ny = 3.4
     for (let f = 0; f < count; f++) {
         const e = (f + 0.5) / count
         const az = start + f * 2.39996 + (rnd() - 0.5) * 0.5
         const ca = Math.cos(az)
         const sa = Math.sin(az)
-        const reach = lerp(0.6, 1, smooth01(e * 1.7)) * (0.9 + 0.1 * rnd())
-        const rise = lerp(0.27, 0.05, e) * (0.9 + 0.2 * rnd())
-        const fall = rise + lerp(-0.075, 0.1, e)
+        const reach =
+            lerp(royal ? 0.72 : 0.6, 1, smooth01(e * 1.7)) * (0.9 + 0.1 * rnd())
+        const rise =
+            lerp(royal ? 0.22 : 0.27, royal ? 0.07 : 0.05, e) *
+            (0.9 + 0.2 * rnd())
+        const fall = rise + lerp(royal ? -0.04 : -0.075, royal ? 0.13 : 0.1, e)
         const tone = 0.88 + 0.22 * rnd()
+        const wide = royal ? 0.25 : 0.3
         // Old fronds are a little yellow.
         const age = smooth01((e - 0.6) / 0.4)
         const at = (j: number, side: number) => {
             const s = j / steps
             const r = reach * Math.pow(Math.sin((s * Math.PI) / 2), 0.9)
-            const w = 0.3 * Math.pow(s, 0.35) * Math.pow(1 - s, 0.6) + 0.012
+            const w = wide * Math.pow(s, 0.35) * Math.pow(1 - s, 0.6) + 0.012
             const y = 0.9 + rise * s - fall * s * s - Math.abs(side) * w * 0.07
             acc.pos.push(ca * r - sa * w * side, y, sa * r + ca * w * side)
             const out = 0.5 * s - 0.15
@@ -573,28 +844,52 @@ function smooth01(t: number): number {
 type Level = 'near' | 'far' | 'shadow' | 'low' | 'backdrop'
 const VARIANTS = 2
 
-function buildGeometry(
-    kind: TreeKind,
-    level: Level,
-    variant: number
-): THREE.BufferGeometry {
+function buildGeometry(lk: Look, level: Level): THREE.BufferGeometry {
     const acc: Acc = { pos: [], nor: [], col: [], edge: [], rim: [] }
     const seg = level === 'near' ? 14 : level === 'far' ? 7 : 6
     // Rings along the trunk, for the curve of its foot up close.
     const rings = level === 'near' ? 4 : 1
+    const { kind, style, variant, palette } = lk
     const seed = variant + 1
+    const trunk = level !== 'backdrop'
     if (kind === 'palm') {
-        addPalm(acc, level === 'backdrop' ? 'low' : level, seed)
+        addPalm(acc, level === 'backdrop' ? 'low' : level, seed, lk)
     } else if (kind === 'pine') {
-        if (level !== 'backdrop') {
+        if (trunk) {
             addTrunk(acc, kind, 0.9, 0.075, 0.012, seg, rings)
         }
         addConifer(acc, level, seed)
+    } else if (style === 'spreading') {
+        // A wide, flat crown on a short, thick trunk.
+        if (trunk) {
+            addTrunk(acc, kind, 0.5, 0.06, 0.042, seg, rings, palette.bark)
+        }
+        addCanopy(acc, palette, level, seed + 40, {
+            y: 0.69,
+            ry: 0.3,
+            ring: 0.6,
+            size: 0.38,
+            lobes: 12,
+            lump: 0.18,
+        })
+    } else if (style === 'pink' || style === 'flame') {
+        // A flowering tree: an open, layered crown full of blossoms.
+        if (trunk) {
+            addTrunk(acc, kind, 0.46, 0.055, 0.036, seg, rings, palette.bark)
+        }
+        addCanopy(acc, palette, level, seed + (style === 'pink' ? 60 : 80), {
+            y: style === 'pink' ? 0.64 : 0.67,
+            ry: style === 'pink' ? 0.34 : 0.29,
+            ring: style === 'pink' ? 0.5 : 0.58,
+            size: 0.36,
+            lobes: 10,
+            lump: 0.2,
+        })
     } else if (kind === 'broadleaf') {
-        if (level !== 'backdrop') {
+        if (trunk) {
             addTrunk(acc, kind, 0.42, 0.065, 0.04, seg, rings)
         }
-        addCanopy(acc, kind, level, seed, {
+        addCanopy(acc, palette, level, seed, {
             y: 0.62,
             ry: 0.38,
             ring: 0.5,
@@ -604,10 +899,10 @@ function buildGeometry(
         })
     } else {
         // Birch: a slim white trunk and a lighter, upright, open canopy.
-        if (level !== 'backdrop') {
+        if (trunk) {
             addTrunk(acc, kind, 0.6, 0.05, 0.022, seg, rings)
         }
-        addCanopy(acc, kind, level, seed + 20, {
+        addCanopy(acc, palette, level, seed + 20, {
             y: 0.66,
             ry: 0.36,
             ring: 0.44,
@@ -689,10 +984,10 @@ function sphereMesh(fine: boolean): { verts: number[][]; faces: number[] } {
     return { verts, faces }
 }
 
-function buildFarForm(kind: TreeKind, variant: number, fine: boolean): FarForm {
+function buildFarForm(lk: Look, fine: boolean): FarForm {
     const out: FarForm = { pos: [], nor: [], col: [], bark: [], idx: [] }
-    const { top, low } = FOLIAGE[kind]
-    const bark = BARK[kind]
+    const { kind, style, variant } = lk
+    const { top, low, bark, bloom } = lk.palette
     const trunk = (
         height: number,
         r0: number,
@@ -725,6 +1020,39 @@ function buildFarForm(kind: TreeKind, variant: number, fine: boolean): FarForm {
         const count = fine ? 8 : 5
         const rnd = mulberry32(variant * 31 + 5)
         const start = rnd() * 6.28
+        if (style === 'fan') {
+            // Each fan leaf is one flat kite.
+            for (let f = 0; f < count; f++) {
+                const e = (f + 0.5) / count
+                const az = start + f * 2.39996
+                const ca = Math.cos(az)
+                const sa = Math.sin(az)
+                const el = lerp(1.0, -0.5, e)
+                const ce = Math.cos(el)
+                const se = Math.sin(el) * 0.4
+                const base = out.pos.length / 3
+                const pts = [
+                    [0.1, 0],
+                    [0.62, -0.36],
+                    [1.0, 0],
+                    [0.62, 0.36],
+                ]
+                for (const [u, w] of pts) {
+                    out.pos.push(
+                        ca * ce * u - sa * w,
+                        0.9 + se * u,
+                        sa * ce * u + ca * w
+                    )
+                    const l = Math.hypot(0.3, 3.4)
+                    out.nor.push((ca * 0.3) / l, 3.4 / l, (sa * 0.3) / l)
+                    tmpC.copy(low).lerp(top, 0.3 + 0.6 * u)
+                    out.col.push(tmpC.r, tmpC.g, tmpC.b)
+                    out.bark.push(0)
+                }
+                out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3)
+            }
+            return out
+        }
         for (let f = 0; f < count; f++) {
             const e = (f + 0.5) / count
             const az = start + f * 2.39996
@@ -802,10 +1130,12 @@ function buildFarForm(kind: TreeKind, variant: number, fine: boolean): FarForm {
         return out
     }
     const birch = kind === 'birch'
-    trunk(birch ? 0.45 : 0.32, birch ? 0.05 : 0.065, 0.04, 1, 0.95)
-    const cy = birch ? 0.66 : 0.62
-    const ry = birch ? 0.37 : 0.4
-    const rr = birch ? 0.8 : 0.93
+    const wide = style === 'spreading'
+    const flame = style === 'flame'
+    trunk(birch ? 0.45 : wide ? 0.5 : 0.32, birch ? 0.05 : 0.065, 0.04, 1, 0.95)
+    const cy = birch ? 0.66 : wide ? 0.69 : flame ? 0.67 : 0.62
+    const ry = birch ? 0.37 : wide ? 0.32 : flame ? 0.31 : 0.4
+    const rr = birch ? 0.8 : wide ? 1.0 : 0.93
     const s = (variant + 1) * 1.7
     const mesh = sphereMesh(fine)
     const base = out.pos.length / 3
@@ -831,6 +1161,15 @@ function buildFarForm(kind: TreeKind, variant: number, fine: boolean): FarForm {
         const t = clamp((py - (cy - ry)) / (2 * ry), 0, 1)
         const k = Math.min(1, t * 0.6 + Math.min(1, px * px + pz * pz) * 0.45)
         tmpC.copy(low).lerp(top, k * k * (3 - 2 * k))
+        if (bloom) {
+            // The top and the outside are in bloom.
+            tmpC.lerp(
+                bloom,
+                clamp((k - 0.4) * 2.2, 0, 1) *
+                    (lk.palette.bloomPart ?? 0.5) *
+                    1.2
+            )
+        }
         // The middle level is mottled and a little open; match its tone.
         out.col.push(tmpC.r * 0.94, tmpC.g * 0.94, tmpC.b * 0.94)
         out.bark.push(0)
@@ -862,6 +1201,8 @@ interface MaterialOptions {
     palm: boolean
     /** There is no near level under this middle level. */
     noNear: boolean
+    /** How much the trunk of a palm bows, 0 to 1. */
+    bend?: number
 }
 
 const DITHER_GLSL = /* glsl */ `fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))))`
@@ -896,6 +1237,7 @@ function createMaterial(
         shader.uniforms.uTime = time
         shader.uniforms.uNoise = { value: noise }
         shader.uniforms.uLod = lod.uLod
+        shader.uniforms.uBend = { value: opts.bend ?? 1 }
         shader.fragmentShader = shader.fragmentShader
             .replace(
                 '#include <common>',
@@ -1001,6 +1343,7 @@ function createMaterial(
                 /* glsl */ `#include <common>
                 uniform float uTime;
                 uniform vec4 uLod;
+                uniform float uBend;
                 attribute vec3 aEdge;
                 attribute float aRim;
                 varying vec3 vTreePos;
@@ -1035,17 +1378,34 @@ function createMaterial(
                         float fwSy = sqrt(fwScale2.y);
                         float fwRatio = fwSy / fwSx;
                         if (aRim < -0.5) transformed.xz *= fwRatio;
-                        float fwAmt = (${PALM_BEND_FIXED.toFixed(2)} + ${(1 - PALM_BEND_FIXED).toFixed(2)} * fwIm[0].x / fwSx) * min(1.0, ${PALM_BEND_HEIGHT.toFixed(1)} / fwSy);
+                        float fwAmt = uBend * (${PALM_BEND_FIXED.toFixed(2)} + ${(1 - PALM_BEND_FIXED).toFixed(2)} * fwIm[0].x / fwSx) * min(1.0, ${PALM_BEND_HEIGHT.toFixed(1)} / fwSy);
                         transformed.x += fwPalmBend(aRim < -0.5 ? transformed.y : 0.9) * fwAmt * fwRatio;
                     }
                     #endif
                     // The leaf and bark patterns are fixed to the tree (its
                     // place before the sway), so they do not swim.
                     vTreePos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
-                    // A slow, small sway of the upper canopy.
+                    // The sea breeze: gusts cross the island as slow waves,
+                    // and each tree sways in them in its own time. The
+                    // upper canopy moves most.
                     float ph = instanceMatrix[3].x * 0.31 + instanceMatrix[3].z * 0.23;
-                    float sw = sin(uTime * 1.1 + ph) + 0.5 * sin(uTime * 2.3 + ph * 1.7);
-                    float k = transformed.y * transformed.y * 0.012;
+                    float gust = 0.65 + 0.35 * sin(dot(instanceMatrix[3].xz, vec2(0.021, 0.013)) - uTime * 0.6);
+                    float sw = (sin(uTime * 1.1 + ph) + 0.5 * sin(uTime * 2.3 + ph * 1.7)) * gust;
+                    float k = transformed.y * transformed.y * 0.016;
+                    #ifdef FW_PALM
+                    if (aRim > -0.5) {
+                        // A frond bobs at its tip and swings a little.
+                        float tip = aEdge.x * aEdge.x * aEdge.z;
+                        float fl = sin(uTime * 1.9 + ph * 2.3 + position.x * 5.0 + position.z * 4.0) * gust;
+                        transformed.y += fl * tip * 0.012;
+                        transformed.x += fl * tip * 0.03 * position.z;
+                        transformed.z -= fl * tip * 0.03 * position.x;
+                    }
+                    #else
+                    // The leafy lumps stir, each a little differently.
+                    float fl = sin(uTime * 1.7 + ph * 1.9 + position.x * 4.0 + position.y * 9.0 + position.z * 3.0) * gust;
+                    transformed.xz += fl * 0.007 * step(1e-9, dot(aEdge, aEdge));
+                    #endif
                     transformed.x += sw * k;
                     transformed.z += sw * k * 0.6;
                     fwEdge /= fwScale2;
@@ -1218,7 +1578,7 @@ export function buildShrubGeometry(
         addBlob(
             acc,
             // One kind is a darker evergreen.
-            variant === 0 ? 'pine' : 'broadleaf',
+            variant === 0 ? PALETTES.pine : PALETTES.mango,
             shadow ? [0, 0.42, 0] : b.c,
             shadow ? [0.9, 0.5, 0.9] : b.r,
             shadow ? 0 : 1,
@@ -1336,7 +1696,7 @@ export interface TreesOptions {
 
 /** The widest blend distances, and how many trees each level may hold. */
 const LIMITS = {
-    high: { nearEnd: 62, midEnd: 300, nearCount: 56, midCount: 250 },
+    high: { nearEnd: 62, midEnd: 300, nearCount: 56, midCount: 215 },
     low: { nearEnd: 0, midEnd: 135, nearCount: 0, midCount: 110 },
 }
 /** Trees this much past a band are already in the mesh of that band. */
@@ -1373,8 +1733,13 @@ export function createTrees(opts: TreesOptions): Trees {
         },
     }
     const materials = new Map<string, THREE.Material>()
-    const material = (role: LodRole, palm: boolean, noNear: boolean) => {
-        const key = `${role}-${palm ? 1 : 0}-${noNear ? 1 : 0}`
+    const material = (
+        role: LodRole,
+        palm: boolean,
+        noNear: boolean,
+        bend = 1
+    ) => {
+        const key = `${role}-${palm ? 1 : 0}-${noNear ? 1 : 0}-${bend}`
         let m = materials.get(key)
         if (!m) {
             m = createMaterial(time, noise, role === 'none' ? NO_LOD : lod, {
@@ -1383,6 +1748,7 @@ export function createTrees(opts: TreesOptions): Trees {
                 simple: !high,
                 palm,
                 noNear,
+                bend,
             })
             materials.set(key, m)
         }
@@ -1408,14 +1774,15 @@ export function createTrees(opts: TreesOptions): Trees {
     const addCaster = (
         geo: THREE.BufferGeometry,
         list: readonly FoliageSpot[],
-        palm: boolean
+        palm: boolean,
+        bend = 1
     ) => {
         // Shadows of all trees, near or far, come from one simple mesh
         // that is only drawn into the shadow map. So shadows do not depend
         // on the detail level, and stay cheap.
         const caster = new THREE.InstancedMesh(
             geo,
-            material('none', palm, false),
+            material('none', palm, false, bend),
             list.length
         )
         caster.castShadow = true
@@ -1445,13 +1812,14 @@ export function createTrees(opts: TreesOptions): Trees {
         shrub: boolean,
         geoNear: THREE.BufferGeometry | null,
         geoMid: THREE.BufferGeometry,
-        shade: number
+        shade: number,
+        bend = 1
     ) => {
         let near: THREE.InstancedMesh | null = null
         if (geoNear) {
             near = new THREE.InstancedMesh(
                 geoNear,
-                material('near', palm, false),
+                material('near', palm, false, bend),
                 list.length
             )
             near.frustumCulled = false
@@ -1463,7 +1831,7 @@ export function createTrees(opts: TreesOptions): Trees {
         }
         const mid = new THREE.InstancedMesh(
             geoMid,
-            material('mid', palm, !geoNear),
+            material('mid', palm, !geoNear, bend),
             list.length
         )
         mid.frustumCulled = false
@@ -1508,7 +1876,7 @@ export function createTrees(opts: TreesOptions): Trees {
     const v3 = new THREE.Vector3()
     const n3 = new THREE.Vector3()
     const nm = new THREE.Matrix3()
-    const addFar = (t: Tree, form: FarForm) => {
+    const addFar = (t: Tree, form: FarForm, bend: number) => {
         const key =
             Math.floor((t.x - minX) / sectorSize) * 64 +
             Math.floor((t.z - minZ) / sectorSizeZ)
@@ -1523,6 +1891,7 @@ export function createTrees(opts: TreesOptions): Trees {
         const ratio = t.height / t.radius
         // The same bow as in the shader (see createMaterial).
         const amt =
+            bend *
             (PALM_BEND_FIXED +
                 ((1 - PALM_BEND_FIXED) * m4.elements[0]) / t.radius) *
             Math.min(1, PALM_BEND_HEIGHT / t.height)
@@ -1557,38 +1926,43 @@ export function createTrees(opts: TreesOptions): Trees {
         }
     }
 
-    for (const kind of KINDS) {
-        for (let variant = 0; variant < VARIANTS; variant++) {
-            const list = opts.trees.filter(
-                (t) => t.kind === kind && variantOf(t) === variant
-            )
-            if (list.length === 0) {
-                continue
-            }
-            const palm = kind === 'palm'
-            const form = buildFarForm(kind, variant, high)
-            for (const t of list) {
-                addFar(t, form)
-            }
-            addSpecies(
+    const byLook: Tree[][] = LOOKS.map(() => [])
+    for (const t of opts.trees) {
+        byLook[lookOf(t)].push(t)
+    }
+    LOOKS.forEach((lk, i) => {
+        const list = byLook[i]
+        if (list.length === 0) {
+            return
+        }
+        const palm = lk.kind === 'palm'
+        const form = buildFarForm(lk, high)
+        for (const t of list) {
+            addFar(t, form, lk.bend)
+        }
+        addSpecies(
+            list,
+            palm,
+            false,
+            high ? keepGeo(buildGeometry(lk, 'near')) : null,
+            keepGeo(buildGeometry(lk, high ? 'far' : 'low')),
+            1,
+            palm ? lk.bend : 1
+        )
+        if (castShadows) {
+            addCaster(
+                keepGeo(buildGeometry(lk, 'shadow')),
                 list,
                 palm,
-                false,
-                high ? keepGeo(buildGeometry(kind, 'near', variant)) : null,
-                keepGeo(buildGeometry(kind, high ? 'far' : 'low', variant)),
-                1
+                palm ? lk.bend : 1
             )
-            if (castShadows) {
-                addCaster(
-                    keepGeo(buildGeometry(kind, 'shadow', variant)),
-                    list,
-                    palm
-                )
-            }
         }
+    })
+    for (const kind of KINDS) {
         const back = (opts.backdrop ?? []).filter((t) => t.kind === kind)
         if (back.length > 0) {
-            const geo = keepGeo(buildGeometry(kind, 'backdrop', 0))
+            const lk = LOOKS.find((l) => l.kind === kind)!
+            const geo = keepGeo(buildGeometry(lk, 'backdrop'))
             const mesh = new THREE.InstancedMesh(
                 geo,
                 material('none', kind === 'palm', false),

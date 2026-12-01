@@ -7,7 +7,13 @@
 import * as THREE from 'three'
 
 import type { Building } from '../shared/island'
-import { Shapes, type V3, createShapesMaterial, mixTone } from './shapes'
+import {
+    MARK,
+    Shapes,
+    type V3,
+    createShapesDetailMaterial,
+    mixTone,
+} from './shapes'
 
 export interface Buildings {
     group: THREE.Group
@@ -28,6 +34,13 @@ const WOOD = 0x9a744e
 const WOOD_DARK = 0x6f5338
 const DOOR = 0x7a5a3c
 const THATCH = 0xc9b27a
+const AWNINGS = [0xc8574a, 0x3f7f86, 0xd9a03c, 0x4d7fa6, 0x6a8f5a, 0xb5584a]
+const BLOOMS = [0xe2577a, 0xf2c23c, 0xfbf8f0, 0xe2572f, 0xb07fd0, 0xf08aa8]
+const LEAF = 0x4f7a34
+
+/** The small things (sills, flower boxes, door panels, wall lamps) are
+ *  left out on the low tier. Set by createBuildings. */
+let fine = true
 
 const pick = <T>(list: readonly T[], v: number, salt: number): T =>
     list[Math.floor(frac(v * 7.13 + salt * 0.37) * list.length) % list.length]
@@ -86,10 +99,38 @@ function windowAt(
     wh: number,
     shutter: number | null
 ) {
+    const mark = s.mark
+    s.mark = MARK.plain
     panel(s, w, d, face, u, v - 0.06, ww + 0.16, wh + 0.14, 0.03, TRIM)
     panel(s, w, d, face, u, v, ww, wh, 0.05, GLASS_LOW, GLASS_HIGH)
-    // A glazing bar.
+    // Glazing bars: one upright, one across.
     panel(s, w, d, face, u, v, 0.05, wh, 0.06, TRIM)
+    if (fine) {
+        panel(s, w, d, face, u, v + wh * 0.56, ww, 0.045, 0.06, TRIM)
+        // The sill.
+        ledge(s, w, d, face, u, v - 0.1, ww + 0.3, 0.07, 0.14, TRIM)
+    }
+    // On some windows a box of flowers.
+    const pickBox = frac(u * 3.71 + v * 1.93 + w * 0.37 + d * 0.61)
+    if (fine && shutter !== null && pickBox < 0.38) {
+        ledge(s, w, d, face, u, v - 0.03, ww * 0.92, 0.18, 0.2, 0x8a5a3c)
+        ledge(s, w, d, face, u, v + 0.13, ww * 0.86, 0.12, 0.17, LEAF)
+        const bloom = BLOOMS[Math.floor(pickBox * 97) % BLOOMS.length]
+        for (let i = 0; i < 4; i++) {
+            ledge(
+                s,
+                w,
+                d,
+                face,
+                u + ((i + 0.5) / 4 - 0.5) * ww * 0.8,
+                v + 0.2 + 0.04 * (i % 2),
+                0.16,
+                0.1,
+                0.19,
+                bloom
+            )
+        }
+    }
     if (shutter !== null) {
         for (const side of [-1, 1]) {
             panel(
@@ -105,6 +146,37 @@ function windowAt(
                 shutter
             )
         }
+    }
+    s.mark = mark
+}
+
+/** A small box that stands out from a wall (a sill, a flower box): u is
+ *  the place along the wall, v the height of its lower edge. */
+function ledge(
+    s: Shapes,
+    w: number,
+    d: number,
+    face: Face,
+    u: number,
+    v: number,
+    lw: number,
+    lh: number,
+    out: number,
+    colour: number
+) {
+    const y = v + lh / 2
+    switch (face) {
+        case 'front':
+            s.box([u, y, d / 2 + out / 2], [lw, lh, out], colour)
+            break
+        case 'back':
+            s.box([-u, y, -d / 2 - out / 2], [lw, lh, out], colour)
+            break
+        case 'right':
+            s.box([w / 2 + out / 2, y, -u], [out, lh, lw], colour)
+            break
+        default:
+            s.box([-w / 2 - out / 2, y, u], [out, lh, lw], colour)
     }
 }
 
@@ -145,10 +217,33 @@ function windowRows(
 }
 
 function door(s: Shapes, w: number, d: number, colour: number, wide = 1.1) {
+    const mark = s.mark
+    s.mark = MARK.plain
     panel(s, w, d, 'front', 0, 0, wide + 0.24, 2.25, 0.03, TRIM)
     panel(s, w, d, 'front', 0, 0, wide, 2.1, 0.05, colour)
+    // Panels in the door, a small window on top, a brass knob.
+    const dark = mixTone(colour, 0x000000, 0.22)
+    const leaves = wide > 1.5 ? 2 : 1
+    for (let i = 0; fine && i < leaves; i++) {
+        const lw = wide / leaves
+        const u = (i - (leaves - 1) / 2) * lw
+        panel(s, w, d, 'front', u, 0.18, lw - 0.3, 0.72, 0.06, dark)
+        panel(s, w, d, 'front', u, 1.02, lw - 0.3, 0.5, 0.06, dark)
+        panel(s, w, d, 'front', u, 1.64, lw - 0.3, 0.32, 0.06, GLASS_LOW)
+        s.box(
+            [
+                u + (leaves === 2 ? (i === 0 ? 1 : -1) : 1) * (lw / 2 - 0.1),
+                1.0,
+                d / 2 + 0.08,
+            ],
+            [0.05, 0.05, 0.06],
+            0xd9b25a
+        )
+    }
     // A step.
+    s.mark = MARK.stone
     s.box([0, 0.08, d / 2 + 0.35], [wide + 0.7, 0.16, 0.7], STONE)
+    s.mark = mark
 }
 
 /** A striped awning over the front of a shop. */
@@ -160,8 +255,17 @@ function awning(
     colour: number,
     depth = 1.5
 ) {
+    s.mark = MARK.plain
     const stripes = Math.max(4, Math.round((w - 0.6) / 0.6))
     const span = w - 0.6
+    // Two thin arms hold the front edge.
+    for (const sx of [-1, 1]) {
+        s.box(
+            [sx * (span / 2 - 0.05), y - 0.62, d / 2 + depth / 2],
+            [0.04, 0.04, depth],
+            0x4a4f52
+        )
+    }
     for (let i = 0; i < stripes; i++) {
         const x0 = -span / 2 + (i / stripes) * span
         const x1 = x0 + span / stripes
@@ -195,13 +299,47 @@ function roofOf(
     const d = b.depth
     const h = b.height
     const span = Math.min(w, d)
+    const wallMark = s.mark
+    s.mark = colour === THATCH ? MARK.thatch : MARK.tiles
     switch (b.roof) {
-        case 'gable':
-            s.gable([0, h, 0], w, d, span * 0.34, 0.45, colour, wall, alongZ)
+        case 'gable': {
+            s.gable(
+                [0, h, 0],
+                w,
+                d,
+                span * 0.34,
+                0.45,
+                colour,
+                wall,
+                alongZ,
+                MARK.plaster
+            )
+            // The cap of the ridge, and white boards at the gable ends.
+            const cap = mixTone(colour, 0x000000, 0.2)
+            const len = (alongZ ? d : w) + 0.94
+            s.mark = MARK.plain
+            s.box(
+                [0, h + span * 0.34 + 0.02, 0],
+                alongZ ? [0.3, 0.14, len] : [len, 0.14, 0.3],
+                cap
+            )
             break
-        case 'hip':
+        }
+        case 'hip': {
             s.hip([0, h, 0], w, d, span * 0.3, 0.5, colour)
+            const ridge = Math.max(0, Math.abs(w - d) / 2)
+            if (ridge > 0.3) {
+                s.mark = MARK.plain
+                s.box(
+                    [0, h + span * 0.3 + 0.02, 0],
+                    d > w
+                        ? [0.3, 0.14, ridge * 2 + 0.3]
+                        : [ridge * 2 + 0.3, 0.14, 0.3],
+                    mixTone(colour, 0x000000, 0.2)
+                )
+            }
             break
+        }
         case 'dome':
             s.box([0, h + 0.12, 0], [w + 0.2, 0.24, d + 0.2], TRIM)
             s.ball([0, h + 0.2, 0], [w * 0.46, span * 0.42, d * 0.46], colour, {
@@ -232,11 +370,47 @@ function roofOf(
             s.box([0, h + ph + 0.03, 0], [w + 0.14, 0.06, d + 0.14], TRIM)
         }
     }
+    s.mark = wallMark
+    if (b.roof === 'gable' || b.roof === 'hip') {
+        // Gutters under the eaves, and a pipe down one corner.
+        const over = b.roof === 'gable' ? 0.45 : 0.5
+        // The height of the eaves (see Shapes.gable and Shapes.hip).
+        const drop =
+            b.roof === 'gable'
+                ? (span * 0.34 * over) / (span / 2)
+                : (span * 0.3 * over) / (span / 2 + over)
+        const gy = h - drop - 0.04
+        const pipe = 0x8d9396
+        s.mark = MARK.plain
+        if (b.roof === 'hip' || !alongZ) {
+            for (const sz of [-1, 1]) {
+                s.box(
+                    [0, gy, sz * (d / 2 + over)],
+                    [w + over * 2, 0.09, 0.11],
+                    pipe
+                )
+            }
+        }
+        if (b.roof === 'hip' || alongZ) {
+            for (const sx of [-1, 1]) {
+                s.box(
+                    [sx * (w / 2 + over), gy, 0],
+                    [0.11, 0.09, d + over * 2],
+                    pipe
+                )
+            }
+        }
+        s.box([w / 2 + 0.06, gy / 2, -d / 2 + 0.25], [0.08, gy, 0.08], pipe)
+        s.mark = wallMark
+    }
 }
 
 function body(s: Shapes, b: Building, wall: number | THREE.Color) {
     // The foundation goes down into sloping ground.
+    const mark = s.mark
+    s.mark = MARK.stone
     s.box([0, -0.75, 0], [b.width + 0.24, 2.3, b.depth + 0.24], STONE)
+    s.mark = mark === MARK.plain ? MARK.plaster : mark
     s.box(
         [0, b.height / 2 + 0.2, 0],
         [b.width, b.height - 0.4, b.depth],
@@ -244,6 +418,97 @@ function body(s: Shapes, b: Building, wall: number | THREE.Color) {
         0,
         0.1
     )
+    // A band between the floors.
+    const floors = Math.max(1, Math.round(b.height / 3.1))
+    if (mark === MARK.plain) {
+        s.mark = MARK.plain
+        for (let f = 1; f < floors; f++) {
+            s.box(
+                [0, (b.height * f) / floors + 0.04, 0],
+                [b.width + 0.1, 0.1, b.depth + 0.1],
+                TRIM
+            )
+        }
+    }
+    s.mark = mark
+}
+
+/** A small balcony on the front wall, with a rail. */
+function balcony(
+    s: Shapes,
+    d: number,
+    u: number,
+    y: number,
+    width: number,
+    colour: number
+) {
+    s.box([u, y + 0.07, d / 2 + 0.5], [width, 0.14, 1.0], TRIM)
+    for (const sx of [-1, 1]) {
+        s.box(
+            [u + sx * (width / 2 - 0.2), y - 0.14, d / 2 + 0.3],
+            [0.1, 0.3, 0.6],
+            TRIM
+        )
+    }
+    const e = width / 2 - 0.05
+    rail(
+        s,
+        [u - e, y + 0.14, d / 2 + 0.95],
+        [u + e, y + 0.14, d / 2 + 0.95],
+        colour
+    )
+    rail(
+        s,
+        [u - e, y + 0.14, d / 2 + 0.05],
+        [u - e, y + 0.14, d / 2 + 0.95],
+        colour,
+        false
+    )
+    rail(
+        s,
+        [u + e, y + 0.14, d / 2 + 0.05],
+        [u + e, y + 0.14, d / 2 + 0.95],
+        colour,
+        false
+    )
+}
+
+/** A lantern on the wall beside a door. */
+function wallLamp(s: Shapes, d: number, u: number) {
+    if (!fine) {
+        return
+    }
+    s.box([u, 2.15, d / 2 + 0.1], [0.05, 0.05, 0.2], 0x34393a)
+    s.box([u, 2.02, d / 2 + 0.2], [0.16, 0.24, 0.16], 0xfff0c0)
+    s.box([u, 2.16, d / 2 + 0.2], [0.2, 0.04, 0.2], 0x34393a)
+}
+
+/** A small roof over a door, on two brackets. */
+function porchRoof(s: Shapes, d: number, width: number, colour: number) {
+    const mark = s.mark
+    s.mark = MARK.tiles
+    s.quad(
+        [-width / 2, 2.75, d / 2],
+        [width / 2, 2.75, d / 2],
+        [width / 2, 2.4, d / 2 + 1.0],
+        [-width / 2, 2.4, d / 2 + 1.0],
+        colour,
+        mixTone(colour, 0x000000, 0.14)
+    )
+    s.mark = MARK.plain
+    for (const sx of [-1, 1]) {
+        s.box(
+            [sx * (width / 2 - 0.08), 2.3, d / 2 + 0.45],
+            [0.07, 0.07, 0.9],
+            TRIM
+        )
+        s.box(
+            [sx * (width / 2 - 0.08), 2.05, d / 2 + 0.06],
+            [0.07, 0.5, 0.07],
+            TRIM
+        )
+    }
+    s.mark = mark
 }
 
 function rail(s: Shapes, a: V3, b: V3, colour: number, posts = true) {
@@ -279,17 +544,36 @@ function house(s: Shapes, b: Building) {
         windowRows(s, b.width, b.depth, f, b.height, shutter, f === 'front')
     }
     door(s, b.width, b.depth, shutter)
+    wallLamp(s, b.depth, 0.95)
+    const floors = Math.max(1, Math.round(b.height / 3.1))
+    const style = frac(b.variant * 23.3)
+    if (floors > 1 && style < 0.55) {
+        // A balcony over the door.
+        balcony(s, b.depth, 0, b.height / floors, 2.4, shutter)
+    } else if (style > 0.4) {
+        porchRoof(s, b.depth, 2.0, roof)
+    }
     if (b.roof !== 'flat' && frac(b.variant * 13.7) < 0.6) {
-        // A chimney.
+        // A chimney with a pot.
+        s.mark = MARK.plaster
         s.box(
             [b.width * 0.26, b.height + 0.9, -b.depth * 0.12],
             [0.6, 1.8, 0.6],
             wall
         )
+        s.mark = MARK.plain
         s.box(
             [b.width * 0.26, b.height + 1.84, -b.depth * 0.12],
             [0.74, 0.12, 0.74],
             roof
+        )
+        s.tube(
+            [b.width * 0.26, b.height + 1.9, -b.depth * 0.12],
+            0.13,
+            0.11,
+            0.32,
+            6,
+            0xb5653f
         )
     }
 }
@@ -326,7 +610,15 @@ function shop(s: Shapes, b: Building, cafe: boolean) {
         }
     }
     door(s, w, d, accent)
-    awning(s, w, d, Math.min(floorH - 0.1, 2.95), cafe ? 0xc8574a : accent)
+    awning(
+        s,
+        w,
+        d,
+        Math.min(floorH - 0.1, 2.95),
+        cafe ? pick(AWNINGS, b.variant, 11) : accent
+    )
+    wallLamp(s, d, w * 0.5 - 0.3)
+    wallLamp(s, d, -w * 0.5 + 0.3)
     // Upper floors and the other walls.
     for (let f = 1; f < floors; f++) {
         const cols = Math.max(1, Math.floor((w - 0.8) / 2.7))
@@ -568,7 +860,9 @@ function hut(s: Shapes, b: Building) {
     const accent = pick(SHUTTERS, b.variant, 2)
     const w = b.width
     const d = b.depth
+    s.mark = MARK.boards
     body(s, b, wall)
+    s.mark = MARK.plain
     // Thatch, or bright paint.
     const roof =
         frac(b.variant * 5.3) < 0.55 ? THATCH : pick(ROOFS, b.variant, 3)
@@ -590,10 +884,24 @@ function boathouse(s: Shapes, b: Building) {
     const roof = pick([0x3f8f8c, 0x6a7478, 0xbf6048], b.variant, 2)
     const w = b.width
     const d = b.depth
+    s.mark = MARK.boards
     body(s, b, wall)
+    s.mark = MARK.plain
     // The ridge runs toward the water, so the front is a gable.
     if (b.roof === 'gable') {
-        s.gable([0, b.height, 0], w, d, w * 0.36, 0.5, roof, wall, true)
+        s.mark = MARK.tiles
+        s.gable(
+            [0, b.height, 0],
+            w,
+            d,
+            w * 0.36,
+            0.5,
+            roof,
+            wall,
+            true,
+            MARK.boards
+        )
+        s.mark = MARK.plain
     } else {
         roofOf(s, b, roof, wall)
     }
@@ -647,7 +955,9 @@ function pavilion(s: Shapes, b: Building) {
     const d = b.depth
     const h = b.height
     // A stone floor, posts and an open roof.
+    s.mark = MARK.stone
     s.box([0, -0.6, 0], [w + 0.5, 1.5, d + 0.5], STONE)
+    s.mark = MARK.plain
     const nx = Math.max(1, Math.round(w / 3.5))
     const nz = Math.max(1, Math.round(d / 3.5))
     for (let i = 0; i <= nx; i++) {
@@ -671,7 +981,9 @@ function lighthouse(s: Shapes, b: Building) {
     const h = b.height
     const red = 0xc8463a
     // A stone base on the rock.
+    s.mark = MARK.stone
     s.tube([0, -2.2, 0], r0 * 1.35, r0 * 1.25, 3.0, 16, STONE, { capTop: true })
+    s.mark = MARK.plain
     // The tower in red and white bands.
     const bands = 5
     for (let i = 0; i < bands; i++) {
@@ -736,18 +1048,319 @@ function lighthouse(s: Shapes, b: Building) {
     s.tube([0, h + 4.2, 0], 0.03, 0.03, 0.9, 4, 0x3a3f42)
 }
 
+/** A small church: a nave under a steep roof and a bell tower at the
+ *  front with a pointed cap. */
+function chapel(s: Shapes, b: Building) {
+    const wall = 0xfbf6ea
+    const roof = pick([0xb95a42, 0x3f8f8c, 0xbf6048], b.variant, 1)
+    const accent = pick(SHUTTERS, b.variant, 2)
+    const w = b.width
+    const d = b.depth
+    const h = b.height
+    body(s, b, wall)
+    s.mark = MARK.tiles
+    s.gable([0, h, 0], w, d, w * 0.5, 0.4, roof, wall, true, MARK.plaster)
+    s.mark = MARK.plain
+    // Tall, narrow windows with a round top along the nave.
+    const n = Math.max(2, Math.floor(d / 3.2))
+    for (const f of ['left', 'right'] as const) {
+        for (let i = 0; i < n; i++) {
+            const u = (i - (n - 1) / 2) * (d / n)
+            panel(s, w, d, f, u, h * 0.25, 0.86, h * 0.52, 0.03, TRIM)
+            panel(
+                s,
+                w,
+                d,
+                f,
+                u,
+                h * 0.27,
+                0.7,
+                h * 0.48,
+                0.05,
+                0x3f6a8a,
+                0xe9c25a
+            )
+        }
+    }
+    // The tower stands in the front wall.
+    const tw = Math.min(w * 0.46, 3.4)
+    const th = h + w * 0.5 + 3.2
+    const tz = d / 2 - tw / 2 + 0.6
+    s.mark = MARK.plaster
+    s.box([0, th / 2, tz], [tw, th, tw], wall, 0, 0.08)
+    s.mark = MARK.plain
+    s.box([0, th + 0.06, tz], [tw + 0.3, 0.14, tw + 0.3], TRIM)
+    // The bell room: an opening on each side, and the bell.
+    for (const f of [0, 1, 2, 3]) {
+        const a = (f * Math.PI) / 2
+        s.box(
+            [
+                Math.sin(a) * (tw / 2 + 0.01),
+                th - 1.3,
+                tz + Math.cos(a) * (tw / 2 + 0.01),
+            ],
+            [tw * 0.42, 1.5, 0.04],
+            0x2b3236,
+            a
+        )
+    }
+    s.ball([0, th - 1.1, tz + tw / 2 + 0.04], [0.26, 0.3, 0.05], 0xd9b25a, {
+        segs: 6,
+        rings: 3,
+    })
+    s.mark = MARK.tiles
+    s.tube([0, th + 0.13, tz], tw * 0.74, 0, tw * 1.25, 4, roof, {
+        flat: true,
+        turn: Math.PI / 4,
+    })
+    s.mark = MARK.plain
+    // A cross on the top.
+    const top = th + 0.13 + tw * 1.25
+    s.box([0, top + 0.45, tz], [0.08, 0.9, 0.08], 0x3a3f42)
+    s.box([0, top + 0.6, tz], [0.5, 0.08, 0.08], 0x3a3f42)
+    // The door, with a round window over it.
+    const fz = tz + tw / 2
+    panel(s, tw, fz * 2, 'front', 0, 0, 1.64, 2.55, 0.03, TRIM)
+    panel(s, tw, fz * 2, 'front', 0, 0, 1.4, 2.4, 0.05, accent)
+    panel(
+        s,
+        tw,
+        fz * 2,
+        'front',
+        0,
+        0.2,
+        0.04,
+        2.2,
+        0.06,
+        mixTone(accent, 0x000000, 0.3)
+    )
+    s.tube([0, 3.6, fz + 0.03], 0.55, 0.55, 0.02, 10, 0x3f6a8a, {
+        capTop: true,
+        top: 0xe9c25a,
+    })
+    s.mark = MARK.stone
+    s.box([0, 0.08, fz + 0.5], [2.6, 0.16, 1.0], STONE)
+    s.mark = MARK.plain
+}
+
+/** The town hall: two floors, a middle part that stands out under a gable
+ *  with a clock, and a flag. */
+function townhall(s: Shapes, b: Building) {
+    const wall = pick([0xf7ecd2, 0xfbf6ea, 0xf2e2b4], b.variant, 1)
+    const roof = pick([0xb95a42, 0xc7694a, 0x3f8f8c], b.variant, 2)
+    const accent = pick(SHUTTERS, b.variant, 3)
+    const w = b.width
+    const d = b.depth
+    const h = b.height
+    body(s, b, wall)
+    roofOf(s, b, roof, wall)
+    const floors = Math.max(1, Math.round(h / 3.1))
+    const floorH = h / floors
+    // The middle part.
+    const mw = Math.min(w * 0.36, 6)
+    const md = 0.9
+    s.mark = MARK.plaster
+    s.box([0, h / 2 + 0.2, d / 2 + md / 2], [mw, h - 0.4, md], wall, 0, 0.1)
+    s.mark = MARK.tiles
+    s.gable(
+        [0, h, d / 2 + md / 2 - 0.4],
+        mw,
+        md + 0.8,
+        mw * 0.3,
+        0.3,
+        roof,
+        wall,
+        true,
+        MARK.plaster
+    )
+    s.mark = MARK.plain
+    // The clock in the gable.
+    const fz = d / 2 + md
+    s.tube([0, h + mw * 0.1, fz + 0.04], 0.62, 0.62, 0.02, 14, TRIM, {
+        capTop: true,
+    })
+    panel(
+        s,
+        0,
+        fz * 2,
+        'front',
+        0,
+        h + mw * 0.1 - 0.02,
+        0.05,
+        0.42,
+        0.08,
+        0x2b3236
+    )
+    panel(
+        s,
+        0,
+        fz * 2,
+        'front',
+        0.14,
+        h + mw * 0.1 - 0.02,
+        0.3,
+        0.05,
+        0.08,
+        0x2b3236
+    )
+    // Windows on both floors, a wide door in the middle part.
+    const cols = Math.max(2, Math.floor((w - mw) / 2 / 2.6))
+    for (let f = 0; f < floors; f++) {
+        for (const side of [-1, 1]) {
+            for (let c = 0; c < cols; c++) {
+                const u = side * (mw / 2 + ((c + 0.5) / cols) * ((w - mw) / 2))
+                windowAt(
+                    s,
+                    w,
+                    d,
+                    'front',
+                    u,
+                    f * floorH + floorH * 0.3,
+                    1.0,
+                    Math.min(1.6, floorH * 0.52),
+                    accent
+                )
+            }
+        }
+        if (f > 0) {
+            windowAt(
+                s,
+                mw,
+                fz * 2,
+                'front',
+                0,
+                f * floorH + floorH * 0.3,
+                1.3,
+                Math.min(1.7, floorH * 0.55),
+                null
+            )
+        }
+    }
+    for (const f of ['back', 'left', 'right'] as const) {
+        windowRows(s, w, d, f, h, accent, false)
+    }
+    door(s, mw, fz * 2, DOOR, 1.9)
+    wallLamp(s, fz * 2, 1.5)
+    wallLamp(s, fz * 2, -1.5)
+    if (floors > 1) {
+        balcony(s, fz * 2, 0, floorH, Math.min(mw - 0.4, 3.6), 0x34393a)
+    }
+    // Wide steps.
+    s.mark = MARK.stone
+    for (let i = 0; i < 2; i++) {
+        s.box(
+            [0, 0.02 - i * 0.14, fz + 0.9 + i * 0.4],
+            [mw + 0.8, 0.16, 0.8],
+            STONE
+        )
+    }
+    s.mark = MARK.plain
+    // A flag over the gable.
+    const fy = h + mw * 0.3
+    s.tube([0, fy, d / 2 + md / 2 - 0.4], 0.035, 0.03, 2.6, 5, TRIM)
+    s.quad(
+        [0.04, fy + 1.8, d / 2 + md / 2 - 0.4],
+        [1.1, fy + 1.75, d / 2 + md / 2 - 0.3],
+        [1.1, fy + 2.45, d / 2 + md / 2 - 0.3],
+        [0.04, fy + 2.5, d / 2 + md / 2 - 0.4],
+        accent
+    )
+}
+
+/** The school: long and low, with a porch on posts along the front and a
+ *  small bell on the roof. */
+function school(s: Shapes, b: Building) {
+    const wall = pick([0xf6dfc0, 0xf2e2b4, 0xd6e6dc, 0xfbf6ea], b.variant, 1)
+    const roof = pick(ROOFS, b.variant, 2)
+    const accent = pick(SHUTTERS, b.variant, 3)
+    const w = b.width
+    const d = b.depth
+    const h = b.height
+    body(s, b, wall)
+    roofOf(s, b, roof, wall)
+    // A row of large windows, and two doors.
+    const cols = Math.max(3, Math.floor((w - 1) / 2.4))
+    for (let c = 0; c < cols; c++) {
+        const u = (c - (cols - 1) / 2) * (w / cols)
+        if (c === 1 || c === cols - 2) {
+            panel(s, w, d, 'front', u, 0, 1.24, 2.25, 0.03, TRIM)
+            panel(s, w, d, 'front', u, 0, 1.0, 2.1, 0.05, accent)
+            continue
+        }
+        windowAt(
+            s,
+            w,
+            d,
+            'front',
+            u,
+            h * 0.3,
+            1.5,
+            Math.min(1.5, h * 0.44),
+            null
+        )
+    }
+    for (const f of ['back', 'left', 'right'] as const) {
+        windowRows(s, w, d, f, h, null, false)
+    }
+    // The porch.
+    const pd = 2.2
+    const top = Math.min(h - 0.2, 2.9)
+    s.mark = MARK.stone
+    s.box([0, -0.4, d / 2 + pd / 2], [w + 0.4, 1.0, pd], STONE)
+    s.mark = MARK.plain
+    const posts = Math.max(3, Math.round(w / 3))
+    for (let i = 0; i <= posts; i++) {
+        const x = -w / 2 + 0.1 + (i / posts) * (w - 0.2)
+        s.box([x, 0.1 + top / 2, d / 2 + pd - 0.15], [0.14, top, 0.14], TRIM)
+    }
+    s.box([0, top + 0.1, d / 2 + pd - 0.15], [w + 0.1, 0.14, 0.18], TRIM)
+    s.mark = MARK.tiles
+    s.quad(
+        [-w / 2 - 0.3, top + 0.75, d / 2],
+        [w / 2 + 0.3, top + 0.75, d / 2],
+        [w / 2 + 0.3, top + 0.1, d / 2 + pd + 0.3],
+        [-w / 2 - 0.3, top + 0.1, d / 2 + pd + 0.3],
+        roof,
+        mixTone(roof, 0x000000, 0.14)
+    )
+    s.mark = MARK.plain
+    // The bell.
+    const ry =
+        h +
+        Math.min(w, d) *
+            (b.roof === 'gable' ? 0.34 : b.roof === 'hip' ? 0.3 : 0.1)
+    for (const sx of [-1, 1]) {
+        s.box([sx * 0.35, ry + 0.45, 0], [0.09, 0.9, 0.09], TRIM)
+    }
+    s.box([0, ry + 0.93, 0], [1.0, 0.1, 0.4], roof)
+    s.ball([0, ry + 0.5, 0], [0.2, 0.24, 0.2], 0xd9b25a, { segs: 6, rings: 3 })
+}
+
 export function createBuildings(
     buildings: readonly Building[],
-    castShadows: boolean
+    /** The high tier: real shadows and all the small detail. */
+    castShadows: boolean,
+    noise: THREE.Texture
 ): Buildings {
     const group = new THREE.Group()
+    fine = castShadows
     if (buildings.length === 0) {
         return { group, dispose() {} }
     }
     const s = new Shapes()
     for (const b of buildings) {
         s.place(b.x, b.y, b.z, b.rotation)
+        s.mark = MARK.plain
         switch (b.kind) {
+            case 'chapel':
+                chapel(s, b)
+                break
+            case 'townhall':
+                townhall(s, b)
+                break
+            case 'school':
+                school(s, b)
+                break
             case 'lighthouse':
                 lighthouse(s, b)
                 break
@@ -777,7 +1390,7 @@ export function createBuildings(
         }
     }
     const geo = s.build()
-    const mat = createShapesMaterial()
+    const mat = createShapesDetailMaterial(noise)
     const mesh = new THREE.Mesh(geo, mat)
     mesh.castShadow = castShadows
     mesh.receiveShadow = castShadows

@@ -7,7 +7,8 @@
  * O overview, P flight), 0 goes back to walking. Q changes the quality.
  *
  * Parameters: ?quality=low, ?hole=test (the test hole alone, without the
- * island), ?seed=... (a generated hole alone).
+ * island), ?seed=... (a generated hole alone), ?species=1 (give every tree
+ * without a variant a species from its place, to see all species).
  */
 import { generateHole } from '../../course'
 import { generateIsland } from '../../island'
@@ -23,6 +24,14 @@ const params = new URLSearchParams(location.search)
 const seed = params.get('seed')
 const alone = params.get('hole') === 'test' || seed !== null
 const island: IslandData | null = alone ? null : generateIsland()
+if (island && params.get('species')) {
+    for (const t of island.trees) {
+        if (t.variant === undefined) {
+            const v = Math.sin(t.x * 12.9898 + t.z * 78.233) * 43758.5453
+            t.variant = v - Math.floor(v)
+        }
+    }
+}
 let quality: Quality = params.get('quality') === 'low' ? 'low' : 'high'
 let canvas = document.getElementById('view') as HTMLCanvasElement
 let renderer: Renderer = createRenderer(canvas, { quality })

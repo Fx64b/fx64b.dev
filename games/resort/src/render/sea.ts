@@ -8,7 +8,8 @@ import * as THREE from 'three'
 
 import { SEA_LEVEL } from '../shared/island'
 import { SKY_GLSL, type SkyUniforms } from './atmosphere'
-import { type IslandMaps, SEA_DEPTH_RANGE } from './islandMaps'
+import { type IslandMaps, SEA_DEPTH_RANGE, SHORE_STEPS } from './islandMaps'
+import { SHORE_WAVE_K, SHORE_WAVE_W } from './terrain'
 
 export interface Sea {
     mesh: THREE.Mesh
@@ -66,7 +67,8 @@ export function createSea(
             uTime: time,
             uShallow: { value: new THREE.Color(0x4fd0c2) },
             uMid: { value: new THREE.Color(0x1f9fb8) },
-            uDeep: { value: new THREE.Color(0x1d5f9e) },
+            uDeep: { value: new THREE.Color(0x1b5b9c) },
+            uAbyss: { value: new THREE.Color(0x12417f) },
         },
         defines: fine ? { FW_FINE: '' } : {},
         transparent: true,
@@ -98,6 +100,7 @@ export function createSea(
             uniform vec3 uShallow;
             uniform vec3 uMid;
             uniform vec3 uDeep;
+            uniform vec3 uAbyss;
             varying vec3 vWorld;
 
             float heightAt(vec2 w) {
@@ -121,7 +124,10 @@ export function createSea(
                 // map; near the camera from the exact ground, so the foam
                 // sits on the real waterline.
                 vec2 uv = (p - uIsleNRect.xy) * uIsleNRect.zw;
-                float dcode = texture2D(uIsleN, uv).b;
+                vec4 isle = texture2D(uIsleN, uv);
+                float dcode = isle.b;
+                // Distance to the shore, in m.
+                float off = (isle.a * 255.0 - 128.0) / ${SHORE_STEPS.toFixed(1)};
                 float depth = dcode * dcode * ${SEA_DEPTH_RANGE.toFixed(1)};
                 // Past the edge of the map the sea goes on, and gets deeper.
                 vec2 past = max(max(-uv, uv - 1.0), 0.0) / uIsleNRect.zw;
@@ -146,7 +152,15 @@ export function createSea(
                 vec2 rip = r1 * 1.0 + r2 * 0.9;
                 #endif
                 float calm = 1.0 - smoothstep(150.0, 1400.0, dist);
-                vec3 N = normalize(vec3(rip.x * 0.11 * calm, 1.0, rip.y * 0.11 * calm));
+                // A long, slow swell under the ripples. It stays in view
+                // further out, as wide soft bands of lighter and darker
+                // water.
+                vec2 sw = texture2D(uNoise, p * 0.0043 + uTime * vec2(0.0035, 0.0019)).rg - 0.5;
+                float swellK = 1.0 - smoothstep(900.0, 4200.0, dist);
+                vec3 N = normalize(vec3(
+                    rip.x * 0.11 * calm + sw.x * 0.07 * swellK,
+                    1.0,
+                    rip.y * 0.11 * calm + sw.y * 0.07 * swellK));
                 vec3 R = reflect(-V, N);
                 R.y = abs(R.y);
                 // The sky in the water, taken a little higher than the true
@@ -156,27 +170,54 @@ export function createSea(
                 float fres = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
 
                 // The body of the water: turquoise over the shallows, then
-                // a clear mid blue, then deep blue.
+                // a clear mid blue, then deep blue, and a dark blue over
+                // the deep water off the island.
                 vec3 body = mix(uShallow, uMid, 1.0 - exp(-depth * 0.42));
                 body = mix(body, uDeep, 1.0 - exp(-max(depth - 1.5, 0.0) * 0.16));
-                // A little lighter where the ripples face the sun.
-                body *= 1.0 + (rip.x * uSunDir.x + rip.y * uSunDir.z) * 0.22 * calm;
+                body = mix(body, uAbyss, 1.0 - exp(-max(depth - 9.0, 0.0) * 0.06));
+                // Dark fields of sea grass and reef show through the water
+                // a few metres deep (the same fields as on the bed, see
+                // render/terrain.ts).
+                float nPatch = texture2D(uNoise, p * 0.0131 + 0.37).r;
+                float nMacro = texture2D(uNoise, vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) * 0.00173 + 0.61).r;
+                float reef = smoothstep(0.52, 0.7, nPatch * 0.55 + nMacro * 0.45 + r1.y * 0.2)
+                    * smoothstep(0.8, 2.2, depth) * (1.0 - smoothstep(5.0, 9.0, depth));
+                body = mix(body, body * vec3(0.5, 0.68, 0.7), reef * 0.6);
+                // A little lighter where the ripples and the swell face
+                // the sun.
+                body *= 1.0 + (rip.x * uSunDir.x + rip.y * uSunDir.z) * 0.22 * calm
+                    + (sw.x * uSunDir.x + sw.y * uSunDir.z) * 0.3 * swellK;
                 vec3 col = mix(body, refl, clamp(fres * 0.9, 0.0, 1.0));
 
                 // Soft glitter under the sun.
                 float sd = max(dot(R, uSunDir), 0.0);
                 float spark = smoothstep(0.52, 0.9, texture2D(uNoise, p * 0.47 + uTime * vec2(0.05, -0.04)).a);
-                col += uSunGlow * (pow(sd, 260.0) * 1.4 + pow(sd, 36.0) * 0.16 * (0.4 + spark));
+                col += uSunGlow * (pow(sd, 220.0) * (0.25 + 1.0 * spark) + pow(sd, 36.0) * 0.14 * (0.4 + spark));
 
-                // Foam: a thin, broken line at the waterline, and one or two
-                // soft bands that drift in over the shallows.
-                float shore = 1.0 - smoothstep(0.0, 1.1, depth);
+                // Waves at the shore. Their phase follows the distance to the
+                // shore, so each wave comes in along the shape of the beach, and
+                // the sand shader (render/terrain.ts) takes the same wave
+                // on up the sand. Out in the shallows a wave is a soft
+                // line of lighter water; it breaks into foam in the last
+                // metres before the sand and leaves lace behind.
                 float fn = texture2D(uNoise, p * 0.11 + uTime * vec2(0.012, -0.009)).b;
                 float fn2 = texture2D(uNoise, p * 0.53).r;
-                float lap = sin(depth * 7.5 + uTime * 0.75 + fn * 5.0);
-                float band = smoothstep(0.55, 0.95, lap) * shore * smoothstep(0.02, 0.2, depth);
-                float edge = 1.0 - smoothstep(0.0, 0.07 + 0.05 * (0.5 + 0.5 * sin(uTime * 0.75 + fn * 5.0)), depth);
-                float foam = clamp(edge * 0.9 + band * smoothstep(0.35, 0.7, fn2) * 0.75, 0.0, 1.0);
+                float ph = off * ${SHORE_WAVE_K.toFixed(3)} + uTime * ${SHORE_WAVE_W.toFixed(2)} + fn * 2.2;
+                float crest = sin(ph);
+                float shoal = (1.0 - smoothstep(18.0, 46.0, off)) * (1.0 - smoothstep(1.2, 3.0, depth));
+                col *= 1.0 + smoothstep(0.3, 1.0, crest) * shoal * 0.12;
+                float surf = (1.0 - smoothstep(4.0, 15.0, off)) * (1.0 - smoothstep(0.3, 0.9, depth));
+                float front = smoothstep(0.8, 0.97, crest) * surf;
+                #ifdef FW_FINE
+                // Up close the lace is fine threads, not blots.
+                float fn3 = texture2D(uNoise, p * 1.9 + uTime * vec2(0.021, 0.013)).g;
+                float threads = smoothstep(0.5, 0.66, mix(fn2, fn2 * 0.5 + fn3 * 0.5, 1.0 - smoothstep(8.0, 40.0, dist)));
+                #else
+                float threads = smoothstep(0.56, 0.74, fn2);
+                #endif
+                float lace = smoothstep(0.0, 0.8, crest) * threads * surf * 0.36;
+                float edge = 1.0 - smoothstep(0.0, 0.05 + 0.04 * (0.5 + 0.5 * crest), depth);
+                float foam = clamp(edge * 0.75 + front * (0.6 + 0.4 * fn2) + lace, 0.0, 1.0);
                 // No foam where it would only flicker.
                 foam *= 1.0 - smoothstep(350.0, 900.0, dist);
                 col = mix(col, vec3(0.97, 0.985, 0.98), foam);

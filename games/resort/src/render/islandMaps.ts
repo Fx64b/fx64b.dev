@@ -8,7 +8,9 @@
  *   B: bunker, pond water, pond depth, baked shadow
  *   C: beach (and the sea bed), rock, sand path, paving
  *   D: forest floor, rough
- *   N: normal x, normal z, sea depth (square root of depth / 12 m), free
+ *   N: normal x, normal z, sea depth (square root of depth / 12 m),
+ *      distance to the shore of the sea (128 is the waterline, one step
+ *      is 0.5 m, more is out at sea)
  */
 import * as THREE from 'three'
 
@@ -46,6 +48,8 @@ export interface IslandMaps {
 }
 
 export const SEA_DEPTH_RANGE = 12
+/** Steps of the shore distance in the N map for each metre. */
+export const SHORE_STEPS = 2
 
 const ID = (id: IslandSurfaceId) => ISLAND_SURFACE_IDS.indexOf(id)
 
@@ -266,6 +270,83 @@ export function buildIslandMaps(
         b[i * 4 + 3] = shadow[i * 4]
     }
 
+    // --- Distance to the shore of the sea, for the waves: positive out at
+    // sea, negative on land. The cells at the waterline start from their
+    // height and slope, then the distance spreads over the grid.
+    const shore = new Float32Array(t.cols * t.rows).fill(1e6)
+    {
+        const hs = t.heights
+        const cols = t.cols
+        const rows = t.rows
+        const wetAt = (i: number) => hs[i] < SEA_LEVEL
+        for (let r = 1; r < rows - 1; r++) {
+            for (let col = 1; col < cols - 1; col++) {
+                const i = r * cols + col
+                const w0 = wetAt(i)
+                if (
+                    wetAt(i - 1) !== w0 ||
+                    wetAt(i + 1) !== w0 ||
+                    wetAt(i - cols) !== w0 ||
+                    wetAt(i + cols) !== w0
+                ) {
+                    const gx = (hs[i + 1] - hs[i - 1]) / (2 * t.cellSize)
+                    const gz = (hs[i + cols] - hs[i - cols]) / (2 * t.cellSize)
+                    const g = Math.max(Math.hypot(gx, gz), 0.02)
+                    shore[i] = Math.min(
+                        Math.abs(hs[i] - SEA_LEVEL) / g,
+                        t.cellSize
+                    )
+                }
+            }
+        }
+        const d1 = t.cellSize
+        const d2 = t.cellSize * Math.SQRT2
+        const relax = (i: number, j: number, d: number) => {
+            if (shore[j] + d < shore[i]) {
+                shore[i] = shore[j] + d
+            }
+        }
+        for (let r = 0; r < rows; r++) {
+            for (let col = 0; col < cols; col++) {
+                const i = r * cols + col
+                if (col > 0) {
+                    relax(i, i - 1, d1)
+                }
+                if (r > 0) {
+                    relax(i, i - cols, d1)
+                    if (col > 0) {
+                        relax(i, i - cols - 1, d2)
+                    }
+                    if (col < cols - 1) {
+                        relax(i, i - cols + 1, d2)
+                    }
+                }
+            }
+        }
+        for (let r = rows - 1; r >= 0; r--) {
+            for (let col = cols - 1; col >= 0; col--) {
+                const i = r * cols + col
+                if (col < cols - 1) {
+                    relax(i, i + 1, d1)
+                }
+                if (r < rows - 1) {
+                    relax(i, i + cols, d1)
+                    if (col < cols - 1) {
+                        relax(i, i + cols + 1, d2)
+                    }
+                    if (col > 0) {
+                        relax(i, i + cols - 1, d2)
+                    }
+                }
+            }
+        }
+        for (let i = 0; i < shore.length; i++) {
+            if (!wetAt(i)) {
+                shore[i] = -shore[i]
+            }
+        }
+    }
+
     // --- Normals and sea depth, one texel for each grid point.
     const n = new Uint8Array(t.cols * t.rows * 4)
     const hs = t.heights
@@ -289,7 +370,9 @@ export function buildIslandMaps(
             n[i + 2] = Math.round(
                 Math.sqrt(Math.min(1, depth / SEA_DEPTH_RANGE)) * 255
             )
-            n[i + 3] = 255
+            n[i + 3] = Math.round(
+                clamp(128 + shore[r * t.cols + col] * SHORE_STEPS, 0, 255)
+            )
         }
     }
 

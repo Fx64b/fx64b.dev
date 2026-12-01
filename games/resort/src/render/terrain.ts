@@ -8,10 +8,16 @@ import * as THREE from 'three'
 import { type HoleData, SURFACE_IDS, type Tree } from '../shared/hole'
 import { ISLAND_SURFACE_IDS } from '../shared/island'
 import { type HeightSampler, fieldRect } from './height'
-import type { IslandMaps } from './islandMaps'
+import { type IslandMaps, SHORE_STEPS } from './islandMaps'
 import { clamp, fbm, smoothstep } from './noise'
 
 export type Quality = 'high' | 'low'
+
+/** The waves at the shore, for the sea and for the sand they run up:
+ *  phase for each metre toward the sea (a wave every 11 m), and phase for
+ *  each second. */
+export const SHORE_WAVE_K = 0.571
+export const SHORE_WAVE_W = 0.75
 
 export interface TerrainUniforms {
     uSplatA: { value: THREE.Texture }
@@ -43,6 +49,8 @@ export interface WorldUniforms {
     uHSize: { value: THREE.Vector2 }
     /** Focus x, z and the smallest cell of the island mesh. */
     uClip: { value: THREE.Vector3 }
+    /** The clock, for the waves that run up the beach. */
+    uTime: { value: number }
 }
 
 /** hole: one hole alone in wooded hills (as in Fairway). patch: a hole in
@@ -511,10 +519,13 @@ uniform vec3 uRock;
 uniform vec3 uPath;
 uniform vec3 uPaved;
 uniform vec3 uSeaTint;
+uniform float uTime;
 #endif
-#ifdef FW_ISLAND
+#ifdef FW_WORLD
 uniform sampler2D uIsleN;
 uniform vec4 uIsleNRect;
+#endif
+#ifdef FW_ISLAND
 uniform vec4 uHoleRect;
 #endif
 varying vec3 vFwPos;
@@ -556,6 +567,9 @@ const FRAG_COLOR = /* glsl */ `
     float nLarge = texture2D(uNoise, p * 0.0077).b;
     // Broad patches, 15 to 40 m across, so big areas are not one flat tone.
     float nPatch = texture2D(uNoise, p * 0.0131 + 0.37).r;
+    // Very wide fields, 100 to 300 m across, at an angle to the other
+    // scales, so no repeat of the noise shows from the air.
+    float nMacro = texture2D(uNoise, vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) * 0.00173 + 0.61).r;
     float camDist = length(vFwPos - cameraPosition);
     float nearK = 1.0 - smoothstep(6.0, 60.0, camDist);
     // Blades of grass and grains of sand, only near the camera. The detail
@@ -615,24 +629,56 @@ const FRAG_COLOR = /* glsl */ `
         vec2 iuv = (p - uIsleRect.xy) * uIsleRect.zw;
         vec4 sc = texture2D(uIsleC, iuv);
         vec4 sd = texture2D(uIsleD, iuv);
+        float hh0 = vFwPos.y;
+        float steep = 1.0 - fwWorldN.y;
         // Resort lawn and meadow: an even, fresh green.
         vec3 cLawn = uLawn * (0.86 + 0.28 * nMed) * (0.9 + 0.2 * nLarge);
         cLawn *= 1.0 + (nFine - 0.5) * 0.18 + (blade * 0.4 + bladeWide * 0.34) * bladeK + clump * 0.2 * nearK;
         // Meadow: wide, drier and lighter patches, and lusher ones.
         cLawn *= mix(vec3(0.9, 0.96, 0.95), vec3(1.12, 1.07, 0.86), smoothstep(0.3, 0.72, nPatch));
         cLawn = mix(cLawn, cLawn * vec3(1.14, 1.05, 0.8), smoothstep(0.5, 0.8, nLarge) * 0.4);
+        // Whole fields differ: some are dry and straw yellow, some lush.
+        // Near the shore the salt wind dries the grass, and high on the
+        // hill it is cooler and darker.
+        float dry = smoothstep(0.42, 0.78, nMacro + (nPatch - 0.5) * 0.35) * 0.7
+            + (1.0 - smoothstep(1.0, 5.0, hh0)) * 0.3;
+        cLawn = mix(cLawn, cLawn * vec3(1.2, 1.08, 0.72), dry * 0.55);
+        cLawn *= mix(vec3(1.0), vec3(0.84, 0.94, 0.9), (1.0 - smoothstep(0.2, 0.5, nMacro)) * 0.6);
+        cLawn *= mix(vec3(1.0), vec3(0.86, 0.93, 0.92), smoothstep(40.0, 150.0, hh0));
+        // Clover and weeds: small, darker spots up close.
+        cLawn *= 1.0 - smoothstep(0.62, 0.8, nFine) * smoothstep(0.5, 0.7, nPatch) * 0.16;
         // The rough of the island is this lawn left to grow: a soft, uneven
         // edge, and not as dark as the rough of a hole alone.
         col = mix(cLawn, mix(col, cLawn, 0.35), smoothstep(0.3, 0.7, sd.g + (nMed - 0.5) * 0.3 + (nPatch - 0.5) * 0.2));
-        // Forest floor: shade, leaf litter and bare earth.
+        // On a slope the turf is thin and the earth shows through.
+        col = mix(col, uEarth * vec3(1.5, 1.32, 1.05) * (0.8 + 0.4 * nFine), smoothstep(0.1, 0.2, steep + (nMed - 0.5) * 0.07) * 0.45);
+        // Forest floor: shade, leaf litter, moss and bare earth.
         float wFloor = smoothstep(0.3, 0.7, sd.r + (nMed - 0.5) * 0.35);
         vec3 cFloor = mix(uForest * (0.8 + 0.36 * nMed), uEarth * (1.0 + 0.4 * nFine), smoothstep(0.5, 0.8, nFine) * 0.35);
+        cFloor = mix(cFloor, uEarth * vec3(1.25, 1.02, 0.7), smoothstep(0.45, 0.8, nPatch) * 0.4);
+        cFloor = mix(cFloor, uForest * vec3(0.95, 1.3, 0.75), smoothstep(0.55, 0.85, nLarge) * (1.0 - smoothstep(0.5, 0.7, nFine)) * 0.45);
         cFloor *= 1.0 + (bladeWide * 0.4 + blade * 0.2) * bladeK + clump * 0.4 * nearK + (nGrain - 0.5) * 0.2 * nearK;
+        #ifdef FW_FINE
+        {
+            // Fallen leaves: small ochre, rust and pale flecks near the eye.
+            vec4 lf = texture2D(uDetail, vec2(p.x - p.y, p.x + p.y) * 1.9 + 0.13);
+            float leaf = smoothstep(0.66, 0.74, lf.g + (lf.b - 0.5) * 0.5) * (1.0 - smoothstep(4.0, 26.0, camDist));
+            vec3 cLeaf = mix(vec3(0.34, 0.2, 0.08), vec3(0.5, 0.36, 0.12), nGrain) * (0.8 + 0.5 * nFine);
+            cFloor = mix(cFloor, cLeaf, leaf * 0.55);
+        }
+        #endif
         col = mix(col, cFloor, wFloor);
-        // Sand path: packed and a little worn at the edges.
-        float wPath = smoothstep(0.36, 0.5, sc.b + (nFine - 0.5) * 0.08);
+        // Sand path: packed in the middle, loose and worn at the edges,
+        // where the grass grows in as tufts.
+        float tuftEdge = (dFine.r - 0.5) * 0.2 * bladeK;
+        float wPath = smoothstep(0.36, 0.5, sc.b + (nFine - 0.5) * 0.08 + tuftEdge);
         col = mix(col, col * vec3(0.92, 0.86, 0.72), smoothstep(0.1, 0.34, sc.b) * 0.5);
         vec3 cPath = uPath * (0.92 + 0.13 * nMed) * (1.0 + sandGrain * 0.2 * bladeK + (nFine - 0.5) * 0.07);
+        // The middle of the path is trodden pale; damp, darker places stay
+        // in the hollows, and small stones lie in the sand.
+        cPath *= mix(0.9, 1.04, smoothstep(0.55, 0.95, sc.b));
+        cPath *= mix(vec3(1.0), vec3(0.86, 0.84, 0.8), smoothstep(0.6, 0.85, nPatch) * 0.5);
+        cPath *= 1.0 - smoothstep(0.66, 0.74, nGrain) * 0.12 * nearK;
         col = mix(col, cPath, wPath);
         // Paving: pale stones with thin joints, each stone its own tone.
         float wPave = smoothstep(0.46, 0.54, sc.a + (nFine - 0.5) * 0.03);
@@ -641,26 +687,68 @@ const FRAG_COLOR = /* glsl */ `
         float pfw = max(fwidth(pv.x), fwidth(pv.y));
         float stoneK = 1.0 - smoothstep(0.12, 0.45, pfw);
         float joint = smoothstep(0.455, 0.475 + pfw, max(pf.x, pf.y));
-        float tone = textureLod(uNoise, (floor(pv) + 0.5) / 256.0, 0.0).a - 0.5;
-        vec3 cPave = uPaved * (0.95 + 0.07 * nMed) * (1.0 + (tone * 0.16 - joint * 0.3) * stoneK + sandGrain * 0.1 * bladeK);
+        vec4 stone = textureLod(uNoise, (floor(pv) + 0.5) / 256.0, 0.0);
+        float tone = stone.a - 0.5;
+        vec3 cPave = uPaved * (0.95 + 0.07 * nMed) * (1.0 + (tone * 0.2 - joint * 0.3) * stoneK + sandGrain * 0.1 * bladeK);
+        // Some stones are warmer, some greyer; wide stains of weather; and
+        // moss in the joints where the paving meets the grass.
+        cPave *= mix(vec3(1.0), mix(vec3(1.05, 0.99, 0.9), vec3(0.93, 0.96, 1.0), stone.r), stoneK * 0.7);
+        cPave *= mix(vec3(0.9, 0.89, 0.87), vec3(1.04, 1.03, 1.01), smoothstep(0.25, 0.75, nPatch * 0.6 + nLarge * 0.4));
+        float mossy = joint * stoneK * (1.0 - smoothstep(0.5, 0.92, sc.a) * 0.75) * smoothstep(0.35, 0.6, nMed);
+        cPave = mix(cPave, vec3(0.3, 0.4, 0.2), mossy * 0.5);
         col = mix(col, col * 0.86, smoothstep(0.28, 0.46, sc.a) * (1.0 - wPave));
         col = mix(col, cPave, wPave);
         // Beach: bright, fine sand with soft wind ripples.
-        float wBeach = smoothstep(0.34, 0.66, sc.r + (nMed - 0.5) * 0.3);
+        float wBeach = smoothstep(0.34, 0.66, sc.r + (nMed - 0.5) * 0.3 + tuftEdge * 0.6);
         float ripPh = (dot(p, vec2(0.42, 0.91)) + (nMed - 0.5) * 3.0) * (6.2832 / 0.55);
         float rip = sin(ripPh) * (1.0 - smoothstep(0.25, 0.95, fwidth(ripPh)));
-        vec3 cBeach = uBeach * (0.95 + 0.07 * nMed) * (1.0 + sandGrain * 0.18 * bladeK + rip * 0.018);
+        vec3 cBeach = uBeach * (0.95 + 0.07 * nMed) * (1.0 + sandGrain * 0.18 * bladeK + rip * 0.03);
         cBeach *= mix(vec3(0.96, 0.955, 0.94), vec3(1.03, 1.02, 0.99), nPatch);
+        // Wide drifts of paler and of greyer sand.
+        cBeach *= mix(vec3(0.95, 0.93, 0.9), vec3(1.03, 1.02, 1.0), smoothstep(0.25, 0.7, nMacro * 0.5 + nLarge * 0.5));
+        // The tide line: a broken band of dark weed and small drift where
+        // the last high water stopped, and shells and pebbles below it.
+        float tideH = 0.62 + (nMed - 0.5) * 0.3 + (nLarge - 0.5) * 0.2;
+        float wrack = (1.0 - smoothstep(0.0, 0.07, abs(hh0 - tideH))) * smoothstep(0.42, 0.62, nFine);
+        cBeach = mix(cBeach, vec3(0.3, 0.25, 0.16), wrack * 0.55 * (1.0 - smoothstep(60.0, 220.0, camDist)));
+        float shells = smoothstep(0.7, 0.78, nGrain) * (1.0 - smoothstep(0.1, 1.3, hh0)) * nearK;
+        cBeach = mix(cBeach, mix(vec3(0.5, 0.45, 0.4), vec3(1.0, 0.97, 0.92), dFine.b), shells * 0.5);
         // Grass thins out in tufts where the lawn meets the sand.
         col = mix(col, cBeach, wBeach);
         // Rock: from the map, and wherever the land is steep.
-        float steep = 1.0 - fwWorldN.y;
         float wRock = max(smoothstep(0.38, 0.62, sc.g + (nMed - 0.5) * 0.24), smoothstep(0.2, 0.31, steep + (nFine - 0.5) * 0.05));
-        float strata = texture2D(uNoise, vec2(dot(p, vec2(0.6, 0.8)) * 0.021, vFwPos.y * 0.085)).g;
+        // Layers of stone: bands that lie almost level, a little bent, each
+        // with its own tone, and thin dark ledges between them.
+        float bent = hh0 + (nLarge - 0.5) * 5.0 + dot(p, vec2(0.012, -0.008));
+        vec2 sUv = vec2(dot(p, vec2(0.6, 0.8)) * 0.021, bent * 0.085);
+        float strata = texture2D(uNoise, sUv).g;
+        #ifdef FW_FINE
+        float strataUp = texture2D(uNoise, sUv + vec2(0.0, 0.035)).g;
+        float band = texture2D(uNoise, vec2(0.37, bent * 0.0113)).r;
+        float streak = texture2D(uNoise, vec2(dot(p, vec2(0.8, -0.6)) * 0.19, hh0 * 0.012)).a;
+        #else
+        // The low tier reads the noise once for the rock.
+        float strataUp = nMed;
+        float band = fract(strata * 3.0 + nLarge);
+        float streak = nFine;
+        #endif
         vec3 cRock = uRock * (0.74 + 0.38 * strata + (nFine - 0.5) * 0.22 + (nGrain - 0.5) * 0.12 * nearK);
+        // Warm sandstone, grey limestone and dark basalt.
+        cRock *= mix(vec3(1.12, 1.0, 0.82), vec3(0.9, 0.95, 1.02), smoothstep(0.3, 0.7, band));
+        cRock *= mix(1.0, 0.72, smoothstep(0.68, 0.8, band));
+        // A ledge that sticks out is lit from above; under it is shade.
+        cRock *= 1.0 + clamp((strata - strataUp) * 2.2, -0.3, 0.3) * smoothstep(0.12, 0.3, steep);
         cRock *= mix(vec3(1.05, 1.0, 0.92), vec3(0.94, 0.97, 1.02), nPatch);
+        // Streaks of rain and rust run down the steep faces.
+        cRock *= 1.0 - smoothstep(0.55, 0.8, streak) * 0.22 * smoothstep(0.25, 0.45, steep);
         // Ledges catch a little grass and lichen.
         cRock = mix(cRock, cRock * vec3(0.86, 0.98, 0.72), smoothstep(0.55, 0.8, nMed) * (1.0 - smoothstep(0.1, 0.35, steep)) * 0.6);
+        cRock = mix(cRock, uLawn * (0.8 + 0.3 * nFine), smoothstep(0.6, 0.78, nPatch + (strataUp - 0.5) * 0.5) * (1.0 - smoothstep(0.16, 0.3, steep)) * 0.5);
+        // The foot of a cliff is wet and dark from the spray, with a band
+        // of green weed just above the water.
+        float splash = 1.0 - smoothstep(0.5, 3.2, hh0 + (nMed - 0.5) * 1.2);
+        cRock *= mix(vec3(1.0), vec3(0.52, 0.53, 0.5), splash);
+        cRock = mix(cRock, vec3(0.16, 0.24, 0.12), (1.0 - smoothstep(0.1, 0.9, hh0 + (nFine - 0.5) * 0.4)) * 0.6);
         col = mix(col, cRock, wRock);
     }
     #endif
@@ -737,9 +825,46 @@ const FRAG_COLOR = /* glsl */ `
         // The sea. Wet, darker sand in a band at the waterline; under the
         // water the bed loses its red first and goes turquoise, then blue.
         float hh = vFwPos.y;
-        float wet = 1.0 - smoothstep(0.03, 0.42, hh + (nMed - 0.5) * 0.16);
-        col *= mix(vec3(1.0), vec3(0.76, 0.75, 0.72), wet);
+        float wet = 1.0 - smoothstep(0.1, 0.5, hh + (nMed - 0.5) * 0.16);
+        col *= mix(vec3(1.0), vec3(0.72, 0.71, 0.68), wet);
         float dsea = max(-hh, 0.0);
+        // The waves run up the sand: the same wave as in the sea shader
+        // (render/sea.ts), continued above the waterline. A thin sheet of
+        // water with a line of foam at its front; it sinks into the sand
+        // as it goes up.
+        if (hh > -0.12 && hh < 0.5 && camDist < 500.0) {
+            float fn = texture2D(uNoise, p * 0.11 + uTime * vec2(0.012, -0.009)).b;
+            float off = (texture2D(uIsleN, (p - uIsleNRect.xy) * uIsleNRect.zw).a * 255.0 - 128.0) / FW_SHORE_STEPS;
+            float ph = off * FW_WAVE_K + uTime * FW_WAVE_W + fn * 2.2;
+            float crest = sin(ph);
+            float reach = (1.0 - smoothstep(0.1, 0.34, hh)) * smoothstep(-0.12, 0.0, hh);
+            // Behind the front the sand is under a film of water: it is
+            // dark and mirrors the sky a little.
+            float film = smoothstep(-0.2, 0.75, crest) * reach;
+            col = mix(col, col * vec3(0.8, 0.86, 0.9) + vec3(0.03, 0.045, 0.055), film * 0.6);
+            float fn2 = texture2D(uNoise, p * 0.53).r;
+            float front = smoothstep(0.78, 0.97, crest) * reach;
+            float lace = smoothstep(0.2, 0.75, crest) * smoothstep(0.52, 0.7, fn2) * reach * 0.5;
+            float fade = 1.0 - smoothstep(350.0, 500.0, camDist);
+            col = mix(col, vec3(0.97, 0.985, 0.98), clamp(front * (0.55 + 0.45 * fn2) + lace, 0.0, 1.0) * 0.85 * fade);
+        }
+        // The bed: bars of pale sand, and dark fields of sea grass and
+        // reef where the water is a few metres deep.
+        float reef = smoothstep(0.52, 0.7, nPatch * 0.55 + nMacro * 0.45 + (nMed - 0.5) * 0.2) * smoothstep(0.8, 2.2, dsea) * (1.0 - smoothstep(5.0, 9.0, dsea));
+        col = mix(col, col * vec3(0.4, 0.52, 0.42), reef * 0.75);
+        col *= mix(1.0, 1.08, smoothstep(0.5, 0.8, nLarge) * step(0.01, dsea));
+        #ifdef FW_FINE
+        if (dsea > 0.0 && dsea < 3.5 && camDist < 160.0) {
+            // The light of the sun, bent by the ripples: a net of bright
+            // lines that drifts over the bed of the shallows.
+            vec2 cuv = p * 0.33;
+            float c1 = texture2D(uNoise, cuv + uTime * vec2(0.017, 0.011)).g;
+            float c2 = texture2D(uNoise, cuv * 1.37 - uTime * vec2(0.013, 0.019) + 0.4).r;
+            float net = 1.0 - abs(c1 - c2) * 5.5;
+            float caust = smoothstep(0.55, 1.0, net) * smoothstep(0.02, 0.4, dsea) * (1.0 - smoothstep(1.6, 3.5, dsea));
+            col *= 1.0 + caust * 0.3 * (1.0 - smoothstep(90.0, 160.0, camDist));
+        }
+        #endif
         col *= exp(-dsea * vec3(0.42, 0.1, 0.08));
         col = mix(col, uSeaTint, 1.0 - exp(-dsea * 0.2));
     }
@@ -879,6 +1004,9 @@ export function createTerrainMaterial(
     }
     if (opts.mode !== 'hole') {
         mat.defines.FW_WORLD = ''
+        mat.defines.FW_WAVE_K = SHORE_WAVE_K.toFixed(3)
+        mat.defines.FW_SHORE_STEPS = SHORE_STEPS.toFixed(1)
+        mat.defines.FW_WAVE_W = SHORE_WAVE_W.toFixed(2)
     }
     if (island) {
         const half = opts.ringHalf ?? 32
@@ -1253,7 +1381,8 @@ export function createIslandTerrain(
     noise: THREE.Texture,
     detail: THREE.Texture,
     sunDir: THREE.Vector3,
-    realShadows: boolean
+    realShadows: boolean,
+    time: { value: number }
 ): IslandTerrain {
     const high = quality === 'high'
     const half = high ? 48 : 32
@@ -1323,6 +1452,7 @@ export function createIslandTerrain(
         uHRect: { value: maps.hRect },
         uHSize: { value: maps.hSize },
         uClip: { value: new THREE.Vector3(0, 0, cell) },
+        uTime: time,
     }
     const mat = createTerrainMaterial(uniforms, world, {
         mode: 'island',

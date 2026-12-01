@@ -18,6 +18,7 @@ import { CameraRig } from './cameraRig'
 import { type CartPose, type Carts, createCarts } from './carts'
 import { type Decor, createDecor } from './decor'
 import { type GreenGrid, createGreenGrid } from './greenGrid'
+import { type GroundCover, createGroundCover } from './groundCover'
 import { type HeightSampler, fieldRect } from './height'
 import { type IslandDecor, createIslandDecor } from './islandDecor'
 import { type IslandMaps, buildIslandMaps } from './islandMaps'
@@ -44,6 +45,7 @@ import { type Water, createWater } from './water'
 
 export type { Quality } from './terrain'
 export type { CartPose } from './carts'
+export type { Atmosphere } from './atmosphere'
 export { BALL_RADIUS } from './props'
 export { EYE_HEIGHT, ADDRESS_BACK } from './cameraRig'
 
@@ -137,6 +139,25 @@ export interface Renderer {
      *  cart (seated or chase) is a walk view: the game gives it with
      *  setWalkView. */
     setCarts(poses: readonly CartPose[]): void
+
+    // --- For modules that add their own objects to `scene` (vehicles,
+    // people, the archery range).
+    /** The light of the day, read only: the direction to the sun, the
+     *  colours of the sun and the sky, the haze. The scene already has the
+     *  lights and the fog, so a Lambert or Standard material in `scene`
+     *  needs nothing more. Use these values only for custom shaders. */
+    readonly atmosphere: Readonly<Atmosphere>
+    /** True when the sun casts real shadows (the high tier). A mesh in
+     *  `scene` with castShadow is then drawn into the shadow map, and one
+     *  with receiveShadow takes the shadows. The shadow map follows the
+     *  view and covers 62 to 300 m around the place the camera looks at,
+     *  so keep castShadow off for things that are small or far away. On
+     *  the low tier there are no real shadows: draw a soft dark spot on
+     *  the ground under a thing that needs one. */
+    readonly shadows: boolean
+    /** The clock of the scene in seconds (it advances in update). The
+     *  wind in the trees and the waves use it. */
+    readonly clock: { readonly value: number }
 }
 
 export type RenderMode = 'explore' | 'golf'
@@ -166,12 +187,15 @@ interface Isle {
     carts: Carts
     markers: IslandMarkers
     decor: IslandDecor
+    cover: GroundCover
     boxes: ShadowBox[]
 }
 
 const SHADOW_MAP = 1536
 /** Half sizes of the real shadow area, in metres. */
 const SHADOW_HALF = [62, 105, 180, 300]
+/** The blur of a shadow edge at the smallest shadow area, in texels. */
+const SHADOW_SOFT = 5
 /** The walking view is a little wider than the golf view, in degrees. */
 const WALK_FOV_EXTRA = 8
 
@@ -218,12 +242,17 @@ export function createRenderer(
     sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP)
     sun.shadow.bias = -0.0006
     sun.shadow.normalBias = 0.12
-    sun.shadow.radius = 4
+    sun.shadow.radius = SHADOW_SOFT
     sun.shadow.intensity = 0.88
     sun.shadow.camera.near = 1
     sun.shadow.camera.far = 1400
     scene.add(sun)
     scene.add(sun.target)
+    // The light of the sky and the ground on the sides in shade. It comes
+    // from low on the side away from the sun and casts no shadow.
+    const fill = new THREE.DirectionalLight(atmo.fillColor, atmo.fillIntensity)
+    fill.position.set(-atmo.sunDir.x, 0.35, -atmo.sunDir.z)
+    scene.add(fill)
 
     let sky: Sky | null = null
     let world: World | null = null
@@ -366,8 +395,10 @@ export function createRenderer(
             isle.props.group,
             isle.carts.group,
             isle.markers.group,
-            isle.decor.group
+            isle.decor.group,
+            isle.cover.group
         )
+        isle.cover.dispose()
         isle.carts.dispose()
         isle.terrain.dispose()
         isle.sea.dispose()
@@ -409,7 +440,8 @@ export function createRenderer(
             noise,
             detail,
             atmo.sunDir,
-            high
+            high,
+            time
         )
         const sea = createSea(maps, skyUniforms, noise, time, high)
         const water = createWater(
@@ -431,17 +463,26 @@ export function createRenderer(
             coverage: multisampled,
             shadowLength,
         })
-        const buildings = createBuildings(data.buildings, high)
+        const buildings = createBuildings(data.buildings, high, noise)
         const props = createIslandProps(
             data.props,
             data.decks,
             maps.height,
             quality,
-            high
+            high,
+            noise
         )
         const carts = createCarts(high, high ? 600 : 320)
         carts.set(cartPoses)
         const markers = createIslandMarkers(data.holes, maps.height, time, high)
+        const cover = createGroundCover(
+            maps,
+            terrain.uniforms,
+            terrain.world,
+            quality,
+            time,
+            high
+        )
         scene.add(
             terrain.group,
             sea.mesh,
@@ -451,7 +492,8 @@ export function createRenderer(
             props.group,
             carts.group,
             markers.group,
-            decor.group
+            decor.group,
+            cover.group
         )
         isle = {
             data,
@@ -465,6 +507,7 @@ export function createRenderer(
             carts,
             markers,
             decor,
+            cover,
             boxes,
         }
         ground = maps.height
@@ -708,7 +751,10 @@ export function createRenderer(
             cam.bottom = -half
             cam.updateProjectionMatrix()
             // The same softness on the ground at every step.
-            sun.shadow.radius = Math.max(1, (4 * SHADOW_HALF[0]) / half)
+            sun.shadow.radius = Math.max(
+                1,
+                (SHADOW_SOFT * SHADOW_HALF[0]) / half
+            )
         }
         sun.target.position.copy(centre)
         sun.position.copy(centre).addScaledVector(atmo.sunDir, 600)
@@ -733,6 +779,11 @@ export function createRenderer(
         },
         camera,
         scene,
+        atmosphere: atmo,
+        get shadows() {
+            return quality === 'high'
+        },
+        clock: time,
         setHole(h) {
             build(h)
         },
@@ -850,6 +901,11 @@ export function createRenderer(
                 isle.trees.update(dt)
                 isle.sea.follow(cx, cz)
                 isle.props.update(camera)
+                // From high up no tuft of grass shows. On the low tier the
+                // tufts and ferns also make room for the fine ground of
+                // a hole in play.
+                isle.cover.group.visible =
+                    lift < 70 && (!golf || quality === 'high')
                 isle.carts.update(camera)
                 // The island mesh is finest where the camera looks: at its
                 // feet near the ground, further out from high in the air.

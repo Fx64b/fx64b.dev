@@ -12,7 +12,14 @@ import * as THREE from 'three'
 import type { Deck, Prop, PropKind } from '../shared/island'
 import type { HeightSampler } from './height'
 import { hash2 } from './noise'
-import { Shapes, type V3, createShapesMaterial, mixTone, tone } from './shapes'
+import {
+    MARK,
+    Shapes,
+    type V3,
+    createShapesDetailMaterial,
+    mixTone,
+    tone,
+} from './shapes'
 import type { Quality } from './terrain'
 
 export interface IslandProps {
@@ -105,7 +112,7 @@ function boulder(
 
 type Maker = (s: Shapes, p: Prop, fine: boolean) => void
 
-const MAKERS: Record<PropKind, Maker> = {
+const MAKERS: Partial<Record<PropKind, Maker>> = {
     bench(s) {
         const len = 1.6
         for (const lx of [-len / 2 + 0.14, len / 2 - 0.14]) {
@@ -150,7 +157,9 @@ const MAKERS: Record<PropKind, Maker> = {
     },
     fountain(s, _p, fine) {
         const segs = fine ? 20 : 12
+        s.mark = MARK.stone
         s.tube([0, -0.3, 0], 2.25, 2.15, 0.85, segs, STONE, { capTop: true })
+        s.mark = MARK.plain
         s.tube([0, 0.55, 0], 1.9, 1.9, 0.02, segs, 0x7fcfd6, {
             capTop: true,
             top: 0x9fe0e2,
@@ -408,6 +417,260 @@ const MAKERS: Record<PropKind, Maker> = {
     },
 }
 
+/** A soft heap of leaves: a few lumps, darker below. */
+function bush(
+    s: Shapes,
+    w: number,
+    h: number,
+    seed: number,
+    low: number,
+    high: number,
+    fine: boolean
+) {
+    const n = fine ? 5 : 3
+    for (let i = 0; i < n; i++) {
+        const a = i * 2.4 + seed * 6.28
+        const r = i === 0 ? 0 : w * 0.24
+        const k = 0.8 + 0.3 * frac(seed * 7.7 + i * 0.37)
+        s.ball(
+            [
+                Math.cos(a) * r,
+                h * (0.36 + 0.14 * frac(i * 0.61 + seed)),
+                Math.sin(a) * r,
+            ],
+            [w * 0.33 * k, h * 0.5 * k, w * 0.33 * k],
+            low,
+            { segs: fine ? 7 : 5, rings: fine ? 4 : 3, top: high }
+        )
+    }
+}
+
+const MORE: Partial<Record<PropKind, Maker>> = {
+    bikeRack(s) {
+        // A steel rail on two feet, with six hoops for the wheels.
+        const steel = 0x8d9396
+        for (const x of [-1.8, 1.8]) {
+            s.box([x, 0.03, 0], [0.08, 0.06, 0.8], steel)
+        }
+        s.box([0, 0.06, -0.3], [3.7, 0.05, 0.05], steel)
+        s.box([0, 0.06, 0.3], [3.7, 0.05, 0.05], steel)
+        for (let i = 0; i < 6; i++) {
+            const x = -1.6 + i * 0.64
+            s.box([x, 0.45, -0.3], [0.04, 0.8, 0.04], steel)
+            s.box([x, 0.45, 0.3], [0.04, 0.8, 0.04], steel)
+            s.box([x, 0.86, 0], [0.04, 0.04, 0.64], steel)
+        }
+    },
+    table(s, p) {
+        // A round cafe table with two chairs.
+        const top = pick([0xfbf8f0, 0x9a7a54, 0x3f7f86, 0xd9cfbc], p.variant)
+        const seat = pick(BRIGHT, p.variant, 2)
+        s.tube([0, 0, 0], 0.26, 0.05, 0.05, 8, IRON)
+        s.tube([0, 0.05, 0], 0.035, 0.035, 0.66, 6, IRON)
+        s.tube([0, 0.71, 0], 0.42, 0.42, 0.04, 12, top, { capTop: true })
+        for (const side of [-1, 1]) {
+            const x = side * 0.78
+            for (const [dx, dz] of [
+                [-1, -1],
+                [1, -1],
+                [1, 1],
+                [-1, 1],
+            ]) {
+                s.box(
+                    [x + dx * 0.17, 0.22, dz * 0.17],
+                    [0.035, 0.44, 0.035],
+                    IRON
+                )
+            }
+            s.box([x, 0.45, 0], [0.4, 0.04, 0.4], seat)
+            s.box([x + side * 0.19, 0.68, 0], [0.035, 0.44, 0.4], seat)
+        }
+    },
+    crate(s, p) {
+        // A stack of wooden boxes; some are fish boxes in blue.
+        const fish = frac(p.variant * 5.3) < 0.35
+        const c0 = fish ? 0x4d7fa6 : WOOD
+        const c1 = fish ? 0x6a9ac0 : WOOD_LIGHT
+        s.mark = MARK.boards
+        s.box([-0.3, 0.3, 0], [0.6, 0.6, 0.6], c0, 0.1, 0.2)
+        s.box([0.32, 0.3, 0.05], [0.6, 0.6, 0.6], c1, -0.15, 0.2)
+        s.box([0.02, 0.88, 0.02], [0.58, 0.56, 0.58], c0, 0.4, 0.15)
+        s.mark = MARK.plain
+        if (frac(p.variant * 9.7) < 0.5) {
+            // A coil of rope beside them.
+            s.tube([-0.2, 0, 0.62], 0.26, 0.24, 0.12, 8, 0xcdb98a, {
+                capTop: true,
+            })
+        }
+    },
+    bale(s) {
+        s.mark = MARK.thatch
+        s.box([0, 0.45, 0], [1.2, 0.9, 0.5], 0xd8bf6e, 0, 0.18)
+        s.mark = MARK.plain
+        for (const x of [-0.3, 0.3]) {
+            s.box([x, 0.45, 0], [0.03, 0.92, 0.52], 0x9a7a54)
+        }
+    },
+    hedge(s, p) {
+        // A cut hedge: a box with a soft top, a little wider at the foot.
+        const low = mixTone(0x2f5226, 0x35592c, p.variant)
+        const high = mixTone(0x5f8a3c, 0x6c9444, frac(p.variant * 3.3))
+        s.mark = MARK.leaves
+        s.box([0, 0.5, 0], [2.06, 1.0, 0.8], low, 0, 0)
+        s.box([0, 1.08, 0], [2.06, 0.2, 0.66], high)
+        s.mark = MARK.plain
+    },
+    wall(s, p) {
+        // A low wall of field stones with flat cap stones.
+        const stone = mixTone(0xa9a08e, 0xbdb5a4, p.variant)
+        s.mark = MARK.stone
+        s.box([0, 0.36, 0], [2.04, 0.92, 0.4], stone, 0, 0.16)
+        s.mark = MARK.plain
+        s.box(
+            [0, 0.86, 0],
+            [2.08, 0.1, 0.5],
+            mixTone(0xc9c1b0, 0xd6cfbf, p.variant)
+        )
+    },
+    shrub(s, p, fine) {
+        bush(
+            s,
+            1.5,
+            1.2,
+            p.variant,
+            mixTone(0x2f5a2a, 0x47663a, p.variant).getHex(),
+            mixTone(0x7fa848, 0x9aae6a, frac(p.variant * 4.1)).getHex(),
+            fine
+        )
+    },
+    flowers(s, p, fine) {
+        bush(s, 1.2, 0.5, p.variant, 0x35602c, 0x6c9a44, fine)
+        const bloom = pick(
+            [0xe2577a, 0xf2c23c, 0xfbf8f0, 0xe2572f, 0xb07fd0, 0xf08aa8],
+            p.variant,
+            3
+        )
+        const n = fine ? 14 : 8
+        for (let i = 0; i < n; i++) {
+            const a = i * 2.4 + p.variant * 6
+            const r = 0.12 + 0.42 * frac(i * 0.37 + p.variant)
+            s.ball(
+                [
+                    Math.cos(a) * r,
+                    0.5 + 0.1 * frac(i * 0.61) - r * 0.35,
+                    Math.sin(a) * r,
+                ],
+                0.07,
+                bloom,
+                { segs: 5, rings: 3 }
+            )
+        }
+    },
+    reeds(s, p, fine) {
+        // Thin leaves that lean out from a clump, and a few seed heads.
+        const n = fine ? 16 : 9
+        for (let i = 0; i < n; i++) {
+            const a = i * 2.4 + p.variant * 6
+            const r = 0.1 + 0.4 * frac(i * 0.37 + p.variant)
+            const h = 1.0 + 0.7 * frac(i * 0.73 + p.variant * 3)
+            const x = Math.cos(a) * r
+            const z = Math.sin(a) * r
+            const lx = Math.cos(a) * 0.25 * h
+            const lz = Math.sin(a) * 0.25 * h
+            const wx = -Math.sin(a) * 0.035
+            const wz = Math.cos(a) * 0.035
+            s.tri(
+                [x - wx, 0, z - wz],
+                [x + wx, 0, z + wz],
+                [x + lx, h, z + lz],
+                0x4f7230,
+                0x4f7230,
+                0xb9b66c
+            )
+            if (i % 4 === 0) {
+                s.box(
+                    [x + lx * 0.9, h * 0.95, z + lz * 0.9],
+                    [0.05, 0.22, 0.05],
+                    0x6a4a2c
+                )
+            }
+        }
+    },
+    fuelPump(s) {
+        s.box([0, 0.06, 0], [0.8, 0.12, 0.6], STONE)
+        s.box([0, 0.82, 0], [0.6, 1.4, 0.4], 0xd9463e, 0, 0.12)
+        s.box([0, 1.56, 0], [0.66, 0.1, 0.46], WHITE)
+        s.box([0, 1.15, 0.21], [0.4, 0.3, 0.02], 0x2b3236)
+        s.box([0, 0.7, 0.21], [0.4, 0.34, 0.02], WHITE)
+        // The hose and its nozzle.
+        s.box([0.33, 0.95, 0.05], [0.05, 0.7, 0.05], IRON)
+        s.box([0.36, 1.3, 0.12], [0.07, 0.12, 0.2], IRON)
+    },
+    busStop(s, p) {
+        // A shelter: a back wall of glass, a roof and a bench.
+        const colour = pick([0x3f7f86, 0x4d7fa6, 0x6a8f5a], p.variant)
+        for (const x of [-1.4, 1.4]) {
+            s.box([x, 1.15, -0.65], [0.08, 2.3, 0.08], WHITE)
+            s.box([x, 1.1, 0.6], [0.08, 2.2, 0.08], WHITE)
+        }
+        s.box([0, 1.3, -0.66], [2.8, 1.5, 0.03], 0x9fc4d0)
+        s.box([0, 0.5, -0.66], [2.8, 0.06, 0.05], WHITE)
+        s.quad(
+            [-1.65, 2.42, -0.85],
+            [1.65, 2.42, -0.85],
+            [1.65, 2.22, 0.85],
+            [-1.65, 2.22, 0.85],
+            colour
+        )
+        s.box([0, 0.45, -0.35], [2.4, 0.06, 0.4], WOOD_LIGHT)
+        for (const x of [-1.0, 1.0]) {
+            s.box([x, 0.22, -0.35], [0.06, 0.44, 0.36], IRON)
+        }
+        // The sign of the stop on its own post.
+        s.box([1.75, 1.2, 0.6], [0.05, 2.4, 0.05], IRON)
+        s.box([1.75, 2.2, 0.6], [0.42, 0.42, 0.04], 0xe9b63c)
+    },
+    windsock(s) {
+        // A mast with a striped sock that fills in the breeze.
+        s.tube([0, 0, 0], 0.09, 0.09, 0.3, 8, STONE)
+        s.tube([0, 0.3, 0], 0.045, 0.03, 5.7, 6, WHITE)
+        const y = 5.8
+        const rings = 5
+        for (let i = 0; i < rings; i++) {
+            const x0 = 0.1 + i * 0.36
+            const r0 = 0.24 - i * 0.03
+            const r1 = 0.24 - (i + 1) * 0.03
+            const c = i % 2 === 0 ? 0xe8742a : WHITE
+            const sag = (x: number) => -0.05 * x * x
+            for (let k = 0; k < 6; k++) {
+                const a0 = (k / 6) * Math.PI * 2
+                const a1 = ((k + 1) / 6) * Math.PI * 2
+                s.quad(
+                    [x0, y + sag(x0) + Math.cos(a0) * r0, Math.sin(a0) * r0],
+                    [x0, y + sag(x0) + Math.cos(a1) * r0, Math.sin(a1) * r0],
+                    [
+                        x0 + 0.36,
+                        y + sag(x0 + 0.36) + Math.cos(a1) * r1,
+                        Math.sin(a1) * r1,
+                    ],
+                    [
+                        x0 + 0.36,
+                        y + sag(x0 + 0.36) + Math.cos(a0) * r1,
+                        Math.sin(a0) * r1,
+                    ],
+                    c
+                )
+            }
+        }
+    },
+}
+Object.assign(MAKERS, MORE)
+
+/** A stand-in for a prop kind that the renderer does not know yet. */
+const placeholder: Maker = (s) => {
+    s.box([0, 0.4, 0], [0.8, 0.8, 0.8], WOOD, 0, 0.15)
+}
+
 const LARGE: ReadonlySet<PropKind> = new Set<PropKind>([
     'rock',
     'boat',
@@ -416,6 +679,10 @@ const LARGE: ReadonlySet<PropKind> = new Set<PropKind>([
     'fountain',
     'statue',
     'stall',
+    'windsock',
+    'busStop',
+    'hedge',
+    'wall',
 ])
 
 function addDeck(s: Shapes, deck: Deck, ground: HeightSampler, seed: number) {
@@ -637,18 +904,22 @@ function createSigns(
 }
 
 const AREA = 260
+/** Large things show from far away, so their areas are wider: fewer
+ *  draw calls from the air. */
+const AREA_LARGE = 780
 
 export function createIslandProps(
     props: readonly Prop[],
     decks: readonly Deck[],
     ground: HeightSampler,
     quality: Quality,
-    castShadows: boolean
+    castShadows: boolean,
+    noise: THREE.Texture
 ): IslandProps {
     const group = new THREE.Group()
     const high = quality === 'high'
     const disposables: { dispose(): void }[] = []
-    const mat = createShapesMaterial()
+    const mat = createShapesDetailMaterial(noise)
     disposables.push(mat)
 
     interface Area {
@@ -665,14 +936,17 @@ export function createIslandProps(
             continue
         }
         const large = LARGE.has(p.kind)
-        const key = `${large ? 'L' : 'S'}:${Math.floor(p.x / AREA)}:${Math.floor(p.z / AREA)}`
+        const size = large ? AREA_LARGE : AREA
+        const key = `${large ? 'L' : 'S'}:${Math.floor(p.x / size)}:${Math.floor(p.z / size)}`
         let s = builders.get(key)
         if (!s) {
             s = new Shapes()
             builders.set(key, s)
         }
         s.place(p.x, p.y, p.z, p.rotation, p.scale)
-        MAKERS[p.kind](s, p, high)
+        s.mark = MARK.plain
+        // A kind without a maker (new in the data) is a plain crate.
+        ;(MAKERS[p.kind] ?? placeholder)(s, p, high)
     }
     for (const [key, s] of builders) {
         if (s.empty) {
