@@ -5,6 +5,7 @@
  */
 import { generateHole } from '../../course'
 import type { HoleData, Vec3 } from '../../shared/hole'
+import { decorPlaces } from '../decor'
 import { type Quality, type Renderer, createRenderer } from '../index'
 import { createTestHole } from './testHole'
 
@@ -313,9 +314,15 @@ declare global {
              *  position, or from the tee. */
             trail(mode: 'flight' | 'next' | 'tee', t?: number): void
             step(seconds: number): void
+            /** Continue the chase-camera flight to time t (seconds) in
+             *  steps of 1/60 s, for frame sequences. Call
+             *  setView('flight', { t }) first. */
+            flightTo(t: number): void
             pause(on: boolean): void
             /** Draw one frame while paused. */
             draw(): void
+            /** Where the decoration was put, by kind. */
+            decor: typeof decorPlaces
             stats(): ReturnType<Renderer['stats']>
             renderer(): Renderer
             ready: boolean
@@ -330,6 +337,18 @@ window.__fairwayDev = {
         const n = Math.ceil(seconds * 60)
         for (let i = 0; i < n; i++) {
             renderer.update(1 / 60)
+        }
+    },
+    flightTo(t) {
+        view = 'flight'
+        flightAuto = false
+        const dt = 1 / 60
+        while (flightT < t - 1e-6) {
+            flightT += dt
+            const s = flightState(flightT)
+            renderer.setBall(s.pos, true)
+            renderer.cameraFollow(s.pos, s.vel)
+            renderer.update(dt)
         }
     },
     pause(on) {
@@ -408,6 +427,7 @@ window.__fairwayDev = {
             renderer.cameraAddress(tee, a)
         }
     },
+    decor: decorPlaces,
     stats: () => renderer.stats(),
     renderer: () => renderer,
     ready: true,

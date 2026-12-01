@@ -188,6 +188,11 @@ runs out low to under half its carry.
 - **Generator version:** each date maps to a generator version. Old versions
   stay in the code unchanged, so archive holes never change. A test pins a
   fingerprint of the launch-day holes.
+- **Decoration** (render only, no effect on play): shrubs, rocks and
+  wildflowers in deep rough at least 22 m off the line of play, reeds at
+  pond edges, a bench and a ball washer at the tee, and 100/150/200 yd posts
+  (red/white/blue) to the green centre. Placed from a hash of the seed, so
+  it is the same for every player.
 
 ## 7. Wind
 
@@ -263,7 +268,8 @@ games/fairway/
     game/      round rules, storage, and the game flow:
                controller (phase machine), menus, flight playback,
                path preview, sound settings, debug hook (window.__fairway)
-    render/    Three.js scene, terrain, trees, water, cameras
+    render/    Three.js scene, terrain, trees (cross-faded detail levels),
+               water, decoration, cameras, flight trail
     ui/        HUD, minimap, menus, formatting (plain DOM)
     input/     keyboard, mouse and touch
     audio/     ambient, effects and music (Web Audio)
