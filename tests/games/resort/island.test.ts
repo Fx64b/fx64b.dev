@@ -100,7 +100,7 @@ describe('island data', () => {
                 h.pins.flatMap((p) => [p.x, p.y, p.z]),
             ]),
         ])
-        expect(print).toBe('15b71243')
+        expect(print).toBe('0a1e29dc')
     })
 
     it('keeps the ground of the nine holes of the first island', () => {

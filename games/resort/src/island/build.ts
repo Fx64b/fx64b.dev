@@ -85,6 +85,9 @@ import {
 
 export const ISLAND_VERSION = 1
 
+/** The dune sand goes up to this far behind the beach, in m. */
+const DUNE_SAND = 20
+
 /** Cell size of the island surface grid, in m. */
 const SURFACE_CELL = 2
 
@@ -157,8 +160,19 @@ export function buildIsland(): IslandData {
             const gx = (h10 - h00 + h11 - h01) / (2 * CELL)
             const gz = (h01 - h00 + h11 - h10) / (2 * CELL)
             const slope2 = gx * gx + gz * gz
+            // The fields of the four corners, for smooth borders between
+            // the ground types inside the cell.
+            // The rock of the cliffs stays on the 4 m cells: the short grass
+            // of the holes depends on it.
             const cliffy = clH[k] > 0.45
-            const wooded = moH[k] > 13
+            const mo00 = moH[k]
+            const mo10 = moH[k + 1]
+            const mo01 = moH[k + cols]
+            const mo11 = moH[k + cols + 1]
+            const du00 = duH[k]
+            const du10 = duH[k + 1]
+            const du01 = duH[k + cols]
+            const du11 = duH[k + cols + 1]
             for (let q = 0; q < 4; q++) {
                 const u = q % 2 === 0 ? 0.25 : 0.75
                 const v = q < 2 ? 0.25 : 0.75
@@ -173,6 +187,12 @@ export function buildIsland(): IslandData {
                     const db =
                         sdH[k + cols] + (sdH[k + cols + 1] - sdH[k + cols]) * u
                     const e = -(da + (db - da) * v)
+                    const ma = mo00 + (mo10 - mo00) * u
+                    const mb = mo01 + (mo11 - mo01) * u
+                    const wooded = ma + (mb - ma) * v > 13
+                    const sa = du00 + (du10 - du00) * u
+                    const sb = du01 + (du11 - du01) * u
+                    const sand = sa + (sb - sa) * v
                     if (cliffy) {
                         code =
                             slope2 > 0.12 || e < 6
@@ -180,10 +200,12 @@ export function buildIsland(): IslandData {
                                 : wooded
                                   ? S.forest
                                   : S.grass
-                    } else if (e < 15 && h < 1.6) {
-                        code = S.beach
-                    } else if (duH[k] > 0.3 && e < 36) {
-                        // The sea side and the crest of a dune.
+                    } else if (
+                        // The beach, and the dune sand behind it: the sand
+                        // goes further inland where `sand` is high.
+                        e < 15 + DUNE_SAND * sand &&
+                        (h < 1.6 || sand > 0.04)
+                    ) {
                         code = S.beach
                     } else if (slope2 > 0.5) {
                         code = S.rock
@@ -1405,7 +1427,9 @@ export function buildIsland(): IslandData {
             for (let c = 1; c < cols - 1; c += 2) {
                 const k = r * cols + c
                 const e = -sH[k]
-                if (e < 22 || e > 56 || dH[k] <= 0.04 || dH[k] >= 0.5) {
+                // The line of shrubs behind the dune sand.
+                const edge = 15 + DUNE_SAND * dH[k]
+                if (dH[k] <= 0.05 || e < edge + 1 || e > edge + 20) {
                     continue
                 }
                 const px = MAP.minX + c * CELL + vrng.range(-3, 3)

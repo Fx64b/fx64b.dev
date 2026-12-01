@@ -36,7 +36,8 @@ export interface Relief {
     /** 1 where the ground can change, 0 in and near the holes and on the
      *  flat ground of the buildings. On the island grid. */
     free: Heightfield
-    /** Dune sand: 0 = none, 1 = the crest of a dune. On the island grid. */
+    /** Dune sand: 0 = none, 1 = the sand goes far inland. A smooth field
+     *  on the island grid. */
     dune: Heightfield
 }
 
@@ -296,11 +297,15 @@ export function shapeLand(
     const trail = SUMMIT_TRAIL.map(([x, z]) => ({ x, z }))
     for (let i = 0; i < n; i++) {
         const e = -sdH[i]
-        if (e <= 10) {
+        if (e <= 0) {
             continue
         }
         const m = moH[i]
-        const low = e < 50 && m < 1 && clH[i] < 0.35 && h[i] < 4.2
+        // The dunes go out in a smooth way toward the cliffs, the high
+        // ground and the hills: no hard limit, so the edge of the sand is
+        // a soft line.
+        const low =
+            e < 64 && m < 3 && clH[i] < 0.35 && h[i] < 4.4 && free[i] > 0
         if (m <= 22 && !low) {
             continue
         }
@@ -324,20 +329,20 @@ export function shapeLand(
                     smoothstep(64, 900, lineDistance2(trail, x, z))
             }
         } else {
-            // Dunes behind the beaches of the low coast.
-            const band = smoothstep(10, 22, e) * (1 - smoothstep(26, 50, e))
-            const wave =
-                0.5 +
-                0.5 * duneNoise(x / 34, z / 34) +
-                0.25 * duneNoise(x / 13 + 5, z / 13)
-            const w =
-                band *
-                (wave < 0 ? 0 : wave > 1 ? 1 : wave) *
+            // Dunes behind the beaches of the low coast. `sand` is how far
+            // the dune sand goes inland here: a slow wave along the coast.
+            const slow = 0.55 + 0.6 * duneNoise(x / 70, z / 70)
+            const sand =
+                (slow < 0 ? 0 : slow > 1 ? 1 : slow) *
                 (1 - clH[i] / 0.35) *
+                (1 - smoothstep(3, 4.4, h[i])) *
+                (1 - smoothstep(0.2, 3, m)) *
                 f
-            if (w > 0) {
-                h[i] += 1.7 * w
-                dune[i] = w
+            if (sand > 0) {
+                dune[i] = sand
+                const band = smoothstep(10, 22, e) * (1 - smoothstep(26, 50, e))
+                const wave = 0.7 + 0.45 * duneNoise(x / 13 + 5, z / 13)
+                h[i] += 1.7 * band * sand * (wave < 0 ? 0 : wave)
             }
         }
     }
