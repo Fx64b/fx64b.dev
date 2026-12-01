@@ -6,6 +6,7 @@ import * as THREE from 'three'
 
 import { createGround as createCourseGround } from '../course'
 import { type HoleData, SURFACE_IDS, type Vec3 } from '../shared/hole'
+import type { IslandData } from '../shared/island'
 import {
     type Atmosphere,
     createAtmosphere,
@@ -92,7 +93,20 @@ export interface Renderer {
     readonly camera: THREE.PerspectiveCamera
     /** Draw calls and triangles of the last frame. */
     stats(): RenderStats
+
+    // --- Island (Resort). STUBS: the render agent implements these.
+    /** Build the island scene once. setHole then only moves the golf
+     *  detail to that hole of the island; it does not rebuild the island. */
+    setIsland(island: IslandData): void
+    /** 'explore': first-person walking camera (setWalkView), tee markers of
+     *  all holes visible. 'golf': the golf cameras of the current hole. */
+    setMode(mode: RenderMode): void
+    /** The walking camera: eye position (feet + eye height already added),
+     *  yaw atan2(dz, dx) of the view direction, pitch in rad (up > 0). */
+    setWalkView(eye: Vec3, yaw: number, pitch: number): void
 }
+
+export type RenderMode = 'explore' | 'golf'
 
 interface World {
     terrain: Terrain
@@ -425,6 +439,15 @@ export function createRenderer(
         camera,
         setHole(h) {
             build(h)
+        },
+        setIsland() {
+            // Stub.
+        },
+        setMode() {
+            // Stub.
+        },
+        setWalkView() {
+            // Stub.
         },
         setQuality(q) {
             if (q === quality) {
