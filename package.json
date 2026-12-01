@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "vite-react-ssg dev",
-    "build": "pnpm build:game && pnpm build:fairway && vite-react-ssg build",
+    "build": "pnpm build:game && pnpm build:fairway && pnpm build:resort && vite-react-ssg build",
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -20,7 +20,9 @@
     "dev:game": "vite -c games/thornwick/vite.config.ts",
     "build:fairway": "tsc -p games/fairway && vite build -c games/fairway/vite.config.ts",
     "dev:fairway": "vite -c games/fairway/vite.config.ts",
-    "predev": "pnpm build:game && pnpm build:fairway"
+    "build:resort": "tsc -p games/resort && vite build -c games/resort/vite.config.ts",
+    "dev:resort": "vite -c games/resort/vite.config.ts",
+    "predev": "pnpm build:game && pnpm build:fairway && pnpm build:resort"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

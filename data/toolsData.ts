@@ -83,6 +83,15 @@ const toolsData: Tool[] = [
         tags: ['game', 'golf', 'daily', 'sports', '3d'],
         wide: true,
     },
+    {
+        slug: 'resort',
+        title: 'Resort',
+        description:
+            'A tropical island resort to explore in first person, with a 9-hole golf course over beaches, cliffs and open sea',
+        category: 'games',
+        tags: ['game', 'golf', 'island', 'sports', '3d', 'explore'],
+        wide: true,
+    },
 ]
 
 export default toolsData
