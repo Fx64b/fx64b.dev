@@ -1,5 +1,5 @@
 /*
- * Fairway: page, HUD and menus. Calm, warm and quiet: the scene is the hero.
+ * Resort: page, HUDs and menus. Calm, warm and quiet: the scene is the hero.
  * All colours are tokens on :root. The scene is always a bright afternoon,
  * so the UI keeps a single light theme.
  */
@@ -216,8 +216,8 @@ body {
 }
 
 .fw-hole-title {
-    /* Room for the sound toggle. */
-    padding-right: 28px;
+    /* Room for the menu and sound buttons. */
+    padding-right: 56px;
     font-size: 15px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
@@ -911,7 +911,6 @@ body {
 }
 
 .fw-btn:focus-visible,
-.fw-input:focus-visible,
 .fw-how summary:focus-visible {
     outline: 2px solid var(--fw-accent-ring);
     outline-offset: 2px;
@@ -975,32 +974,6 @@ body {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 10px;
-}
-
-.fw-input {
-    box-sizing: border-box;
-    flex: 1;
-    min-width: 0;
-    height: 46px;
-    margin: 0;
-    padding: 0 14px;
-    border: 0;
-    border-radius: 12px;
-    background: var(--fw-well);
-    box-shadow: inset 0 0 0 1px var(--fw-hairline);
-    color: var(--fw-ink);
-    font: inherit;
-    font-size: 16px;
-    outline: none;
-    transition: box-shadow 140ms ease;
-}
-
-.fw-input::placeholder {
-    color: var(--fw-ink-faint);
-}
-
-.fw-input:focus {
-    box-shadow: inset 0 0 0 1.5px var(--fw-accent);
 }
 
 /* Title */
@@ -1095,16 +1068,6 @@ body {
 .fw-today-score strong {
     font-size: 19px;
     font-weight: 650;
-}
-
-.fw-seed {
-    display: flex;
-    gap: 8px;
-    margin: 0;
-}
-
-.fw-seed .fw-btn {
-    padding: 0 18px;
 }
 
 .fw-how {
@@ -1422,6 +1385,878 @@ body {
     color: var(--fw-accent);
 }
 
+/* --- Golf HUD additions ------------------------------------------------------ */
+
+.fw-hole-name {
+    margin-top: -2px;
+    color: var(--fw-ink-soft);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.fw-hole-ctx {
+    justify-self: start;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--fw-accent-soft);
+    color: var(--fw-accent);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.fw-hole-menu {
+    position: absolute;
+    top: 5px;
+    right: 33px;
+    width: 28px;
+    height: 28px;
+    color: var(--fw-ink-soft);
+    pointer-events: auto;
+}
+
+.fw-hole-menu::after {
+    position: absolute;
+    inset: -5px;
+    content: '';
+}
+
+.fw-hole-menu svg {
+    width: 18px;
+    height: 18px;
+}
+
+/* --- Explore HUD ------------------------------------------------------------- */
+
+.rs-explore {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    color: var(--fw-ink);
+    font-family: var(--fw-font);
+    font-size: 14px;
+    line-height: 1.25;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    transition: opacity 240ms ease;
+}
+
+.rs-explore[data-hidden] {
+    opacity: 0;
+}
+
+.rs-explore[data-hidden] * {
+    pointer-events: none !important;
+}
+
+.rs-place {
+    position: absolute;
+    top: var(--fw-edge-t);
+    left: var(--fw-edge-l);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: min(320px, calc(100% - 2 * var(--fw-edge) - 110px));
+    padding: 9px 8px 10px 14px;
+}
+
+.rs-place-text {
+    display: grid;
+    flex: 1;
+    gap: 3px;
+    min-width: 0;
+}
+
+.rs-place-name {
+    overflow: hidden;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rs-place-sub {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--fw-ink-soft);
+    font-size: 12.5px;
+    white-space: nowrap;
+}
+
+.rs-place-icon {
+    width: 14px;
+    height: 14px;
+    color: var(--fw-ink-faint);
+}
+
+.rs-hud-btn {
+    width: 34px;
+    height: 34px;
+    color: var(--fw-ink-soft);
+    pointer-events: auto;
+}
+
+.rs-hud-btn svg {
+    width: 19px;
+    height: 19px;
+}
+
+.rs-hud-btn:focus-visible,
+.rs-map-btn:focus-visible,
+.rs-run:focus-visible,
+.fw-hole-menu:focus-visible {
+    outline: 2px solid var(--fw-accent-ring);
+    outline-offset: 1px;
+}
+
+/* Compass strip, top centre */
+
+.rs-compass {
+    position: absolute;
+    top: var(--fw-edge-t);
+    left: 50%;
+    overflow: hidden;
+    width: 216px;
+    height: 30px;
+    border-radius: 999px;
+    transform: translateX(-50%);
+    -webkit-mask-image: linear-gradient(
+        90deg,
+        transparent,
+        #000 22%,
+        #000 78%,
+        transparent
+    );
+    mask-image: linear-gradient(
+        90deg,
+        transparent,
+        #000 22%,
+        #000 78%,
+        transparent
+    );
+}
+
+.rs-compass-strip {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    height: 100%;
+    will-change: transform;
+}
+
+.rs-compass-pt,
+.rs-compass-tick {
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+}
+
+.rs-compass-pt {
+    color: var(--fw-ink-soft);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.rs-compass-pt[data-cardinal] {
+    color: var(--fw-ink);
+    font-size: 13px;
+}
+
+.rs-compass-tick {
+    width: 1px;
+    height: 7px;
+    background: var(--fw-ink-faint);
+    opacity: 0.6;
+}
+
+.rs-compass-mark {
+    position: absolute;
+    bottom: 2px;
+    left: 50%;
+    width: 0;
+    height: 0;
+    margin-left: -4px;
+    border-right: 4px solid transparent;
+    border-bottom: 5px solid var(--fw-accent);
+    border-left: 4px solid transparent;
+}
+
+/* Map button, top right */
+
+.rs-map-btn {
+    appearance: none;
+    position: absolute;
+    top: var(--fw-edge-t);
+    right: var(--fw-edge-r);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 44px;
+    margin: 0;
+    padding: 0 10px 0 13px;
+    color: var(--fw-ink);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.rs-map-btn svg {
+    width: 19px;
+    height: 19px;
+    color: var(--fw-ink-soft);
+}
+
+.rs-map-btn:hover {
+    background: var(--fw-panel-hover);
+}
+
+.rs-kbd {
+    display: inline-grid;
+    place-items: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    box-sizing: border-box;
+    border-radius: 6px;
+    background: var(--fw-tint);
+    box-shadow: inset 0 -1px 0 var(--fw-hairline);
+    color: var(--fw-ink-soft);
+    font-family: var(--fw-font);
+    font-size: 11.5px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.fw-btn-primary .rs-kbd {
+    background: rgba(255, 255, 255, 0.2);
+    box-shadow: none;
+    color: var(--fw-accent-ink);
+}
+
+.rs-explore[data-touch] .rs-kbd {
+    display: none;
+}
+
+/* Tee prompt, bottom centre */
+
+.rs-tee {
+    position: absolute;
+    bottom: var(--fw-edge-b);
+    left: 50%;
+    display: grid;
+    gap: 4px;
+    width: min(380px, calc(100% - 2 * var(--fw-edge)));
+    padding: 14px 16px 16px;
+    border-radius: 18px;
+    text-align: center;
+    transform: translateX(-50%);
+    pointer-events: auto;
+    animation: rs-rise-in 260ms ease-out both;
+}
+
+.rs-tee-title {
+    margin: 2px 0 0;
+    font-size: 19px;
+    font-weight: 650;
+    letter-spacing: -0.012em;
+}
+
+.rs-tee-facts {
+    margin: 0 0 8px;
+    color: var(--fw-ink-soft);
+    font-size: 14px;
+}
+
+.rs-tee-actions {
+    display: grid;
+    gap: 8px;
+}
+
+.rs-tee-actions .fw-btn {
+    width: 100%;
+}
+
+/* The walk hint sits above the tee prompt area. */
+.rs-walk-hint {
+    bottom: calc(var(--fw-edge-b) + 12px);
+    max-width: min(640px, calc(100% - 2 * var(--fw-edge)));
+}
+
+.rs-walk-hint .fw-hint-text {
+    white-space: normal;
+}
+
+.rs-explore[data-tee] .rs-walk-hint,
+.rs-explore[data-locked] .rs-walk-hint {
+    display: none;
+}
+
+/* Touch: joystick and run toggle */
+
+.rs-stick {
+    position: absolute;
+    bottom: calc(var(--fw-edge-b) + 20px);
+    left: calc(var(--fw-edge-l) + 20px);
+    display: none;
+    width: 112px;
+    height: 112px;
+    box-sizing: border-box;
+    border: 1.5px solid rgba(255, 255, 255, 0.7);
+    border-radius: 50%;
+    background: rgba(250, 247, 241, 0.18);
+    box-shadow: 0 4px 18px rgba(48, 38, 22, 0.12);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    opacity: 0.5;
+}
+
+.rs-explore[data-touch] .rs-stick {
+    display: block;
+}
+
+/* Active: centred on the finger (left and top are set inline). */
+.rs-stick[data-active] {
+    bottom: auto;
+    margin: -56px 0 0 -56px;
+    opacity: 1;
+}
+
+.rs-stick-knob {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 46px;
+    height: 46px;
+    margin: -23px 0 0 -23px;
+    border-radius: 50%;
+    background: var(--fw-panel);
+    box-shadow: var(--fw-shadow);
+    will-change: transform;
+}
+
+.rs-run {
+    appearance: none;
+    position: absolute;
+    right: var(--fw-edge-r);
+    bottom: calc(var(--fw-edge-b) + 6px);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    width: 66px;
+    height: 66px;
+    margin: 0;
+    padding: 0;
+    border-radius: 50%;
+    color: var(--fw-ink-soft);
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    pointer-events: auto;
+    touch-action: manipulation;
+}
+
+.rs-run svg {
+    width: 22px;
+    height: 22px;
+}
+
+.rs-run[aria-pressed='true'] {
+    background: var(--fw-accent);
+    color: var(--fw-accent-ink);
+}
+
+.rs-explore[data-touch] .rs-run {
+    display: flex;
+}
+
+/* With the tee prompt up, the touch run toggle moves out of its way and
+ * the resting joystick ring hides (a thumb above the card still walks). */
+.rs-explore[data-touch][data-tee] .rs-run {
+    bottom: calc(var(--fw-edge-b) + 176px);
+}
+
+.rs-explore[data-touch][data-tee] .rs-stick:not([data-active]) {
+    display: none;
+}
+
+/* --- Fade -------------------------------------------------------------------- */
+
+.rs-fade {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    background: #f3eee4;
+    opacity: 0;
+    pointer-events: none;
+    transition-property: opacity;
+    transition-timing-function: ease-in-out;
+}
+
+.rs-fade[data-on] {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+/* --- Title, pause and cards ------------------------------------------------------ */
+
+.fw-title-card .fw-today-num {
+    font-size: 17px;
+    letter-spacing: -0.01em;
+}
+
+.fw-title-card .fw-today-hole {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+}
+
+.rs-title-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+    margin-top: -8px;
+}
+
+.rs-btn-wide {
+    flex-wrap: wrap;
+    gap: 2px 7px;
+    height: auto;
+    min-height: 46px;
+    padding: 8px 12px;
+}
+
+.rs-btn-note {
+    flex-basis: 100%;
+    color: var(--fw-ink-soft);
+    font-size: 12px;
+    font-weight: 500;
+    text-align: center;
+}
+
+.rs-pause-card {
+    gap: 14px;
+}
+
+.rs-pause-head {
+    display: grid;
+    gap: 4px;
+    text-align: center;
+}
+
+.rs-pause-head .fw-result-main {
+    justify-content: center;
+    margin-top: 4px;
+}
+
+.rs-menu {
+    display: grid;
+    gap: 8px;
+}
+
+.rs-settings {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--fw-hairline);
+}
+
+.rs-switch {
+    justify-content: flex-start;
+    gap: 8px;
+    height: 42px;
+    padding: 0 12px;
+    font-size: 14px;
+}
+
+.rs-switch-label {
+    flex: 1;
+    text-align: left;
+}
+
+.rs-switch-state {
+    color: var(--fw-ink-faint);
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.rs-switch[aria-pressed='true'] .rs-switch-state {
+    color: var(--fw-accent);
+}
+
+.rs-switch[aria-pressed='false'] svg {
+    opacity: 0.45;
+}
+
+.rs-confirm-card {
+    gap: 12px;
+    text-align: center;
+}
+
+.rs-confirm-card p {
+    margin: 0;
+}
+
+.rs-next-hole {
+    margin: 0;
+    font-size: 14px;
+    text-align: center;
+}
+
+.rs-round-note {
+    margin: -4px 0 0;
+    font-size: 13.5px;
+    text-align: center;
+}
+
+.rs-holes .fw-archive-date {
+    font-weight: 600;
+}
+
+.rs-holes .fw-archive-score svg {
+    width: 16px;
+    height: 16px;
+    margin-left: 4px;
+    color: var(--fw-ink-faint);
+}
+
+/* Scorecard */
+
+.rs-card-wrap {
+    overflow-x: auto;
+    margin: 0 -4px;
+    padding: 2px 4px;
+}
+
+.rs-card {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.rs-card th,
+.rs-card td {
+    min-width: 22px;
+    padding: 5px 2px;
+}
+
+.rs-card th[scope='row'] {
+    width: 46px;
+    padding-right: 6px;
+    color: var(--fw-ink-soft);
+    font-size: 11.5px;
+    font-weight: 600;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.rs-card thead th {
+    color: var(--fw-ink-soft);
+    font-size: 11.5px;
+    font-weight: 700;
+    border-bottom: 1px solid var(--fw-hairline);
+}
+
+.rs-card tbody tr:first-child td {
+    color: var(--fw-ink-soft);
+}
+
+.rs-card-diff td {
+    color: var(--fw-ink-faint);
+    font-size: 11.5px;
+}
+
+.rs-card [data-current] {
+    background: var(--fw-accent-soft);
+}
+
+.rs-card thead [data-current] {
+    border-radius: 6px 6px 0 0;
+    color: var(--fw-accent);
+}
+
+.rs-card-diff [data-current] {
+    border-radius: 0 0 6px 6px;
+}
+
+.rs-card .rs-card-total {
+    width: 34px;
+    padding-left: 6px;
+    border-left: 1px solid var(--fw-hairline);
+    color: var(--fw-ink);
+    font-weight: 700;
+}
+
+.rs-mark {
+    display: inline-grid;
+    place-items: center;
+    width: 21px;
+    height: 21px;
+    box-sizing: border-box;
+    font-weight: 650;
+}
+
+.rs-mark[data-mark='birdie'] {
+    border: 1.5px solid var(--fw-accent);
+    border-radius: 50%;
+    color: var(--fw-accent);
+}
+
+.rs-mark[data-mark='eagle'] {
+    border: 1.5px solid var(--fw-accent);
+    border-radius: 50%;
+    background: var(--fw-accent);
+    color: var(--fw-accent-ink);
+}
+
+.rs-mark[data-mark='bogey'] {
+    border: 1.5px solid var(--fw-ink-faint);
+    border-radius: 4px;
+}
+
+.rs-mark[data-mark='double'] {
+    border: 1.5px solid var(--fw-ink-soft);
+    border-radius: 4px;
+    background: var(--fw-tint);
+}
+
+/* --- Island map ------------------------------------------------------------- */
+
+.fw-screens[data-screen='map'] {
+    padding: calc(10px + env(safe-area-inset-top, 0px))
+        calc(10px + env(safe-area-inset-right, 0px))
+        calc(10px + env(safe-area-inset-bottom, 0px))
+        calc(10px + env(safe-area-inset-left, 0px));
+}
+
+.rs-map-card {
+    gap: 10px;
+    width: min(860px, 100%);
+    padding: 16px 14px 12px;
+}
+
+/* The aspect ratio of the island is set inline. */
+.rs-map {
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+    min-height: 200px;
+    max-height: calc(100dvh - 150px);
+    border-radius: 14px;
+    background: #a7d3e2;
+    box-shadow: inset 0 0 0 1px var(--fw-hairline);
+    touch-action: none;
+}
+
+.rs-map-stage {
+    position: absolute;
+    inset: 0;
+    transform-origin: 0 0;
+}
+
+.rs-map-zoom {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    display: grid;
+    gap: 6px;
+}
+
+.rs-map-zoom-btn {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    margin: 0;
+    padding: 0;
+    color: var(--fw-ink);
+    font: inherit;
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.rs-map-zoom-btn:disabled {
+    color: var(--fw-ink-faint);
+    cursor: default;
+}
+
+.rs-map-zoom-btn:focus-visible {
+    outline: 2px solid var(--fw-accent-ring);
+    outline-offset: 2px;
+}
+
+.rs-map-canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+}
+
+.rs-map-layer {
+    position: absolute;
+    inset: 0;
+}
+
+.rs-map-hole,
+.rs-map-mark {
+    appearance: none;
+    position: absolute;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font: inherit;
+    cursor: pointer;
+    transform: translate(-50%, -50%);
+}
+
+.rs-map-hole {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--fw-card);
+    box-shadow:
+        0 0 0 1.5px var(--fw-accent),
+        0 2px 6px rgba(40, 30, 15, 0.25);
+    color: var(--fw-accent);
+    font-size: 13px;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    /* The same size on screen at every zoom. */
+    transform: translate(-50%, -50%) scale(var(--rs-map-k, 1));
+}
+
+/* A larger touch target than the badge. */
+.rs-map-hole::after,
+.rs-map-dot::after {
+    position: absolute;
+    inset: -9px;
+    content: '';
+}
+
+.rs-map-hole:hover {
+    background: var(--fw-accent);
+    color: var(--fw-accent-ink);
+}
+
+.rs-map-mark {
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    background: none;
+    transform: translate(-50%, -5px) scale(var(--rs-map-k, 1));
+    transform-origin: 50% 5px;
+}
+
+.rs-map-dot {
+    position: relative;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--fw-ink);
+    box-shadow: 0 0 0 2px #fbf8f1;
+}
+
+.rs-map-label {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(251, 248, 241, 0.86);
+    color: var(--fw-ink);
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.rs-map-mark:hover .rs-map-dot {
+    background: var(--fw-accent);
+}
+
+.rs-map-hole:focus-visible,
+.rs-map-mark:focus-visible {
+    outline: 2px solid var(--fw-accent-ring);
+    outline-offset: 3px;
+    border-radius: 8px;
+}
+
+.rs-map[data-view-only] .rs-map-hole,
+.rs-map[data-view-only] .rs-map-mark {
+    cursor: default;
+}
+
+.rs-map-player {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+}
+
+.rs-map-player::before {
+    position: absolute;
+    top: -11px;
+    left: -8px;
+    width: 16px;
+    height: 20px;
+    background: var(--fw-accent);
+    clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%);
+    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3));
+    content: '';
+}
+
+.rs-map-player::after {
+    position: absolute;
+    top: -16px;
+    left: -16px;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: rgba(166, 93, 56, 0.18);
+    content: '';
+    animation: rs-pulse 2.2s ease-out infinite;
+}
+
+.rs-map-note {
+    margin: 0;
+    font-size: 13px;
+    text-align: center;
+}
+
+@keyframes rs-rise-in {
+    from {
+        opacity: 0;
+        transform: translate(-50%, 8px);
+    }
+}
+
+@keyframes rs-pulse {
+    from {
+        transform: scale(0.6);
+        opacity: 1;
+    }
+    to {
+        transform: scale(1.4);
+        opacity: 0;
+    }
+}
+
 /* --- Motion ---------------------------------------------------------------- */
 
 @keyframes fw-fade-in {
@@ -1439,6 +2274,7 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
     .fw-hud *,
+    .rs-explore *,
     .fw-screens,
     .fw-screens * {
         animation: none !important;
@@ -1604,4 +2440,49 @@ body {
 
 .fw-swing:has(.fw-pad[data-cancel-armed]) .fw-meter {
     opacity: 0.35;
+}
+
+/* --- Explore HUD on phones -------------------------------------------------------- */
+
+@media (max-width: 520px) {
+    .rs-compass {
+        top: calc(var(--fw-edge-t) + 58px);
+        left: var(--fw-edge-l);
+        width: 150px;
+        transform: none;
+    }
+
+    .rs-map-btn span:not(.rs-kbd) {
+        display: none;
+    }
+
+    .rs-map-btn {
+        width: 44px;
+        padding: 0;
+        justify-content: center;
+    }
+
+    .rs-place {
+        max-width: calc(100% - 2 * var(--fw-edge) - 56px);
+    }
+
+    .rs-title-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .rs-map-card {
+        padding: 12px 10px 10px;
+    }
+
+    .rs-card th,
+    .rs-card td {
+        min-width: 0;
+        padding: 4px 1px;
+        font-size: 12px;
+    }
+
+    .rs-mark {
+        width: 19px;
+        height: 19px;
+    }
 }

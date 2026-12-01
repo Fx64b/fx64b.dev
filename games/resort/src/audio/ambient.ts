@@ -1,4 +1,4 @@
-// The ambient bed: wind, leaves and far birds. All of it is generated; the
+// The ambient bed: wind, leaves and birds of a tropical island. All of it is generated; the
 // events are random, so nothing repeats as a loop. `tick` schedules what is
 // due, so the bed pauses with the audio clock and renders offline too.
 import { type Rand, noiseBuffer } from './fx'
@@ -41,7 +41,7 @@ export function windParams(
  * Six seconds of soft (pink) stereo noise. The end is cross-faded into the
  * start, so the loop has no click.
  */
-function windBuffer(ctx: BaseAudioContext, rand: Rand): AudioBuffer {
+export function pinkNoiseLoop(ctx: BaseAudioContext, rand: Rand): AudioBuffer {
     const rate = ctx.sampleRate
     const n = Math.floor(rate * 6)
     const fade = Math.floor(rate * 0.25)
@@ -71,7 +71,7 @@ function windBuffer(ctx: BaseAudioContext, rand: Rand): AudioBuffer {
     return buf
 }
 
-type BirdKind = 'tit' | 'song' | 'chirp' | 'dove'
+type BirdKind = 'tit' | 'song' | 'chirp' | 'dove' | 'koel' | 'parrot'
 
 export function createAmbient(
     ctx: BaseAudioContext,
@@ -82,7 +82,7 @@ export function createAmbient(
     const range = (a: number, b: number): number => a + (b - a) * rand()
 
     // --- Wind ----------------------------------------------------------
-    const buffer = windBuffer(ctx, rand)
+    const buffer = pinkNoiseLoop(ctx, rand)
     const sources: AudioBufferSourceNode[] = []
     function loop(rate: number): AudioBufferSourceNode {
         const s = ctx.createBufferSource()
@@ -197,9 +197,11 @@ export function createAmbient(
         f1: number,
         dur: number,
         gain: number,
-        fMid?: number
+        fMid?: number,
+        type: OscillatorType = 'sine'
     ): void {
         const osc = ctx.createOscillator()
+        osc.type = type
         osc.frequency.setValueAtTime(f0, t)
         if (fMid) {
             osc.frequency.exponentialRampToValueAtTime(fMid, t + dur * 0.45)
@@ -265,8 +267,52 @@ export function createAmbient(
                 note(voice, at, f, f * 1.08, 0.075, level * 0.8, top)
                 at += range(0.11, 0.26)
             }
+        } else if (kind === 'koel') {
+            // A tropical cuckoo: a two-part whistle "ko-el", again and
+            // again, each call a little higher.
+            let f = range(900, 1150)
+            const reps = 3 + Math.floor(rand() * 3)
+            for (let i = 0; i < reps; i++) {
+                note(voice, at, f, f * 1.05, 0.16, level * 1.2)
+                note(voice, at + 0.2, f * 1.12, f * 1.42, 0.32, level * 1.3)
+                at += range(0.75, 0.95)
+                f *= range(1.03, 1.07)
+            }
+        } else if (kind === 'parrot') {
+            // A parrot far off in the trees: one or two short, rough calls.
+            const calls = 1 + Math.floor(rand() * 2)
+            const rough = ctx.createBiquadFilter()
+            rough.type = 'bandpass'
+            rough.frequency.value = range(1800, 2400)
+            rough.Q.value = 2.5
+            rough.connect(voice)
+            for (let i = 0; i < calls; i++) {
+                const f = range(700, 900)
+                const dur = range(0.14, 0.22)
+                note(
+                    rough,
+                    at,
+                    f,
+                    f * 0.8,
+                    dur,
+                    level * 1.6,
+                    f * 1.35,
+                    'sawtooth'
+                )
+                note(
+                    rough,
+                    at,
+                    f * 1.5,
+                    f * 1.2,
+                    dur,
+                    level * 0.7,
+                    f * 2,
+                    'square'
+                )
+                at += dur + range(0.18, 0.35)
+            }
         } else {
-            // A wood pigeon far away: low, round, unhurried.
+            // A dove far away: low, round, unhurried.
             const f = range(430, 500)
             const shape = [
                 [0.3, 1, 0.12],
@@ -293,7 +339,17 @@ export function createAmbient(
 
     function pickBird(): BirdKind {
         const r = rand()
-        return r < 0.3 ? 'tit' : r < 0.62 ? 'song' : r < 0.88 ? 'chirp' : 'dove'
+        return r < 0.12
+            ? 'tit'
+            : r < 0.34
+              ? 'song'
+              : r < 0.54
+                ? 'chirp'
+                : r < 0.68
+                  ? 'dove'
+                  : r < 0.88
+                    ? 'koel'
+                    : 'parrot'
     }
 
     return {

@@ -1,6 +1,5 @@
 // Display formatting for the UI. The game passes SI units (metres, m/s);
 // everything shown to the player is converted here: yards and km/h.
-import { dailySeed, parseDateSeed } from '../course/seed'
 import { mToYd, msToKmh } from '../physics/units'
 import type { SurfaceId } from '../shared/hole'
 
@@ -88,41 +87,55 @@ export function plural(n: number, one: string, many = `${one}s`): string {
     return `${n} ${n === 1 ? one : many}`
 }
 
-interface ShareData {
-    /** Daily hole number; 0 or less for a random or custom seed. */
-    number: number
-    seed: string
+/** Putts, penalties and bunkers: "2 putts, no penalties". */
+function shotSummary(putts: number, penalties: number, bunkers: number) {
+    const parts = [plural(putts, 'putt')]
+    parts.push(
+        penalties === 0
+            ? 'no penalties'
+            : plural(penalties, 'penalty', 'penalties')
+    )
+    if (bunkers > 0) {
+        parts.push(plural(bunkers, 'bunker'))
+    }
+    return parts.join(', ')
+}
+
+export interface DailyShareData {
+    /** Day number of the challenge (see dailyNumber). */
+    day: number
+    /** Island hole number (1..9). */
+    hole: number
     strokes: number
     par: number
     putts: number
     penalties: number
     bunkers: number
-    /** Optional link appended as a last line. */
-    url?: string
 }
 
-/** The share text:
- *  "Resort #12 - 4 (par 4)"
- *  "Par - 2 putts, no penalties" */
-export function shareText(d: ShareData): string {
-    const head =
-        d.number > 0
-            ? `Resort #${d.number} - ${d.strokes} (par ${d.par})`
-            : `Resort seed "${d.seed}" - ${d.strokes} (par ${d.par})`
-    const parts = [plural(d.putts, 'putt')]
-    parts.push(
-        d.penalties === 0
-            ? 'no penalties'
-            : plural(d.penalties, 'penalty', 'penalties')
-    )
-    if (d.bunkers > 0) {
-        parts.push(plural(d.bunkers, 'bunker'))
-    }
-    const lines = [head, `${scoreName(d.strokes, d.par)} - ${parts.join(', ')}`]
-    if (d.url) {
-        lines.push(d.url)
-    }
-    return lines.join('\n')
+/** The share text of a daily challenge:
+ *  "Resort #12, hole 4 - 3 (par 3)"
+ *  "Birdie - 1 putt, no penalties" */
+export function dailyShareText(d: DailyShareData): string {
+    return [
+        `Resort #${d.day}, hole ${d.hole} - ${d.strokes} (par ${d.par})`,
+        `${scoreName(d.strokes, d.par)} - ${shotSummary(d.putts, d.penalties, d.bunkers)}`,
+    ].join('\n')
+}
+
+/** The share text of a 9-hole round:
+ *  "Resort 9 holes - 38 (par 36, +2)"
+ *  "4 3 5 4 4 3 5 4 6" */
+export function roundShareText(
+    strokes: readonly number[],
+    pars: readonly number[]
+) {
+    const total = strokes.reduce((a, b) => a + b, 0)
+    const par = pars.reduce((a, b) => a + b, 0)
+    return [
+        `Resort 9 holes - ${total} (par ${par}, ${formatToPar(total - par, true)})`,
+        strokes.join(' '),
+    ].join('\n')
 }
 
 // --- Dates (UTC, YYYY-MM-DD) -------------------------------------------------
@@ -166,9 +179,41 @@ const MONTHS_LONG = [
     'December',
 ]
 
-/** Today's date in UTC, as a date seed (YYYY-MM-DD). */
+/** The first day of the daily challenge. */
+export const LAUNCH_DATE = '2026-12-01'
+
+/** A UTC date as YYYY-MM-DD. */
+export function isoDate(d: Date): string {
+    return d.toISOString().slice(0, 10)
+}
+
+/** Today's date in UTC (YYYY-MM-DD). */
 export function todayUtc(now: Date = new Date()): string {
-    return dailySeed(now)
+    return isoDate(now)
+}
+
+/** The date for 'YYYY-MM-DD' (midnight UTC), or null if it is not a real
+ *  date. */
+export function parseDate(iso: string): Date | null {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+    if (!m) {
+        return null
+    }
+    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
+    return isoDate(d) === iso ? d : null
+}
+
+/** Day number of the daily challenge: 1 on LAUNCH_DATE. */
+export function dailyNumber(iso: string): number {
+    const d = parseDate(iso)
+    const start = parseDate(LAUNCH_DATE) as Date
+    if (!d) {
+        return 1
+    }
+    return Math.max(
+        1,
+        Math.round((d.getTime() - start.getTime()) / 86400000) + 1
+    )
 }
 
 /** "Fri 27 Nov" (short) or "Friday, 27 November 2026" (long). */
@@ -176,7 +221,7 @@ export function formatDate(
     iso: string,
     style: 'short' | 'long' = 'short'
 ): string {
-    const d = parseDateSeed(iso)
+    const d = parseDate(iso)
     if (!d) {
         throw new Error(`Not a date: ${iso}`)
     }

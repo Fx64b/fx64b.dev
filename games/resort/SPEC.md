@@ -1,38 +1,63 @@
-# Fairway - game spec
+# Resort - game spec
 
-A daily golf game in the browser. One full-size hole per day, played in first
-person. The physics are realistic. The interface gives only a little help.
+A golf resort on a tropical island, in the browser. The player walks over
+one fixed, original island in first person and plays its nine holes: a
+9-hole round, practice on one hole, or a daily challenge. The golf is the
+same as in Fairway: realistic physics, and the interface gives only a
+little help.
 
 ## 1. Decisions
 
 | Topic            | Decision                                                                          |
 | ---------------- | --------------------------------------------------------------------------------- |
-| Holes per day    | One                                                                               |
+| World            | One fixed island (about 2.5 km long) with a fixed 9-hole course                   |
+| Getting around   | First-person walking; fast travel from the island map                             |
+| Golf modes       | 9-hole round with a scorecard, practice on one hole, daily challenge              |
 | Visual style     | Clean realism without much detail. Cozy and calm, not low poly.                   |
 | Power above 100% | Capped at 100%                                                                    |
-| Power feedback   | A small meter                                                                     |
 | Shot shape       | Straight shots only. Only the wind curves the ball.                               |
 | Units shown      | Yards for distance, km/h for speed                                                |
 | Units in code    | SI only (metres, m/s, kg, rad/s). Convert only at the edges (`physics/units.ts`). |
-| Headings         | Radians from +x toward +z, `atan2(dz, dx)`. y is up.                              |
-| Name             | Fairway                                                                           |
-| Difficulty       | Random, from the seed                                                             |
-| Location         | `games/fairway`, built into `public/games/`, embedded on fx64b.dev like Thornwick |
+| Headings         | Radians from +x toward +z, `atan2(dz, dx)`. y is up. North on the map is -z.      |
+| World frame      | One frame for the whole island. Holes are NOT at the origin and NOT along +z.     |
+| Phones           | Touch controls for walking and golf; the low render tier by default               |
+| Location         | `games/resort`, built into `public/games/`, embedded on fx64b.dev                 |
 
 ## 2. Core loop
 
-1. The date (UTC, `YYYY-MM-DD`) is the seed. The seed gives one hole.
-2. The player starts at the tee in first person. The game picks a club and
-   aims down the hole (see 3).
-3. The player changes the club or the aim if they like, then holds and
-   releases to hit.
-4. The camera flies with the ball. When the ball stops, the camera glides to
-   the ball for the next shot.
-5. Repeat until the ball is in the cup, or 12 strokes (the player picks up).
-   The score is strokes against par.
-6. The result can be shared as a short text.
+1. The title screen shows over the island: Explore the island, Play 9
+   holes, Practice a hole, and today's daily challenge.
+2. On the island the player walks. A calm HUD shows the place, the heading
+   and a map button.
+3. When the player stands in a tee box, a prompt shows the hole ("Hole 4 -
+   Island Green - Par 3 - 152 yd") with "Play hole", and on the first tee
+   also "Start 9-hole round".
+4. A hole plays as in Fairway: aim, pick a club, hold and release, the
+   camera flies with the ball, then glides to it for the next shot.
+5. After the hole the game shows a card (scorecard, practice result or
+   daily result). "Back to the island" puts the player beside the green,
+   facing the next tee.
+6. Every jump (fast travel, the start of a hole, the way back) runs under
+   a short fade, never a hard cut.
 
 ## 3. Controls
+
+### 3.1 Walking
+
+- **Desktop:** W/S or Up/Down walk, A/D strafe, Left/Right turn, Shift runs.
+  A click on the view locks the pointer for mouse look; Escape releases it.
+  Without the lock (or before it comes) a drag on the view turns and looks.
+- **Touch:** a joystick on the left 42% of the view (it appears where the
+  thumb lands, with a dead zone), a drag on the right part turns and looks,
+  and a Run toggle.
+- **Speeds:** walk 1.8 m/s, run 6 m/s. Eye height 1.7 m.
+- **Keys:** E or Enter plays the hole of the tee box, R starts a 9-hole
+  round on the first tee, M opens the map, Escape opens the pause menu, N
+  turns the music on and off.
+- Blur, a hidden page, a lost pointer lock, pointercancel and every menu
+  release all keys, the stick and the drags: no input stays stuck.
+
+### 3.2 Golf
 
 - **Aim:** A/D or the arrow keys (faster the longer they are held, Shift for
   fine aim), or drag on the view. The view direction is the aim line.
@@ -45,22 +70,23 @@ person. The physics are realistic. The interface gives only a little help.
 - **Swing:** hold Space, or hold the mouse or a finger on the swing pad.
   Release to hit. A release below 3% power is ignored.
 - **Hold time to power:** linear from 0 to 1 over 2.2 s, then capped at 1.
-  Power is a fraction of the club's nominal carry (see 5.4). Half power gives
-  about half the carry.
+  Power is a fraction of the club's nominal carry (see 5.4).
 - **Putter:** power is linear in the roll distance on a flat green of
-  Stimp 10: full power rolls 24 m (26 yd). On a faster green the same stroke
-  rolls further.
+  Stimp 10: full power rolls 24 m (26 yd).
 - **Cancel a swing:** Escape while holding. On the pad, drag the pointer more
-  than 80 px away and release there; sliding back onto the pad before the
-  release hits as normal. Losing focus also cancels; it never hits.
-- **Skip:** Enter or the Skip button skips the ball flight. A click or tap
-  on the view does not skip.
-- **Sound:** M turns all sound on and off, N only the music. Both also have
-  buttons.
+  than 80 px away and release there. Losing focus also cancels; it never
+  hits.
+- **Skip:** Enter or the Skip button skips the ball flight.
+- **Menu:** Escape (when no swing is held) or the menu button on the hole
+  card opens the pause menu; M opens the map (view only).
 - **No random dispersion.** The same input always gives the same shot.
 
 ## 4. Camera
 
+- **Walk:** first person at the eye. The eye height follows the ground with
+  a critically damped spring, inside a band of -0.5 to +0.6 m around 1.7 m
+  above the feet, so terrain grid corners and deck steps do not jitter. A
+  very small head bob follows the stride.
 - **Address:** eye height 1.7 m, a few metres behind the ball, on the aim
   line.
 - **Putting:** on the green the view crouches lower and further back, and a
@@ -68,7 +94,7 @@ person. The physics are realistic. The interface gives only a little help.
 - **Flight:** chase camera behind and above the ball, with smoothing and a
   level horizon.
 - **Stop:** a short pause, then a glide to the next address position.
-- **Menus:** an overview of the hole.
+- **Title:** the walk view turns slowly where the player stands.
 
 ## 5. Physics
 
@@ -165,80 +191,107 @@ greenside bunker only the wedges play a soft explosion shot (about 12%
 loss, less spin, a higher launch); every other club catches the lip and
 runs out low to under half its carry.
 
-## 6. Hole generation
+## 6. The island
 
-- Deterministic PRNG (sfc32) from a hash of the seed string, with separate
-  streams for each feature.
-- Par 3 (a quarter of the holes) is 140 to 220 yd, par 4 is 330 to 470 yd,
-  par 5 is 470 to 600 yd. Harder holes lean longer.
-- Difficulty from the seed. It controls fairway width, the number of
-  hazards, the size of the green, wind strength and green slope.
-- Centre line with 0 to 2 rounded doglegs. Fairway 27 to 44 yd wide.
-- Rough bands, then trees or out of bounds. Guard trees can stand at the
-  inside of a dogleg.
-- Variety: ponds beside the green or the landing zone, creeks across the
-  hole (some force a carry off the tee or into the green), fairways that stop
-  short of the green, split par 5 fairways, greenside and fairway bunkers,
-  waste areas, cross bunkers and pot bunkers.
-- Green 27 to 38 yd, with its own fine heightmap (0.25 m). The pin sits on
-  ground of at most 2.6% slope.
-- Terrain from noise, smoothed under the fairway and green.
-- A validation step checks that the hole is playable. If not, the next
-  sub-seed is used.
-- **Generator version:** each date maps to a generator version. Old versions
-  stay in the code unchanged, so archive holes never change. A test pins a
-  fingerprint of the launch-day holes.
-- **Decoration** (render only, no effect on play): shrubs, rocks and
-  wildflowers in deep rough at least 22 m off the line of play, reeds at
-  pond edges, a bench and a ball washer at the tee, and 100/150/200 yd posts
-  (red/white/blue) to the green centre. Placed from a hash of the seed, so
-  it is the same for every player.
+The island is plain data (`shared/island.ts`), built once from a fixed seed
+and a version by `src/island`. It is identical on every device.
+
+- Terrain, ground types (grass, golf surfaces, beach, rock, paths, paved
+  streets, forest, water, sea), coastlines, ponds, trees, buildings, props,
+  paths, decks (piers, bridges, boardwalks, terraces), landmarks, the nine
+  holes and the spawn point.
+- Each hole has a `HoleData` in world coordinates (the physics plays it as
+  in Fairway), a tee box (centre, heading, half sizes) and a list of pins.
+- `createIslandGround(island).walkHeight(x, z)` is the height a walker
+  stands on (a deck where there is one), or null where a walker cannot go.
+- `holeVariant(hole, variant)` gives a hole with another pin or other
+  conditions; `dailyIslandHole(island, date)` gives the daily challenge.
+
+### 6.1 Walking rules (`game/walk.ts`)
+
+- A move to a spot where `walkHeight` is null, or a climb higher than
+  0.5 m plus 1.1 m per metre of move, is blocked. A blocked walker slides:
+  it tries the move turned by about 22, 45, 67 and 85 degrees to each side
+  (shorter by the cosine of the turn), the side of the last slide first.
+- Buildings (rotated boxes; not pavilions) and tree trunks (circles, the
+  radius of the physics trunk, 0.1 to 0.7 m) push the walker (radius
+  0.35 m) out. A uniform 16 m grid keeps the test cheap. A push that ends
+  where the walker cannot stand undoes the move.
+- The walk step does not allocate. A frame step is at most 0.1 s.
+- **Tee boxes:** a walker is in a tee box when it is inside the turned box;
+  it leaves only 1.2 m outside, so the prompt does not blink at the edge.
+- **Spots:** fast travel to a hole puts the walker on the back of its tee
+  box, facing down the hole (the prompt shows at once). Travel to a landmark
+  puts the walker 6 to 24 m from it, facing it. After a hole the walker
+  stands about 20 m from the pin toward the next tee, facing it; a player
+  who leaves a hole early stands beside the ball, facing the pin.
 
 ## 7. Wind
 
-- 0 to 25 km/h, with the strength range set by difficulty. The direction
-  comes from the seed. It is constant for the hole and has no gusts.
+- Each hole has the calm default conditions of the island. A 9-hole round
+  and practice use them (`holeVariant(hole, {})`), so a round is the same
+  every time.
+- The daily challenge has its own pin and wind (0 to 6 m/s) from the date.
+- On a walk the wind sound is a soft 2.6 m/s breeze.
 
 ## 8. HUD
 
-- Hole number, par, strokes and the current lie with its detail (for
-  example "Rough, sitting up" or "Bunker, greenside").
-- The carry and total of the last shot in yards (only the total for a
-  putt), until the next shot.
-- A faint trail of the last ball flight that grows behind the ball and
-  stays until the next shot.
-- Distance to the pin in yards.
-- Selected club and its nominal carry in yards (the putter shows its full
-  roll).
-- Wind arrow relative to the aim, and speed in km/h.
-- With the putter, aim turns at 0.4 times the normal speed.
-- A faint ring on the ground at the nominal full-power carry, on the aim
-  line. It does not include wind, slope or lie.
-- **Path preview:** faint dots along the start of the predicted path: the
-  first 1.5% of the carry (at least 1 m) for a full shot, which shows the
-  launch angle and direction, or the first 10% of the roll for a putt. They
-  show full power while the player aims and the current power while the
-  player holds.
-- **Minimap:** a small top-down map, tee at the bottom and pin at the top,
-  with the ball, the aim line and the nominal landing point.
-- The power meter (marks at 25, 50 and 75%), the swing pad, a first-time
-  hint, short messages (on the green, in the water, ...) and the sound
-  toggle.
+### 8.1 Explore
 
-## 9. Daily, archive and random
+- Top left: the place name (a landmark within about 90 m, else the hole the
+  walker is on, else a landmark within 220 m, else "Resort island"), the
+  compass point and bearing, and the menu button.
+- Top centre: a compass strip. Top right: the map button (M).
+- Bottom: the tee prompt; a first-time hint; on touch screens the joystick
+  ring and the Run toggle.
 
-- The first full play of the day is the official score. Later plays are
-  practice.
-- Archive: every date from the launch day (2026-11-27, hole #1) to today,
-  with the player's score.
-- Random seed and custom seed (shareable). Links: `?date=YYYY-MM-DD` plays a
-  daily hole, `?seed=<text>` a seed, `?quality=low|high` sets the render
-  tier (phones default to low).
-- Storage: localStorage (results, sound and music settings, the hint). Every
-  access is guarded; the game works without it.
-- A shot is (club, aim, power), so a round can be replayed from its seed and
-  shots.
-- Share text: `Fairway #<n> - <strokes> (par <par>)` plus a short summary.
+### 8.2 Golf
+
+- Hole number, hole name, the mode ("Practice", "Daily challenge", "9-hole
+  round, +2"), par, strokes and the current lie with its detail.
+- The carry and total of the last shot, a faint trail of the last flight,
+  the distance to the pin, the club and its nominal carry, the wind arrow
+  relative to the aim, a faint ring at the nominal carry, the path preview
+  dots, the power meter, the swing pad, short messages, the menu button and
+  the sound toggle.
+- **Minimap:** a top-down map of the hole turned so that the tee is at the
+  bottom and the pin at the top, whatever the direction of the hole in the
+  world.
+
+### 8.3 Menus and map
+
+- Title, a hole list for practice, the pause menu (Resume, Island map, Main
+  menu or Back to the island, Pick up in practice, Sound and Music), a
+  confirm card, the card between holes, the round result, the practice
+  result and the daily result. Every item is a button that the keyboard
+  can reach; the first button has the focus.
+- **Island map:** the ground types, the coast, decks, buildings, the holes
+  (tee to green lines, a flag and a numbered badge at the tee), landmarks
+  and the player arrow. North is up. It zooms (buttons, wheel, two fingers,
+  up to 4 times) and pans with a drag. A hole badge or a landmark is a fast
+  travel target in explore mode; in golf the map is a view only.
+
+## 9. Modes, scores and storage
+
+- **9-hole round:** holes 1 to 9 in a row. After each hole a card shows the
+  score, the scorecard (hole, par, score with circles for birdies and better
+  and squares for bogeys and worse, +/- and totals) and the next hole. The
+  player can quit at any time; a confirm warns that the round is lost. A
+  complete round is saved if it is the best (fewest strokes). The result
+  card shows a share text: `Resort 9 holes - 38 (par 36, +2)` and the
+  strokes per hole.
+- **Practice:** any hole, from its tee box or the hole list. After the hole
+  (or a pick-up from the pause menu): "Play again" or "Back to the island".
+- **Daily challenge:** one island hole per date (UTC) with its own pin and
+  wind. The first full play (holed) of the day is the official score; later
+  plays are practice. Day 1 is 2026-12-01. Share text:
+  `Resort #<day>, hole <n> - <strokes> (par <par>)` and a short summary.
+- A hole ends when the ball is holed, or at 12 strokes (the player picks
+  up); a round scores 12 for that hole.
+- Storage: localStorage with the prefix `resort:` (daily results, the best
+  round, sound and music settings, the two hints). Every access is guarded;
+  the game works without it.
+- `?quality=low|high` sets the render tier (phones default to low).
 
 ## 10. Sound
 
@@ -246,36 +299,47 @@ All sound is synthesized with Web Audio and starts on the first user
 gesture.
 
 - Ambient bed: wind (stronger with the hole's wind and during a flight),
-  leaves and far birds.
-- Effects: swing whoosh, club impact (wood, iron, putter), landings by
-  surface, splash, cup drop, lip-out, a chime for a holed ball and soft menu
-  clicks. Skipping a flight plays only the splash or the cup drop.
-- Music: very faint generative music from the hole seed (keys, pad, bass),
-  a little lower during a flight.
+  leaves and island birds (whistling cuckoos and far parrots with the
+  songbirds and doves).
+- Sea: a low surf bed and waves that break and wash up the sand. The level
+  follows the distance to the nearest coastline: full within 12 m, fading
+  to a faint roar at 320 m. It updates about three times a second from the
+  walker or the golf camera.
+- Footsteps on a walk: one per stride (the stride grows with the speed),
+  louder when running, with a sound for sand (beach, bunkers, sand paths),
+  grass, wood (decks), stone (rock, paved streets) and shallow water.
+- Golf effects: swing whoosh, club impact, landings by surface, splash, cup
+  drop, lip-out, a chime for a holed ball and soft menu clicks.
+- Music: very faint generative music; on a walk it is fainter still.
 
 ## 11. Code layout
 
 ```
-games/fairway/
+games/resort/
   SPEC.md  index.html  style.css  tsconfig.json  vite.config.ts
   dev-ui.html  dev-render.html   dev pages (not built)
-  tools/       preview-hole.ts: a hole as a top-down PNG
   src/
     main.ts    composition root and frame loop
-    shared/    HoleData: the contract between course, physics and render
+    shared/    HoleData and IslandData: the data contracts
     physics/   flight, ground contact, clubs, surfaces, units (no Three.js)
-    course/    seeds and dates, PRNG, versioned hole generator, validation
-    game/      round rules, storage, and the game flow:
-               controller (phase machine), menus, flight playback,
-               path preview, sound settings, debug hook (window.__resort)
-    render/    Three.js scene, terrain, trees (cross-faded detail levels),
-               water, decoration, cameras, flight trail
-    ui/        HUD, minimap, menus, formatting (plain DOM)
-    input/     keyboard, mouse and touch
-    audio/     ambient, effects and music (Web Audio)
-tests/games/fairway/   Vitest tests
+    course/    PRNG, the hole generator, ground queries for a hole
+    island/    the fixed island, walk heights, hole variants, the daily hole
+    game/      flow (title, walk, golf modes, menus, fast travel), walk
+               (walker physics, tee boxes), places, card (scorecard),
+               controller (golf phase machine), round rules, storage,
+               flight playback, path preview, sound settings, debug hook
+    render/    Three.js scene of the island and the holes, cameras
+    ui/        golf HUD, explore HUD, minimap, island map, screens, fade
+    input/     golf input (index.ts) and walk input (walk.ts)
+    audio/     ambient, sea, effects, footsteps and music (Web Audio)
+tests/games/resort/   Vitest tests
 ```
+
+`window.__resort` (debug hook): `mode`, `screen`, `walk`, `teleport(x, z,
+yaw)`, `explore()`, `startHole(n)`, `startRound()`, `startDaily()`,
+`travel(target)`, `openMap()`, `openPause()`, `title()`, and the golf
+helpers `shoot(power, aimOffset?, club?)`, `phase`, `round`, `golf`.
 
 ## 12. Later
 
-Leaderboard, replays, shot shaping.
+Leaderboard, replays, shot shaping, more islands.

@@ -1,6 +1,7 @@
-// The sound and music settings: the toggle buttons on the HUD and the title
-// screen, the M and N keys, and a soft click for the menu buttons. The
-// settings are stored, so they stay as the player left them.
+// The sound and music settings: the toggle on the golf HUD, the toggles on
+// the title screen and in the pause menu, the N key for the music, and a
+// soft click for the menu buttons. The settings are stored, so they stay
+// as the player left them.
 import type { GameAudio } from '../audio'
 import { isEditable } from '../input'
 import type { Hud, Screens } from '../ui'
@@ -35,13 +36,13 @@ export function wireSoundSettings(deps: SoundSettingsDeps): void {
     }
 
     hud.onSoundToggle(toggleSound)
-    screens.onSoundToggle(toggleSound)
-    screens.onMusicToggle(toggleMusic)
+    screens.on('sound', toggleSound)
+    screens.on('music', toggleMusic)
 
-    // M mutes everything, N only the music. Not while typing a seed.
+    // N turns the music on and off (M opens the map).
     window.addEventListener('keydown', (e) => {
         if (
-            (e.code !== 'KeyM' && e.code !== 'KeyN') ||
+            e.code !== 'KeyN' ||
             e.repeat ||
             e.ctrlKey ||
             e.metaKey ||
@@ -50,11 +51,7 @@ export function wireSoundSettings(deps: SoundSettingsDeps): void {
         ) {
             return
         }
-        if (e.code === 'KeyM') {
-            toggleSound()
-        } else {
-            toggleMusic()
-        }
+        toggleMusic()
     })
 
     // A very soft click for the menu buttons.

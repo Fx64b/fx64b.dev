@@ -1,90 +1,163 @@
-// Menus: title, archive and result (SPEC 9). Plain DOM over the scene. The
-// screens only show data and report choices; the game owns storage and
-// navigation (it calls showTitle again on onBack, and so on).
+// Menus and cards over the scene: the title, the hole list for practice,
+// the pause menu, the island map, a confirm card, the card between holes of
+// a round, the round result, the practice card and the daily result. Plain
+// DOM. The screens only show data and report choices; the game owns the
+// state and the navigation.
 import { ICONS, h, musicButton, soundButton, svg } from './dom'
 import {
+    dailyShareText,
     formatDate,
     formatToPar,
     formatYards,
     plural,
+    roundShareText,
     scoreName,
-    shareText,
-    todayUtc,
 } from './format'
+import type { IslandMapView, MapTarget } from './islandMap'
 
 export interface PlayedScore {
     strokes: number
     par: number
 }
 
+export interface HoleSummary {
+    number: number
+    name: string
+    par: number
+    /** Playing length in m. */
+    lengthM: number
+}
+
 export interface TitleData {
     /** Today's date, YYYY-MM-DD (UTC). */
     date: string
-    number: number
-    par: number
-    /** Hole length in metres. */
-    lengthM: number
-    /** The official result if today's hole is done, else null. */
-    result?: PlayedScore | null
+    /** Today's daily challenge hole. */
+    daily: HoleSummary
+    /** The official daily result of today, or null. */
+    dailyResult: PlayedScore | null
+    /** The best 9-hole round, or null. */
+    best: PlayedScore | null
 }
 
-export interface ArchiveEntry {
+/** A scorecard for the screens. */
+export interface CardView {
+    holes: readonly { number: number; par: number }[]
+    strokes: readonly (number | null)[]
+    /** Index of the hole to mark (the one just played). */
+    current?: number
+}
+
+export type PauseMode = 'explore' | 'round' | 'practice' | 'daily'
+
+export interface PauseData {
+    mode: PauseMode
+    /** The hole in golf modes, for the title. */
+    hole?: HoleSummary
+    /** The card of a round. */
+    card?: CardView
+}
+
+export interface HoleDoneData {
+    hole: HoleSummary
+    strokes: number
+    holed: boolean
+    card: CardView
+    next: HoleSummary
+}
+
+export interface RoundResultData {
+    card: CardView
+    /** A new best round. */
+    best: boolean
+    /** The best before this round, or null. */
+    previousBest: number | null
+}
+
+export interface PracticeDoneData {
+    hole: HoleSummary
+    strokes: number
+    holed: boolean
+    putts: number
+    penalties: number
+}
+
+export interface DailyResultData {
     date: string
-    number: number
-    par?: number | null
-    /** The official strokes, or null if not played. */
-    strokes?: number | null
-}
-
-export interface ResultData {
-    /** Daily hole number; 0 or less for a random or custom seed. */
-    number: number
-    seed: string
-    par: number
+    /** Day number of the challenge. */
+    day: number
+    hole: HoleSummary
     strokes: number
     putts: number
     penalties: number
     bunkers: number
-    /** True for the first full play of a daily hole. */
+    /** True for the first full play of the day. */
     official: boolean
-    /** Date of a daily hole, for the subtitle. */
-    date?: string
-    /** Appended to the share text, e.g. a link to the seed. */
-    url?: string
+    holed: boolean
 }
 
-export type ScreenName = 'title' | 'archive' | 'result'
+export interface ConfirmData {
+    title: string
+    text: string
+    confirm: string
+    cancel: string
+}
+
+export type ScreenName =
+    | 'title'
+    | 'holes'
+    | 'pause'
+    | 'map'
+    | 'confirm'
+    | 'holeDone'
+    | 'roundResult'
+    | 'practiceDone'
+    | 'dailyResult'
+
+/** The choices that the screens report. */
+export interface ScreenEvents {
+    explore: () => void
+    playRound: () => void
+    playDaily: () => void
+    openHoles: () => void
+    /** Practice a hole (index into the island holes). */
+    practice: (index: number) => void
+    /** Back from the hole list or the map (button or Escape). */
+    back: (from: ScreenName) => void
+    resume: () => void
+    openMap: () => void
+    /** Leave golf (or a result card) and walk on the island. */
+    toIsland: () => void
+    toTitle: () => void
+    pickUp: () => void
+    nextHole: () => void
+    playAgain: () => void
+    travel: (target: MapTarget) => void
+    sound: () => void
+    music: () => void
+}
+
+export type ScreenEvent = keyof ScreenEvents
 
 export interface Screens {
     el: HTMLElement
     showTitle(data: TitleData): void
-    showArchive(entries: ArchiveEntry[]): void
-    showResult(data: ResultData): void
+    showHoles(holes: readonly HoleSummary[]): void
+    showPause(data: PauseData): void
+    /** The map, with travel on or off (view only in golf). */
+    showMap(map: IslandMapView, travel: boolean): void
+    showConfirm(data: ConfirmData, onYes: () => void, onNo: () => void): void
+    showHoleDone(data: HoleDoneData): void
+    showRoundResult(data: RoundResultData): void
+    showPracticeDone(data: PracticeDoneData): void
+    showDailyResult(data: DailyResultData): void
     hide(): void
     /** The screen on show, or null. */
     current(): ScreenName | null
-    onPlayDaily(cb: () => void): () => void
-    onPlayDate(cb: (date: string) => void): () => void
-    onPlayRandom(cb: () => void): () => void
-    onPlaySeed(cb: (seed: string) => void): () => void
-    onPlayAgain(cb: () => void): () => void
-    /** Archive button on the title screen. Call showArchive in it. */
-    onOpenArchive(cb: () => void): () => void
-    /** Back from the archive or result (button or Escape). */
-    onBack(cb: (from: ScreenName) => void): () => void
-    /** The state of the sound toggle on the title screen. */
+    on<K extends ScreenEvent>(event: K, cb: ScreenEvents[K]): () => void
     setSound(on: boolean): void
-    /** The player pressed the sound toggle. */
-    onSoundToggle(cb: () => void): () => void
-    /** The state of the music toggle on the title screen. */
     setMusic(on: boolean): void
-    onMusicToggle(cb: () => void): () => void
     dispose(): void
 }
-
-export const SEED_MAX_LENGTH = 48
-
-type Cb<A extends unknown[] = []> = (...a: A) => void
 
 async function copyText(text: string): Promise<boolean> {
     try {
@@ -123,6 +196,101 @@ function scoreChip(strokes: number, par: number): HTMLElement {
     )
 }
 
+function holeFacts(hole: HoleSummary): string {
+    return `Par ${hole.par} - ${formatYards(hole.lengthM)}`
+}
+
+/** Score mark class: birdie and better in circles, bogey and worse in
+ *  squares, as on a paper card. */
+function markOf(strokes: number, par: number): string {
+    const d = strokes - par
+    return d <= -2
+        ? 'eagle'
+        : d === -1
+          ? 'birdie'
+          : d === 0
+            ? 'par'
+            : d === 1
+              ? 'bogey'
+              : 'double'
+}
+
+/** The scorecard table: hole, par, score and +/- per hole, and totals. */
+export function scorecardTable(card: CardView): HTMLElement {
+    let strokes = 0
+    let par = 0
+    let parAll = 0
+    const head = h('tr', {}, h('th', { scope: 'row' }, 'Hole'))
+    const pars = h('tr', {}, h('th', { scope: 'row' }, 'Par'))
+    const score = h(
+        'tr',
+        { class: 'rs-card-score' },
+        h('th', { scope: 'row' }, 'Score')
+    )
+    const diff = h(
+        'tr',
+        { class: 'rs-card-diff' },
+        h('th', { scope: 'row' }, '+/-')
+    )
+    card.holes.forEach((hole, i) => {
+        const s = card.strokes[i]
+        const cur = card.current === i ? 'true' : null
+        parAll += hole.par
+        head.append(
+            h('th', { scope: 'col', 'data-current': cur }, String(hole.number))
+        )
+        pars.append(h('td', { 'data-current': cur }, String(hole.par)))
+        if (s === null || s === undefined) {
+            score.append(
+                h(
+                    'td',
+                    { 'data-current': cur, 'aria-label': 'not played' },
+                    '-'
+                )
+            )
+            diff.append(h('td', { 'data-current': cur }, ''))
+            return
+        }
+        strokes += s
+        par += hole.par
+        score.append(
+            h(
+                'td',
+                { 'data-current': cur },
+                h(
+                    'span',
+                    { class: 'rs-mark', 'data-mark': markOf(s, hole.par) },
+                    String(s)
+                )
+            )
+        )
+        diff.append(h('td', { 'data-current': cur }, formatToPar(s - hole.par)))
+    })
+    const played = par > 0
+    head.append(h('th', { scope: 'col', class: 'rs-card-total' }, 'Tot'))
+    pars.append(h('td', { class: 'rs-card-total' }, String(parAll)))
+    score.append(
+        h('td', { class: 'rs-card-total' }, played ? String(strokes) : '-')
+    )
+    diff.append(
+        h(
+            'td',
+            { class: 'rs-card-total' },
+            played ? formatToPar(strokes - par) : ''
+        )
+    )
+    return h(
+        'div',
+        { class: 'rs-card-wrap' },
+        h(
+            'table',
+            { class: 'rs-card', 'aria-label': 'Scorecard' },
+            h('thead', {}, head),
+            h('tbody', {}, pars, score, diff)
+        )
+    )
+}
+
 export function createScreens(root: HTMLElement): Screens {
     const el = h('div', {
         class: 'fw-screens',
@@ -131,39 +299,55 @@ export function createScreens(root: HTMLElement): Screens {
     })
     root.append(el)
 
-    const cbs = {
-        playDaily: new Set<Cb>(),
-        playDate: new Set<Cb<[string]>>(),
-        playRandom: new Set<Cb>(),
-        playSeed: new Set<Cb<[string]>>(),
-        playAgain: new Set<Cb>(),
-        openArchive: new Set<Cb>(),
-        sound: new Set<Cb>(),
-        music: new Set<Cb>(),
-        back: new Set<Cb<[ScreenName]>>(),
+    type Listeners = { [K in ScreenEvent]: Set<ScreenEvents[K]> }
+    const listeners: Listeners = {
+        explore: new Set(),
+        playRound: new Set(),
+        playDaily: new Set(),
+        openHoles: new Set(),
+        practice: new Set(),
+        back: new Set(),
+        resume: new Set(),
+        openMap: new Set(),
+        toIsland: new Set(),
+        toTitle: new Set(),
+        pickUp: new Set(),
+        nextHole: new Set(),
+        playAgain: new Set(),
+        travel: new Set(),
+        sound: new Set(),
+        music: new Set(),
     }
-    function fire<A extends unknown[]>(set: Set<Cb<A>>, ...a: A): void {
-        for (const cb of [...set]) {
-            cb(...a)
-        }
-    }
-    function on<A extends unknown[]>(set: Set<Cb<A>>, cb: Cb<A>): () => void {
-        set.add(cb)
-        return () => {
-            set.delete(cb)
+    function emit<K extends ScreenEvent>(
+        event: K,
+        ...args: Parameters<ScreenEvents[K]>
+    ): void {
+        for (const cb of [...listeners[event]]) {
+            ;(cb as (...a: Parameters<ScreenEvents[K]>) => void)(...args)
         }
     }
 
     let current: ScreenName | null = null
-    // One button for every title screen: it keeps its state.
+    let soundOn = true
+    let musicOn = true
+    let confirmNo: (() => void) | null = null
+    let mapOff: (() => void) | null = null
+    // One pair of toggles for every title screen: they keep their state.
     const sound = soundButton('fw-title-sound')
-    sound.el.addEventListener('click', () => fire(cbs.sound))
+    sound.el.addEventListener('click', () => emit('sound'))
     const music = musicButton('fw-title-music')
-    music.el.addEventListener('click', () => fire(cbs.music))
+    music.el.addEventListener('click', () => emit('music'))
     let copyTimer: ReturnType<typeof setTimeout> | null = null
+    // The settings switches of the pause menu.
+    const switches = { sound: [] as HTMLElement[], music: [] as HTMLElement[] }
 
     function mount(name: ScreenName, card: HTMLElement, focus?: HTMLElement) {
+        if (mapOff && name !== 'map') {
+            mapOff()
+            mapOff = null
+        }
         current = name
+        confirmNo = null
         el.dataset.screen = name
         el.replaceChildren(card)
         el.removeAttribute('data-hidden')
@@ -183,7 +367,7 @@ export function createScreens(root: HTMLElement): Screens {
     }
 
     function button(
-        label: string | Node[],
+        label: string | (Node | null)[],
         cls: string,
         onClick: () => void,
         attrs: Record<string, string> = {}
@@ -196,280 +380,60 @@ export function createScreens(root: HTMLElement): Screens {
         if (typeof label === 'string') {
             b.textContent = label
         } else {
-            b.append(...label)
+            for (const n of label) {
+                if (n) {
+                    b.append(n)
+                }
+            }
         }
         b.addEventListener('click', onClick)
         return b
     }
 
-    function header(title: string, from: ScreenName): HTMLElement {
+    function header(title: string, onBack: () => void, label = 'Back') {
         return h(
             'header',
             { class: 'fw-card-head' },
             button(
-                [svg(ICONS.back), h('span', {}, 'Back')],
+                [svg(ICONS.back), h('span', {}, label)],
                 'fw-btn-quiet fw-back',
-                () => fire(cbs.back, from)
+                onBack
             ),
             h('h2', { class: 'fw-card-title' }, title),
             h('span', { class: 'fw-head-spacer', 'aria-hidden': 'true' })
         )
     }
 
-    // --- Title -------------------------------------------------------------
-
-    function showTitle(d: TitleData): void {
-        const played = d.result ?? null
-        const play = button(
-            played ? 'Play again (practice)' : 'Play',
-            played
-                ? 'fw-btn-secondary fw-btn-block'
-                : 'fw-btn-primary fw-btn-block',
-            () => fire(cbs.playDaily)
-        )
-
-        const today = h(
-            'section',
-            { class: 'fw-today', 'aria-label': "Today's hole" },
-            h(
-                'div',
-                { class: 'fw-today-head' },
-                h('span', { class: 'fw-eyebrow' }, 'Today'),
-                h('span', { class: 'fw-muted' }, formatDate(d.date))
-            ),
-            h(
-                'div',
-                { class: 'fw-today-hole' },
-                h('span', { class: 'fw-today-num' }, `Hole #${d.number}`),
+    function settingSwitch(kind: 'sound' | 'music'): HTMLElement {
+        const state = h('span', { class: 'rs-switch-state' })
+        const b = button(
+            [
+                svg(kind === 'sound' ? ICONS.soundOn : ICONS.musicOn),
                 h(
                     'span',
-                    { class: 'fw-today-facts' },
-                    h('span', {}, `Par ${d.par}`),
-                    h('span', { class: 'fw-sep', 'aria-hidden': 'true' }),
-                    h('span', {}, formatYards(d.lengthM))
-                )
-            ),
-            played
-                ? h(
-                      'div',
-                      { class: 'fw-today-result' },
-                      h('span', { class: 'fw-muted' }, 'Your score'),
-                      h(
-                          'span',
-                          { class: 'fw-today-score' },
-                          h(
-                              'strong',
-                              { class: 'fw-num' },
-                              String(played.strokes)
-                          ),
-                          ` ${scoreName(played.strokes, played.par)}`,
-                          scoreChip(played.strokes, played.par)
-                      )
-                  )
-                : null,
-            play
+                    { class: 'rs-switch-label' },
+                    kind === 'sound' ? 'Sound' : 'Music'
+                ),
+                state,
+            ],
+            'fw-btn-secondary rs-switch',
+            () => emit(kind)
         )
-
-        const seedInput = h('input', {
-            class: 'fw-input',
-            type: 'text',
-            name: 'seed',
-            placeholder: 'Enter a seed',
-            'aria-label': 'Seed',
-            maxlength: SEED_MAX_LENGTH,
-            autocomplete: 'off',
-            autocapitalize: 'off',
-            spellcheck: 'false',
-            enterkeyhint: 'go',
-        })
-        const seedGo = h(
-            'button',
-            {
-                type: 'submit',
-                class: 'fw-btn fw-btn-secondary',
-                disabled: true,
-            },
-            'Play'
-        )
-        seedInput.addEventListener('input', () => {
-            seedGo.disabled = seedInput.value.trim() === ''
-        })
-        const seedForm = h(
-            'form',
-            { class: 'fw-seed', autocomplete: 'off' },
-            seedInput,
-            seedGo
-        )
-        seedForm.addEventListener('submit', (e) => {
-            e.preventDefault()
-            const seed = seedInput.value.trim().slice(0, SEED_MAX_LENGTH)
-            if (seed) {
-                fire(cbs.playSeed, seed)
-            }
-        })
-
-        const how = h(
-            'details',
-            { class: 'fw-how' },
-            h('summary', {}, 'How to play'),
-            h(
-                'ul',
-                {},
-                h(
-                    'li',
-                    {},
-                    'Aim with A and D, the arrow keys, or drag the view.'
-                ),
-                h(
-                    'li',
-                    {},
-                    'Pick a club with Q and E, 1 to 8, or the club bar.'
-                ),
-                h(
-                    'li',
-                    {},
-                    'Hold Space or the swing pad, release to hit. Longer hold, more power.'
-                ),
-                h(
-                    'li',
-                    {},
-                    'To cancel a swing, press Esc, or slide away from the pad and release.'
-                ),
-                h(
-                    'li',
-                    {},
-                    'Mind the wind. One hole a day, the first round counts.'
-                ),
-                h('li', {}, 'M turns the sound on and off, N the music.')
-            )
-        )
-
-        const card = h(
-            'div',
-            { class: 'fw-card fw-title-card' },
-            h(
-                'div',
-                { class: 'fw-brand' },
-                h('h1', { class: 'fw-wordmark' }, svg(ICONS.flag), 'Resort'),
-                h('p', { class: 'fw-tagline' }, 'One golf hole a day.'),
-                music.el,
-                sound.el
-            ),
-            today,
-            h(
-                'div',
-                { class: 'fw-row-2' },
-                button(
-                    [svg(ICONS.calendar), h('span', {}, 'Archive')],
-                    'fw-btn-secondary',
-                    () => fire(cbs.openArchive)
-                ),
-                button(
-                    [svg(ICONS.shuffle), h('span', {}, 'Random hole')],
-                    'fw-btn-secondary',
-                    () => fire(cbs.playRandom)
-                )
-            ),
-            seedForm,
-            how
-        )
-        mount('title', card, play)
+        b.dataset.kind = kind
+        switches[kind].push(b)
+        paintSwitch(b, kind === 'sound' ? soundOn : musicOn)
+        return b
     }
 
-    // --- Archive -------------------------------------------------------------
-
-    function showArchive(entries: ArchiveEntry[]): void {
-        const sorted = [...entries].sort((a, b) =>
-            a.date < b.date ? 1 : a.date > b.date ? -1 : 0
-        )
-        const today = todayUtc()
-        const list = h('ul', { class: 'fw-archive', role: 'list' })
-        let playedCount = 0
-        for (const e of sorted) {
-            const played = e.strokes !== null && e.strokes !== undefined
-            if (played) {
-                playedCount++
-            }
-            const right = played
-                ? h(
-                      'span',
-                      { class: 'fw-archive-score' },
-                      h('strong', { class: 'fw-num' }, String(e.strokes)),
-                      e.par
-                          ? h('span', { class: 'fw-muted' }, ` par ${e.par}`)
-                          : null,
-                      e.par ? scoreChip(e.strokes as number, e.par) : null
-                  )
-                : h(
-                      'span',
-                      { class: 'fw-archive-play' },
-                      'Play',
-                      svg(ICONS.chevron)
-                  )
-            const row = h(
-                'button',
-                {
-                    type: 'button',
-                    class: 'fw-archive-row',
-                    'data-played': played ? 'true' : 'false',
-                    'data-date': e.date,
-                    'aria-label': `Hole ${e.number}, ${formatDate(e.date, 'long')}, ${
-                        played ? `${e.strokes} strokes` : 'not played'
-                    }`,
-                },
-                h('span', { class: 'fw-archive-num fw-num' }, `#${e.number}`),
-                h(
-                    'span',
-                    { class: 'fw-archive-date' },
-                    formatDate(e.date),
-                    e.date === today
-                        ? h('span', { class: 'fw-tag' }, 'Today')
-                        : null
-                ),
-                right
-            )
-            row.addEventListener('click', () => fire(cbs.playDate, e.date))
-            list.append(h('li', {}, row))
+    function paintSwitch(b: HTMLElement, on: boolean): void {
+        b.setAttribute('aria-pressed', String(on))
+        const state = b.querySelector('.rs-switch-state')
+        if (state) {
+            state.textContent = on ? 'On' : 'Off'
         }
-        const card = h(
-            'div',
-            { class: 'fw-card fw-archive-card' },
-            header('Archive', 'archive'),
-            h(
-                'p',
-                { class: 'fw-muted fw-archive-sub' },
-                sorted.length
-                    ? `${playedCount} of ${plural(sorted.length, 'hole')} played`
-                    : 'No holes yet.'
-            ),
-            list
-        )
-        mount(
-            'archive',
-            card,
-            list.querySelector<HTMLElement>('button') ?? undefined
-        )
     }
 
-    // --- Result --------------------------------------------------------------
-
-    function showResult(d: ResultData): void {
-        const text = shareText({
-            number: d.number,
-            seed: d.seed,
-            strokes: d.strokes,
-            par: d.par,
-            putts: d.putts,
-            penalties: d.penalties,
-            bunkers: d.bunkers,
-            url: d.url,
-        })
-        const title = d.number > 0 ? `Hole #${d.number}` : `Seed "${d.seed}"`
-        const sub = [
-            d.date ? formatDate(d.date) : null,
-            d.official ? null : 'Practice',
-        ].filter(Boolean) as string[]
-
+    function shareBox(text: string): HTMLElement {
         const copyLabel = h('span', {}, 'Copy')
         const copyIcon = h('span', { class: 'fw-copy-icon' }, svg(ICONS.copy))
         const copy = button(
@@ -491,57 +455,555 @@ export function createScreens(root: HTMLElement): Screens {
                 })
             }
         )
-
-        const stat = (label: string, value: number) =>
+        return h(
+            'div',
+            { class: 'fw-share' },
             h(
                 'div',
-                { class: 'fw-result-stat' },
-                h('span', { class: 'fw-result-stat-v fw-num' }, String(value)),
-                h('span', { class: 'fw-label' }, label)
+                { class: 'fw-share-head' },
+                h('span', { class: 'fw-eyebrow' }, 'Share'),
+                copy
+            ),
+            h(
+                'pre',
+                { class: 'fw-share-text', 'aria-label': 'Share text' },
+                text
             )
+        )
+    }
 
-        const again = button('Play again (practice)', 'fw-btn-primary', () =>
-            fire(cbs.playAgain)
+    function bigScore(strokes: number, par: number, holed: boolean) {
+        return h(
+            'div',
+            { class: 'fw-result-main' },
+            h('span', { class: 'fw-result-strokes fw-num' }, String(strokes)),
+            h(
+                'div',
+                { class: 'fw-result-name' },
+                h(
+                    'span',
+                    { class: 'fw-result-score' },
+                    holed ? scoreName(strokes, par) : 'Picked up'
+                ),
+                h(
+                    'span',
+                    { class: 'fw-muted' },
+                    `${plural(strokes, 'stroke')}, par ${par} `,
+                    scoreChip(strokes, par)
+                )
+            )
+        )
+    }
+
+    // --- Title -------------------------------------------------------------
+
+    function showTitle(d: TitleData): void {
+        const explore = button(
+            [svg(ICONS.island), h('span', {}, 'Explore the island')],
+            'fw-btn-primary fw-btn-block',
+            () => emit('explore')
+        )
+        const played = d.dailyResult
+        const daily = h(
+            'section',
+            { class: 'fw-today', 'aria-label': 'Daily challenge' },
+            h(
+                'div',
+                { class: 'fw-today-head' },
+                h('span', { class: 'fw-eyebrow' }, 'Daily challenge'),
+                h('span', { class: 'fw-muted' }, formatDate(d.date))
+            ),
+            h(
+                'div',
+                { class: 'fw-today-hole' },
+                h(
+                    'span',
+                    { class: 'fw-today-num' },
+                    `Hole ${d.daily.number} - ${d.daily.name}`
+                ),
+                h('span', { class: 'fw-today-facts' }, holeFacts(d.daily))
+            ),
+            played
+                ? h(
+                      'div',
+                      { class: 'fw-today-result' },
+                      h('span', { class: 'fw-muted' }, 'Your score'),
+                      h(
+                          'span',
+                          { class: 'fw-today-score' },
+                          h(
+                              'strong',
+                              { class: 'fw-num' },
+                              String(played.strokes)
+                          ),
+                          ` ${scoreName(played.strokes, played.par)}`,
+                          scoreChip(played.strokes, played.par)
+                      )
+                  )
+                : null,
+            button(
+                played ? 'Play again (practice)' : 'Play the daily hole',
+                'fw-btn-secondary fw-btn-block',
+                () => emit('playDaily')
+            )
+        )
+        const best = d.best
+        const round = button(
+            [
+                svg(ICONS.card),
+                h('span', {}, 'Play 9 holes'),
+                best
+                    ? h(
+                          'span',
+                          { class: 'rs-btn-note fw-num' },
+                          `Best ${best.strokes} (${formatToPar(best.strokes - best.par)})`
+                      )
+                    : null,
+            ],
+            'fw-btn-secondary rs-btn-wide',
+            () => emit('playRound')
+        )
+        const practice = button(
+            [svg(ICONS.flag), h('span', {}, 'Practice a hole')],
+            'fw-btn-secondary rs-btn-wide',
+            () => emit('openHoles')
+        )
+        const how = h(
+            'details',
+            { class: 'fw-how' },
+            h('summary', {}, 'How to play'),
+            h(
+                'ul',
+                {},
+                h(
+                    'li',
+                    {},
+                    'Walk with W A S D or the arrow keys, Shift to run. Click the view to look with the mouse.'
+                ),
+                h(
+                    'li',
+                    {},
+                    'On a phone: left thumb to walk, drag on the right to look.'
+                ),
+                h(
+                    'li',
+                    {},
+                    'Walk onto a tee box to play that hole. M opens the island map.'
+                ),
+                h(
+                    'li',
+                    {},
+                    'Aim with A and D or a drag. Pick a club with Q and E or 1 to 8.'
+                ),
+                h(
+                    'li',
+                    {},
+                    'Hold Space or the swing pad, release to hit. Esc cancels a swing.'
+                ),
+                h(
+                    'li',
+                    {},
+                    'One daily hole, the first full round counts. N turns the music on and off.'
+                )
+            )
+        )
+        const card = h(
+            'div',
+            { class: 'fw-card fw-title-card' },
+            h(
+                'div',
+                { class: 'fw-brand' },
+                h('h1', { class: 'fw-wordmark' }, svg(ICONS.flag), 'Resort'),
+                h(
+                    'p',
+                    { class: 'fw-tagline' },
+                    'An island golf resort. Nine holes by the sea.'
+                ),
+                music.el,
+                sound.el
+            ),
+            explore,
+            h('div', { class: 'rs-title-row' }, round, practice),
+            daily,
+            how
+        )
+        mount('title', card, explore)
+    }
+
+    // --- Holes ----------------------------------------------------------------
+
+    function showHoles(holes: readonly HoleSummary[]): void {
+        const list = h('ul', { class: 'fw-archive rs-holes', role: 'list' })
+        holes.forEach((hole, i) => {
+            const row = h(
+                'button',
+                {
+                    type: 'button',
+                    class: 'fw-archive-row',
+                    'data-hole': hole.number,
+                    'aria-label': `Hole ${hole.number}, ${hole.name}, par ${hole.par}, ${formatYards(hole.lengthM)}`,
+                },
+                h(
+                    'span',
+                    { class: 'fw-archive-num fw-num' },
+                    String(hole.number)
+                ),
+                h('span', { class: 'fw-archive-date' }, hole.name),
+                h(
+                    'span',
+                    { class: 'fw-archive-score fw-muted fw-num' },
+                    holeFacts(hole),
+                    svg(ICONS.chevron)
+                )
+            )
+            row.addEventListener('click', () => emit('practice', i))
+            list.append(h('li', {}, row))
+        })
+        const card = h(
+            'div',
+            { class: 'fw-card fw-archive-card' },
+            header('Practice a hole', () => emit('back', 'holes')),
+            h(
+                'p',
+                { class: 'fw-muted fw-archive-sub' },
+                'Pick a hole. Practice scores are not saved.'
+            ),
+            list
+        )
+        mount(
+            'holes',
+            card,
+            list.querySelector<HTMLElement>('button') ?? undefined
+        )
+    }
+
+    // --- Pause ---------------------------------------------------------------
+
+    function showPause(d: PauseData): void {
+        switches.sound = []
+        switches.music = []
+        const resume = button('Resume', 'fw-btn-primary fw-btn-block', () =>
+            emit('resume')
+        )
+        const items: (HTMLElement | null)[] = [
+            resume,
+            button(
+                [svg(ICONS.map), h('span', {}, 'Island map')],
+                'fw-btn-secondary fw-btn-block',
+                () => emit('openMap')
+            ),
+        ]
+        if (d.mode === 'explore') {
+            items.push(
+                button(
+                    [svg(ICONS.flag), h('span', {}, 'Main menu')],
+                    'fw-btn-secondary fw-btn-block',
+                    () => emit('toTitle')
+                )
+            )
+        } else {
+            if (d.mode === 'practice') {
+                items.push(
+                    button('Pick up', 'fw-btn-secondary fw-btn-block', () =>
+                        emit('pickUp')
+                    )
+                )
+            }
+            items.push(
+                button(
+                    [svg(ICONS.island), h('span', {}, 'Back to the island')],
+                    'fw-btn-secondary fw-btn-block',
+                    () => emit('toIsland')
+                )
+            )
+        }
+        const title =
+            d.mode === 'explore'
+                ? 'Paused'
+                : d.hole
+                  ? `Hole ${d.hole.number} - ${d.hole.name}`
+                  : 'Paused'
+        const sub =
+            d.mode === 'round'
+                ? '9-hole round'
+                : d.mode === 'daily'
+                  ? 'Daily challenge'
+                  : d.mode === 'practice'
+                    ? 'Practice'
+                    : 'Resort island'
+        const card = h(
+            'div',
+            { class: 'fw-card rs-pause-card' },
+            h(
+                'div',
+                { class: 'rs-pause-head' },
+                h('span', { class: 'fw-eyebrow' }, sub),
+                h('h2', { class: 'fw-card-title' }, title)
+            ),
+            d.card ? scorecardTable(d.card) : null,
+            h('div', { class: 'rs-menu' }, ...items),
+            h(
+                'div',
+                {
+                    class: 'rs-settings',
+                    role: 'group',
+                    'aria-label': 'Sound and music',
+                },
+                settingSwitch('sound'),
+                settingSwitch('music')
+            )
+        )
+        mount('pause', card, resume)
+    }
+
+    // --- Map ----------------------------------------------------------------------
+
+    function showMap(map: IslandMapView, travel: boolean): void {
+        if (mapOff) {
+            mapOff()
+            mapOff = null
+        }
+        map.setTravel(travel)
+        const card = h(
+            'div',
+            { class: 'fw-card rs-map-card' },
+            header('Island map', () => emit('back', 'map'), 'Close'),
+            map.el,
+            h(
+                'p',
+                { class: 'fw-muted rs-map-note' },
+                travel
+                    ? 'Pick a hole or a place to travel there.'
+                    : 'Finish or leave the hole to travel.'
+            )
+        )
+        mount('map', card)
+        mapOff = map.onTravel((t) => emit('travel', t))
+        map.render()
+        const first = card.querySelector<HTMLElement>('.fw-back')
+        first?.focus({
+            preventScroll: true,
+            focusVisible: false,
+        } as FocusOptions)
+    }
+
+    // --- Confirm -------------------------------------------------------------------
+
+    function showConfirm(d: ConfirmData, onYes: () => void, onNo: () => void) {
+        const no = button(d.cancel, 'fw-btn-secondary', () => onNo())
+        const yes = button(d.confirm, 'fw-btn-primary', () => onYes())
+        const card = h(
+            'div',
+            {
+                class: 'fw-card rs-confirm-card',
+                role: 'alertdialog',
+                'aria-label': d.title,
+            },
+            h('h2', { class: 'fw-card-title' }, d.title),
+            h('p', { class: 'fw-muted' }, d.text),
+            h('div', { class: 'fw-row-2' }, no, yes)
+        )
+        mount('confirm', card, no)
+        confirmNo = onNo
+    }
+
+    // --- Between holes ----------------------------------------------------------
+
+    function showHoleDone(d: HoleDoneData): void {
+        const next = button(
+            [h('span', {}, `Next: hole ${d.next.number}`), svg(ICONS.chevron)],
+            'fw-btn-primary',
+            () => emit('nextHole')
+        )
+        const card = h(
+            'div',
+            { class: 'fw-card rs-hole-done-card' },
+            h(
+                'div',
+                { class: 'rs-pause-head' },
+                h(
+                    'span',
+                    { class: 'fw-eyebrow' },
+                    `Hole ${d.hole.number} - ${d.hole.name}`
+                ),
+                bigScore(d.strokes, d.hole.par, d.holed)
+            ),
+            scorecardTable(d.card),
+            h(
+                'p',
+                { class: 'rs-next-hole' },
+                h('span', { class: 'fw-muted' }, 'Next'),
+                h('strong', {}, ` Hole ${d.next.number} - ${d.next.name}`),
+                h(
+                    'span',
+                    { class: 'fw-muted fw-num' },
+                    `, ${holeFacts(d.next)}`
+                )
+            ),
+            h(
+                'div',
+                { class: 'fw-row-2' },
+                button('Quit round', 'fw-btn-secondary', () =>
+                    emit('toIsland')
+                ),
+                next
+            )
+        )
+        mount('holeDone', card, next)
+    }
+
+    // --- Round result ---------------------------------------------------------------
+
+    function showRoundResult(d: RoundResultData): void {
+        const strokes = d.card.strokes.map((s) => s ?? 0)
+        const pars = d.card.holes.map((x) => x.par)
+        const total = strokes.reduce((a, b) => a + b, 0)
+        const par = pars.reduce((a, b) => a + b, 0)
+        const again = button('Play again', 'fw-btn-secondary', () =>
+            emit('playAgain')
+        )
+        const island = button(
+            [svg(ICONS.island), h('span', {}, 'Back to the island')],
+            'fw-btn-primary',
+            () => emit('toIsland')
+        )
+        const note = d.best
+            ? d.previousBest === null
+                ? 'Your first full round.'
+                : `New best round. Old best ${d.previousBest}.`
+            : d.previousBest !== null
+              ? `Best round ${d.previousBest}.`
+              : null
+        const card = h(
+            'div',
+            { class: 'fw-card fw-result-card rs-round-card' },
+            h(
+                'div',
+                { class: 'rs-pause-head' },
+                h('span', { class: 'fw-eyebrow' }, '9-hole round'),
+                h(
+                    'div',
+                    { class: 'fw-result-main' },
+                    h(
+                        'span',
+                        { class: 'fw-result-strokes fw-num' },
+                        String(total)
+                    ),
+                    h(
+                        'div',
+                        { class: 'fw-result-name' },
+                        h(
+                            'span',
+                            { class: 'fw-result-score' },
+                            `${formatToPar(total - par)} for the round`
+                        ),
+                        h(
+                            'span',
+                            { class: 'fw-muted' },
+                            `Par ${par} `,
+                            d.best
+                                ? h('span', { class: 'fw-tag' }, 'Best')
+                                : null
+                        )
+                    )
+                )
+            ),
+            scorecardTable(d.card),
+            note ? h('p', { class: 'fw-muted rs-round-note' }, note) : null,
+            shareBox(roundShareText(strokes, pars)),
+            h('div', { class: 'fw-row-2' }, again, island)
+        )
+        mount('roundResult', card, island)
+    }
+
+    // --- Practice -----------------------------------------------------------------
+
+    function showPracticeDone(d: PracticeDoneData): void {
+        const again = button('Play again', 'fw-btn-primary', () =>
+            emit('playAgain')
         )
         const card = h(
             'div',
             { class: 'fw-card fw-result-card' },
-            header(title, 'result'),
-            sub.length
-                ? h(
-                      'p',
-                      { class: 'fw-result-sub' },
-                      ...sub.map((s, i) =>
-                          i === sub.length - 1 && !d.official
-                              ? h('span', { class: 'fw-tag' }, s)
-                              : h('span', { class: 'fw-muted' }, s)
-                      )
-                  )
-                : null,
             h(
                 'div',
-                { class: 'fw-result-main' },
+                { class: 'rs-pause-head' },
+                h('span', { class: 'fw-eyebrow' }, 'Practice'),
                 h(
-                    'span',
-                    { class: 'fw-result-strokes fw-num' },
-                    String(d.strokes)
-                ),
-                h(
-                    'div',
-                    { class: 'fw-result-name' },
-                    h(
-                        'span',
-                        { class: 'fw-result-score' },
-                        scoreName(d.strokes, d.par)
-                    ),
-                    h(
-                        'span',
-                        { class: 'fw-muted' },
-                        `${plural(d.strokes, 'stroke')}, par ${d.par} `,
-                        scoreChip(d.strokes, d.par)
-                    )
+                    'h2',
+                    { class: 'fw-card-title' },
+                    `Hole ${d.hole.number} - ${d.hole.name}`
                 )
             ),
+            bigScore(d.strokes, d.hole.par, d.holed),
+            h(
+                'div',
+                { class: 'fw-result-stats' },
+                stat(d.putts === 1 ? 'Putt' : 'Putts', d.putts),
+                stat(d.penalties === 1 ? 'Penalty' : 'Penalties', d.penalties)
+            ),
+            h(
+                'div',
+                { class: 'fw-row-2' },
+                button(
+                    [svg(ICONS.island), h('span', {}, 'Back to the island')],
+                    'fw-btn-secondary',
+                    () => emit('toIsland')
+                ),
+                again
+            )
+        )
+        mount('practiceDone', card, again)
+    }
+
+    function stat(label: string, value: number): HTMLElement {
+        return h(
+            'div',
+            { class: 'fw-result-stat' },
+            h('span', { class: 'fw-result-stat-v fw-num' }, String(value)),
+            h('span', { class: 'fw-label' }, label)
+        )
+    }
+
+    // --- Daily result ---------------------------------------------------------------
+
+    function showDailyResult(d: DailyResultData): void {
+        const text = dailyShareText({
+            day: d.day,
+            hole: d.hole.number,
+            strokes: d.strokes,
+            par: d.hole.par,
+            putts: d.putts,
+            penalties: d.penalties,
+            bunkers: d.bunkers,
+        })
+        const island = button(
+            [svg(ICONS.island), h('span', {}, 'Back to the island')],
+            'fw-btn-primary',
+            () => emit('toIsland')
+        )
+        const card = h(
+            'div',
+            { class: 'fw-card fw-result-card' },
+            h(
+                'div',
+                { class: 'rs-pause-head' },
+                h('span', { class: 'fw-eyebrow' }, `Daily challenge #${d.day}`),
+                h(
+                    'h2',
+                    { class: 'fw-card-title' },
+                    `Hole ${d.hole.number} - ${d.hole.name}`
+                ),
+                h(
+                    'p',
+                    { class: 'fw-result-sub' },
+                    h('span', { class: 'fw-muted' }, formatDate(d.date)),
+                    d.official
+                        ? null
+                        : h('span', { class: 'fw-tag' }, 'Practice')
+                )
+            ),
+            bigScore(d.strokes, d.hole.par, d.holed),
             h(
                 'div',
                 { class: 'fw-result-stats' },
@@ -549,54 +1011,61 @@ export function createScreens(root: HTMLElement): Screens {
                 stat(d.penalties === 1 ? 'Penalty' : 'Penalties', d.penalties),
                 stat(d.bunkers === 1 ? 'Bunker' : 'Bunkers', d.bunkers)
             ),
-            h(
-                'div',
-                { class: 'fw-share' },
-                h(
-                    'div',
-                    { class: 'fw-share-head' },
-                    h('span', { class: 'fw-eyebrow' }, 'Share'),
-                    copy
-                ),
-                h(
-                    'pre',
-                    { class: 'fw-share-text', 'aria-label': 'Share text' },
-                    text
-                )
-            ),
+            d.holed ? shareBox(text) : null,
             h(
                 'div',
                 { class: 'fw-row-2' },
-                button('Back to title', 'fw-btn-secondary', () =>
-                    fire(cbs.back, 'result')
+                button('Play again (practice)', 'fw-btn-secondary', () =>
+                    emit('playAgain')
                 ),
-                again
+                island
             )
         )
-        mount('result', card, again)
+        mount('dailyResult', card, island)
     }
 
-    // --- Keys ----------------------------------------------------------------
+    // --- Keys -----------------------------------------------------------------------
 
     function onKey(e: KeyboardEvent): void {
-        if (
-            e.key !== 'Escape' ||
-            (current !== 'archive' && current !== 'result')
-        ) {
+        if (e.key !== 'Escape' || current === null || e.defaultPrevented) {
             return
         }
-        e.preventDefault()
-        fire(cbs.back, current)
+        switch (current) {
+            case 'holes':
+            case 'map':
+                e.preventDefault()
+                emit('back', current)
+                break
+            case 'pause':
+                e.preventDefault()
+                emit('resume')
+                break
+            case 'confirm':
+                e.preventDefault()
+                confirmNo?.()
+                break
+        }
     }
     document.addEventListener('keydown', onKey)
 
     return {
         el,
         showTitle,
-        showArchive,
-        showResult,
+        showHoles,
+        showPause,
+        showMap,
+        showConfirm,
+        showHoleDone,
+        showRoundResult,
+        showPracticeDone,
+        showDailyResult,
         hide() {
+            if (mapOff) {
+                mapOff()
+                mapOff = null
+            }
             current = null
+            confirmNo = null
             el.setAttribute('data-hidden', '')
             el.setAttribute('inert', '')
             el.setAttribute('aria-hidden', 'true')
@@ -606,23 +1075,34 @@ export function createScreens(root: HTMLElement): Screens {
             }
         },
         current: () => current,
-        onPlayDaily: (cb) => on(cbs.playDaily, cb),
-        onPlayDate: (cb) => on(cbs.playDate, cb),
-        onPlayRandom: (cb) => on(cbs.playRandom, cb),
-        onPlaySeed: (cb) => on(cbs.playSeed, cb),
-        onPlayAgain: (cb) => on(cbs.playAgain, cb),
-        onOpenArchive: (cb) => on(cbs.openArchive, cb),
-        onBack: (cb) => on(cbs.back, cb),
-        setSound: (v) => sound.set(v),
-        onSoundToggle: (cb) => on(cbs.sound, cb),
-        setMusic: (v) => music.set(v),
-        onMusicToggle: (cb) => on(cbs.music, cb),
+        on(event, cb) {
+            const set = listeners[event] as Set<typeof cb>
+            set.add(cb)
+            return () => {
+                set.delete(cb)
+            }
+        },
+        setSound(v) {
+            soundOn = v
+            sound.set(v)
+            for (const b of switches.sound) {
+                paintSwitch(b, v)
+            }
+        },
+        setMusic(v) {
+            musicOn = v
+            music.set(v)
+            for (const b of switches.music) {
+                paintSwitch(b, v)
+            }
+        },
         dispose() {
             document.removeEventListener('keydown', onKey)
             if (copyTimer) {
                 clearTimeout(copyTimer)
             }
-            for (const s of Object.values(cbs)) {
+            mapOff?.()
+            for (const s of Object.values(listeners)) {
                 s.clear()
             }
             el.remove()

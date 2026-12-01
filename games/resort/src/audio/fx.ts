@@ -547,3 +547,117 @@ export function playUiClick(
         decay: 0.005,
     })
 }
+
+/** The ground under a footstep. */
+export type StepSurface = 'sand' | 'grass' | 'wood' | 'stone' | 'water'
+
+/**
+ * One soft footstep. `gain` follows the walk speed (about 0.5 for a walk,
+ * 1 for a run). Each surface has its own short sound:
+ * - sand: a dull, soft crunch;
+ * - grass: a short, light brush;
+ * - wood: a hollow knock of a deck board;
+ * - stone: a dry, short tap;
+ * - water: a small splash in shallow water.
+ */
+export function playFootstep(
+    ctx: BaseAudioContext,
+    out: AudioNode,
+    t: number,
+    surface: StepSurface,
+    gain: number
+): void {
+    const g = clamp01(gain) * (0.85 + 0.3 * Math.random())
+    const vary = 0.9 + 0.2 * Math.random()
+    switch (surface) {
+        case 'sand':
+            noiseBurst(ctx, out, t, {
+                type: 'lowpass',
+                freq: 900 * vary,
+                freqEnd: 500,
+                q: 0.5,
+                gain: 0.05 * g,
+                attack: 0.012,
+                decay: 0.045,
+            })
+            noiseBurst(ctx, out, t + 0.02, {
+                type: 'bandpass',
+                freq: 2400 * vary,
+                q: 0.8,
+                gain: 0.012 * g,
+                attack: 0.006,
+                decay: 0.03,
+            })
+            break
+        case 'grass':
+            noiseBurst(ctx, out, t, {
+                type: 'bandpass',
+                freq: 3600 * vary,
+                freqEnd: 2600,
+                q: 0.7,
+                gain: 0.022 * g,
+                attack: 0.01,
+                decay: 0.035,
+            })
+            tone(ctx, out, t, {
+                freq: 90 * vary,
+                freqEnd: 60,
+                gain: 0.03 * g,
+                attack: 0.004,
+                decay: 0.03,
+            })
+            break
+        case 'wood':
+            tone(ctx, out, t, {
+                freq: 210 * vary,
+                freqEnd: 150,
+                glide: 0.04,
+                gain: 0.07 * g,
+                attack: 0.002,
+                decay: 0.045,
+            })
+            tone(ctx, out, t, {
+                freq: 520 * vary,
+                freqEnd: 440,
+                gain: 0.018 * g,
+                attack: 0.001,
+                decay: 0.02,
+            })
+            noiseBurst(ctx, out, t, {
+                type: 'bandpass',
+                freq: 1800,
+                q: 1.2,
+                gain: 0.012 * g,
+                decay: 0.012,
+            })
+            break
+        case 'stone':
+            noiseBurst(ctx, out, t, {
+                type: 'bandpass',
+                freq: 3000 * vary,
+                q: 1.4,
+                gain: 0.03 * g,
+                attack: 0.001,
+                decay: 0.012,
+            })
+            tone(ctx, out, t, {
+                freq: 120 * vary,
+                freqEnd: 80,
+                gain: 0.035 * g,
+                attack: 0.002,
+                decay: 0.02,
+            })
+            break
+        case 'water':
+            noiseBurst(ctx, out, t, {
+                type: 'bandpass',
+                freq: 1300 * vary,
+                freqEnd: 2600,
+                q: 0.9,
+                gain: 0.045 * g,
+                attack: 0.015,
+                decay: 0.07,
+            })
+            break
+    }
+}

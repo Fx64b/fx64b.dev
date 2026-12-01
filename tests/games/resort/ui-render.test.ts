@@ -37,7 +37,7 @@ describe('HUD', () => {
         hud.setClub(3, 145)
         hud.setWind(3.9, Math.PI / 2)
 
-        expect(text(root, '.fw-hole-title')).toBe('Hole #12')
+        expect(text(root, '.fw-hole-title')).toBe('Hole 12')
         expect(text(root, '.fw-hole-meta')).toBe('Par 4Strokes 2')
         expect(text(root, '.fw-lie')).toBe('First cut')
         expect(
@@ -54,16 +54,34 @@ describe('HUD', () => {
         expect(pressed[0].getAttribute('data-index')).toBe('3')
     })
 
-    it('shows a seed title and calm wind', () => {
-        hud.setHoleInfo({ number: 0, par: 3, title: 'Seed maple' })
+    it('shows the hole name, the mode and calm wind', () => {
+        hud.setHoleInfo({
+            number: 4,
+            par: 3,
+            name: 'Island Green',
+            context: 'Practice',
+        })
         hud.setWind(0.05, 1)
-        expect(text(root, '.fw-hole-title')).toBe('Seed maple')
+        expect(text(root, '.fw-hole-title')).toBe('Hole 4')
+        expect(text(root, '.fw-hole-name')).toBe('Island Green')
+        expect(text(root, '.fw-hole-ctx')).toBe('Practice')
+        hud.setHoleInfo({ number: 5, par: 4 })
+        expect(root.querySelector<HTMLElement>('.fw-hole-name')?.hidden).toBe(
+            true
+        )
         expect(text(root, '.fw-wind .fw-num')).toBe('Calm')
         expect(
             root.querySelector<HTMLElement>('.fw-wind .fw-unit')?.hidden
         ).toBe(true)
         hud.setClub(7, null)
         expect(text(root, '.fw-shot')).toContain('Putter')
+    })
+
+    it('reports the menu button', () => {
+        const menu = vi.fn()
+        hud.onMenu(menu)
+        ;(root.querySelector('.fw-hole-menu') as HTMLElement).click()
+        expect(menu).toHaveBeenCalledTimes(1)
     })
 
     it('turns the wind arrow the short way', () => {
@@ -145,6 +163,29 @@ describe('HUD', () => {
     })
 })
 
+const HOLE = { number: 4, name: 'Island Green', par: 3, lengthM: 139 }
+const NEXT = { number: 5, name: 'Palm Walk', par: 4, lengthM: 340 }
+
+function card(played: number, current?: number) {
+    const pars = [4, 3, 5, 4, 3, 4, 4, 5, 4]
+    const scores = [3, 2, 6, 4, 5, 4, 4, 5, 4]
+    return {
+        holes: pars.map((par, i) => ({ number: i + 1, par })),
+        strokes: pars.map((_, i) => (i < played ? scores[i] : null)),
+        current,
+    }
+}
+
+function buttonByText(root: ParentNode, label: string): HTMLElement {
+    const b = [...root.querySelectorAll<HTMLElement>('button')].find((x) =>
+        x.textContent?.replace(/\s+/g, ' ').trim().startsWith(label)
+    )
+    if (!b) {
+        throw new Error(`No button "${label}"`)
+    }
+    return b
+}
+
 describe('Screens', () => {
     let root: HTMLElement
     let screens: Screens
@@ -166,110 +207,227 @@ describe('Screens', () => {
     })
 
     it('renders the title and reports choices', () => {
-        const daily = vi.fn()
-        const random = vi.fn()
-        const archive = vi.fn()
-        const seed = vi.fn()
-        screens.onPlayDaily(daily)
-        screens.onPlayRandom(random)
-        screens.onOpenArchive(archive)
-        screens.onPlaySeed(seed)
-
+        const calls: string[] = []
+        for (const ev of [
+            'explore',
+            'playRound',
+            'playDaily',
+            'openHoles',
+        ] as const) {
+            screens.on(ev, () => calls.push(ev))
+        }
         screens.showTitle({
-            date: '2026-11-27',
-            number: 1,
-            par: 4,
-            lengthM: 376.7328,
-            result: null,
+            date: '2026-12-01',
+            daily: HOLE,
+            dailyResult: null,
+            best: null,
         })
         expect(screens.current()).toBe('title')
-        expect(screens.el.hasAttribute('data-hidden')).toBe(false)
         expect(text(root, '.fw-wordmark')).toBe('Resort')
-        expect(text(root, '.fw-today')).toContain('Hole #1')
-        expect(text(root, '.fw-today')).toContain('Par 4')
-        expect(text(root, '.fw-today')).toContain('412 yd')
-
-        const buttons = [...root.querySelectorAll('button')]
-        buttons.find((b) => b.textContent === 'Play')?.click()
-        buttons.find((b) => b.textContent?.includes('Random'))?.click()
-        buttons.find((b) => b.textContent?.includes('Archive'))?.click()
-        expect(daily).toHaveBeenCalledTimes(1)
-        expect(random).toHaveBeenCalledTimes(1)
-        expect(archive).toHaveBeenCalledTimes(1)
-
-        const input = root.querySelector('.fw-seed input') as HTMLInputElement
-        input.value = '  maple  '
-        input.dispatchEvent(new Event('input'))
-        ;(root.querySelector('.fw-seed') as HTMLFormElement).dispatchEvent(
-            new Event('submit', { cancelable: true })
+        expect(text(root, '.fw-today')).toContain('Hole 4 - Island Green')
+        expect(text(root, '.fw-today')).toContain('Par 3 - 152 yd')
+        // The first button has the focus: Enter starts the walk.
+        expect(document.activeElement?.textContent).toContain(
+            'Explore the island'
         )
-        expect(seed).toHaveBeenCalledWith('maple')
+        buttonByText(root, 'Explore the island').click()
+        buttonByText(root, 'Play 9 holes').click()
+        buttonByText(root, 'Play the daily hole').click()
+        buttonByText(root, 'Practice a hole').click()
+        expect(calls).toEqual([
+            'explore',
+            'playRound',
+            'playDaily',
+            'openHoles',
+        ])
+        // No Fairway seed, random or archive controls are left.
+        expect(root.querySelector('input')).toBe(null)
+        expect(root.textContent).not.toMatch(/Archive|Random|seed/i)
     })
 
-    it('shows the result of a played day on the title', () => {
+    it('shows the daily result and the best round on the title', () => {
         screens.showTitle({
-            date: '2026-11-27',
-            number: 1,
-            par: 4,
-            lengthM: 380,
-            result: { strokes: 5, par: 4 },
+            date: '2026-12-01',
+            daily: HOLE,
+            dailyResult: { strokes: 4, par: 3 },
+            best: { strokes: 38, par: 36 },
         })
-        expect(text(root, '.fw-today-result')).toContain('5 Bogey')
+        expect(text(root, '.fw-today-result')).toContain('4 Bogey')
         expect(text(root, '.fw-today')).toContain('Play again (practice)')
+        expect(text(root, '.rs-btn-note')).toBe('Best 38 (+2)')
     })
 
-    it('renders the archive with played and unplayed days', () => {
-        const date = vi.fn()
+    it('lists the holes for practice', () => {
+        const practice = vi.fn()
         const back = vi.fn()
-        screens.onPlayDate(date)
-        screens.onBack(back)
-        screens.showArchive([
-            { date: '2026-11-27', number: 1, par: 4, strokes: null },
-            { date: '2026-11-29', number: 3, par: 3, strokes: 2 },
-            { date: '2026-11-28', number: 2, par: 5, strokes: 6 },
-        ])
-        const rows = [...root.querySelectorAll<HTMLElement>('.fw-archive-row')]
-        expect(rows.map((r) => r.dataset.date)).toEqual([
-            '2026-11-29',
-            '2026-11-28',
-            '2026-11-27',
-        ])
-        expect(rows.map((r) => r.dataset.played)).toEqual([
-            'true',
-            'true',
-            'false',
-        ])
-        expect(text(rows[0], '.fw-archive-score')).toBe('2 par 3\u22121')
-        expect(text(root, '.fw-archive-sub')).toBe('2 of 3 holes played')
-        rows[2].click()
-        expect(date).toHaveBeenCalledWith('2026-11-27')
-
+        screens.on('practice', practice)
+        screens.on('back', back)
+        screens.showHoles([HOLE, NEXT])
+        const rows = root.querySelectorAll<HTMLElement>('.fw-archive-row')
+        expect(rows).toHaveLength(2)
+        expect(rows[1].getAttribute('aria-label')).toBe(
+            'Hole 5, Palm Walk, par 4, 372 yd'
+        )
+        rows[1].click()
+        expect(practice).toHaveBeenCalledWith(1)
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-        expect(back).toHaveBeenCalledWith('archive')
+        expect(back).toHaveBeenCalledWith('holes')
     })
 
-    it('renders the result, copies the share text and navigates', async () => {
+    it('shows the pause menu for a walk and for a round', () => {
+        const calls: string[] = []
+        for (const ev of [
+            'resume',
+            'openMap',
+            'toTitle',
+            'toIsland',
+            'pickUp',
+            'sound',
+            'music',
+        ] as const) {
+            screens.on(ev, () => calls.push(ev))
+        }
+        screens.showPause({ mode: 'explore' })
+        expect(screens.current()).toBe('pause')
+        buttonByText(root, 'Island map').click()
+        buttonByText(root, 'Main menu').click()
+        buttonByText(root, 'Sound').click()
+        buttonByText(root, 'Music').click()
+        expect(() => buttonByText(root, 'Back to the island')).toThrow()
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+        expect(calls).toEqual([
+            'openMap',
+            'toTitle',
+            'sound',
+            'music',
+            'resume',
+        ])
+
+        screens.setSound(false)
+        expect(
+            root.querySelector('.rs-switch[data-kind="sound"]')?.textContent
+        ).toContain('Off')
+
+        calls.length = 0
+        screens.showPause({ mode: 'round', hole: HOLE, card: card(3, 3) })
+        expect(text(root, '.fw-card-title')).toBe('Hole 4 - Island Green')
+        expect(root.querySelector('.rs-card')).not.toBe(null)
+        expect(() => buttonByText(root, 'Pick up')).toThrow()
+        buttonByText(root, 'Back to the island').click()
+        expect(calls).toEqual(['toIsland'])
+
+        screens.showPause({ mode: 'practice', hole: HOLE })
+        buttonByText(root, 'Pick up').click()
+        expect(calls).toEqual(['toIsland', 'pickUp'])
+    })
+
+    it('asks before an action and cancels with Escape', () => {
+        const yes = vi.fn()
+        const no = vi.fn()
+        screens.showConfirm(
+            {
+                title: 'Leave?',
+                text: 'Sure?',
+                confirm: 'Leave',
+                cancel: 'Stay',
+            },
+            yes,
+            no
+        )
+        expect(screens.current()).toBe('confirm')
+        // The safe choice has the focus.
+        expect(document.activeElement?.textContent).toBe('Stay')
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+        expect(no).toHaveBeenCalledTimes(1)
+        buttonByText(root, 'Leave').click()
+        expect(yes).toHaveBeenCalledTimes(1)
+    })
+
+    it('draws the scorecard with birdie and bogey marks', () => {
+        const next = vi.fn()
+        screens.on('nextHole', next)
+        screens.showHoleDone({
+            hole: { ...HOLE, number: 3, par: 5 },
+            strokes: 6,
+            holed: true,
+            card: card(3, 2),
+            next: NEXT,
+        })
+        expect(screens.current()).toBe('holeDone')
+        const marks = [...root.querySelectorAll<HTMLElement>('.rs-mark')].map(
+            (m) => `${m.textContent}:${m.dataset.mark}`
+        )
+        expect(marks).toEqual(['3:birdie', '2:birdie', '6:bogey'])
+        const total = [...root.querySelectorAll('.rs-card-total')].map(
+            (c) => c.textContent
+        )
+        expect(total).toEqual(['Tot', '36', '11', '−1'])
+        expect(
+            root.querySelectorAll('.rs-card thead th[data-current]')
+        ).toHaveLength(1)
+        expect(text(root, '.fw-result-score')).toBe('Bogey')
+        buttonByText(root, 'Next: hole 5').click()
+        expect(next).toHaveBeenCalledTimes(1)
+    })
+
+    it('shows the round result with a share text', () => {
         const again = vi.fn()
-        const back = vi.fn()
-        screens.onPlayAgain(again)
-        screens.onBack(back)
-        screens.showResult({
-            number: 12,
-            seed: '2026-12-08',
-            par: 4,
-            strokes: 3,
+        const island = vi.fn()
+        screens.on('playAgain', again)
+        screens.on('toIsland', island)
+        screens.showRoundResult({ card: card(9), best: true, previousBest: 39 })
+        expect(screens.current()).toBe('roundResult')
+        expect(text(root, '.fw-result-strokes')).toBe('37')
+        expect(text(root, '.rs-round-note')).toBe(
+            'New best round. Old best 39.'
+        )
+        expect(root.querySelector('.fw-share-text')?.textContent).toBe(
+            'Resort 9 holes - 37 (par 36, +1)\n3 2 6 4 5 4 4 5 4'
+        )
+        buttonByText(root, 'Play again').click()
+        buttonByText(root, 'Back to the island').click()
+        expect(again).toHaveBeenCalledTimes(1)
+        expect(island).toHaveBeenCalledTimes(1)
+    })
+
+    it('offers play again or the island after practice', () => {
+        const again = vi.fn()
+        const island = vi.fn()
+        screens.on('playAgain', again)
+        screens.on('toIsland', island)
+        screens.showPracticeDone({
+            hole: HOLE,
+            strokes: 12,
+            holed: false,
+            putts: 3,
+            penalties: 2,
+        })
+        expect(text(root, '.fw-result-score')).toBe('Picked up')
+        expect(document.activeElement?.textContent).toBe('Play again')
+        buttonByText(root, 'Play again').click()
+        buttonByText(root, 'Back to the island').click()
+        expect(again).toHaveBeenCalledTimes(1)
+        expect(island).toHaveBeenCalledTimes(1)
+    })
+
+    it('shows the daily result and copies the share text', async () => {
+        screens.showDailyResult({
+            date: '2026-12-08',
+            day: 8,
+            hole: HOLE,
+            strokes: 2,
             putts: 1,
             penalties: 0,
             bunkers: 1,
             official: false,
+            holed: true,
         })
-        expect(screens.current()).toBe('result')
+        expect(screens.current()).toBe('dailyResult')
         expect(text(root, '.fw-result-score')).toBe('Birdie')
         expect(text(root, '.fw-result-sub')).toContain('Practice')
         const share =
-            'Resort #12 - 3 (par 4)\nBirdie - 1 putt, no penalties, 1 bunker'
+            'Resort #8, hole 4 - 2 (par 3)\nBirdie - 1 putt, no penalties, 1 bunker'
         expect(root.querySelector('.fw-share-text')?.textContent).toBe(share)
-
         const write = vi.mocked(navigator.clipboard.writeText)
         write.mockClear()
         ;(root.querySelector('.fw-copy') as HTMLElement).click()
@@ -278,14 +436,26 @@ describe('Screens', () => {
         expect(write).toHaveBeenCalledWith(share)
         expect(text(root, '.fw-copy')).toBe('Copied')
 
-        const buttons = [...root.querySelectorAll('button')]
-        buttons.find((b) => b.textContent === 'Play again (practice)')?.click()
-        buttons.find((b) => b.textContent === 'Back to title')?.click()
-        expect(again).toHaveBeenCalledTimes(1)
-        expect(back).toHaveBeenCalledWith('result')
-
         screens.hide()
         expect(screens.current()).toBe(null)
         expect(screens.el.hasAttribute('data-hidden')).toBe(true)
+    })
+
+    it('contains no emoji on any screen', () => {
+        screens.showTitle({
+            date: '2026-12-01',
+            daily: HOLE,
+            dailyResult: { strokes: 2, par: 3 },
+            best: { strokes: 36, par: 36 },
+        })
+        const title = root.textContent
+        screens.showRoundResult({
+            card: card(9),
+            best: false,
+            previousBest: 30,
+        })
+        expect(`${title}${root.textContent}`).not.toMatch(
+            /\p{Extended_Pictographic}/u
+        )
     })
 })

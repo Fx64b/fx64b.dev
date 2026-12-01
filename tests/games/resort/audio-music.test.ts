@@ -251,7 +251,12 @@ describe('music toggle', () => {
         const root = document.createElement('div')
         document.body.append(root)
         const screens = createScreens(root)
-        const title = { date: '2026-11-27', number: 12, par: 4, lengthM: 350 }
+        const title = {
+            date: '2026-11-27',
+            daily: { number: 4, name: 'Island Green', par: 3, lengthM: 139 },
+            dailyResult: null,
+            best: null,
+        }
         screens.showTitle(title)
         const btn = root.querySelector<HTMLButtonElement>('.fw-title-music')!
         expect(btn.getAttribute('aria-label')).toBe('Music')
@@ -260,15 +265,15 @@ describe('music toggle', () => {
         expect(root.querySelector('.fw-title-sound')).not.toBeNull()
         let clicks = 0
         let soundClicks = 0
-        screens.onMusicToggle(() => clicks++)
-        screens.onSoundToggle(() => soundClicks++)
+        screens.on('music', () => clicks++)
+        screens.on('sound', () => soundClicks++)
         btn.click()
         expect([clicks, soundClicks]).toEqual([1, 0])
         screens.setMusic(false)
         expect(btn.getAttribute('aria-pressed')).toBe('false')
         expect(btn.title).toBe('Music off (N)')
         expect(root.querySelector('.fw-how')?.textContent).toContain(
-            'N the music'
+            'N turns the music on and off'
         )
         screens.dispose()
         root.remove()

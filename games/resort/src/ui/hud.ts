@@ -1,5 +1,5 @@
-// The in-round HUD (SPEC 8): hole info, distance, club, wind, power meter,
-// swing pad, hint line, toasts and the skip button. Plain DOM; the game
+// The golf HUD (SPEC 8): hole info, distance, club, wind, power meter,
+// swing pad, hint line, toasts, the skip button and the menu button. Plain DOM; the game
 // calls the setters, the HUD never reads game state.
 import { msToKmh } from '../physics/units'
 import type { SurfaceId } from '../shared/hole'
@@ -13,11 +13,13 @@ import {
 } from './format'
 
 export interface HoleInfo {
-    /** Daily hole number; 0 or less for a random or custom seed. */
+    /** Island hole number (1..9). */
     number: number
     par: number
-    /** Shown instead of "Hole #n" when there is no number, e.g. a seed. */
-    title?: string
+    /** Hole name, e.g. 'Island Green'. */
+    name?: string
+    /** The mode, e.g. 'Practice', 'Daily challenge' or 'Round +2'. */
+    context?: string
 }
 
 export interface ToastOptions {
@@ -71,6 +73,8 @@ export interface Hud {
     onHintDismiss(cb: () => void): () => void
     /** The player pressed the sound toggle. */
     onSoundToggle(cb: () => void): () => void
+    /** The player pressed the menu button (the pause menu). */
+    onMenu(cb: () => void): () => void
     dispose(): void
 }
 
@@ -93,16 +97,30 @@ export function createHud(root: HTMLElement): Hud {
     // --- Build -----------------------------------------------------------
 
     const holeTitle = h('span', { class: 'fw-hole-title' }, 'Hole')
+    const holeName = h('span', { class: 'fw-hole-name', hidden: true })
+    const holeContext = h('span', { class: 'fw-hole-ctx', hidden: true })
     const parEl = h('span', { class: 'fw-num' }, '-')
     const strokesEl = h('span', { class: 'fw-num' }, '0')
     const lieDot = h('span', { class: 'fw-lie-dot', 'data-lie': 'tee' })
     const lieText = h('span', {}, 'Tee')
     const lastShot = h('div', { class: 'fw-last', hidden: '' })
     const sound = soundButton('fw-hole-sound')
+    const menuBtn = h(
+        'button',
+        {
+            type: 'button',
+            class: 'fw-icon-btn fw-hole-menu',
+            'aria-label': 'Menu',
+            title: 'Menu (Esc)',
+        },
+        svg(ICONS.menu)
+    )
     const holePanel = h(
         'section',
         { class: 'fw-panel fw-hole', 'aria-label': 'Hole' },
         holeTitle,
+        holeName,
+        holeContext,
         h(
             'div',
             { class: 'fw-hole-meta' },
@@ -112,6 +130,7 @@ export function createHud(root: HTMLElement): Hud {
         ),
         h('div', { class: 'fw-lie' }, lieDot, lieText),
         lastShot,
+        menuBtn,
         sound.el
     )
 
@@ -262,6 +281,7 @@ export function createHud(root: HTMLElement): Hud {
     const skipCbs = new Set<() => void>()
     const hintCbs = new Set<() => void>()
     const soundCbs = new Set<() => void>()
+    const menuCbs = new Set<() => void>()
 
     // Keep focus where it is (Space must not click a club button later).
     function keepFocus(e: Event): void {
@@ -272,6 +292,12 @@ export function createHud(root: HTMLElement): Hud {
     sound.el.addEventListener('pointerdown', keepFocus)
     sound.el.addEventListener('click', () => {
         for (const cb of [...soundCbs]) {
+            cb()
+        }
+    })
+    menuBtn.addEventListener('pointerdown', keepFocus)
+    menuBtn.addEventListener('click', () => {
+        for (const cb of [...menuCbs]) {
             cb()
         }
     })
@@ -322,10 +348,11 @@ export function createHud(root: HTMLElement): Hud {
         el,
         swingPad,
         setHoleInfo(info) {
-            holeTitle.textContent =
-                info.number > 0
-                    ? `Hole #${info.number}`
-                    : (info.title ?? 'Practice hole')
+            holeTitle.textContent = `Hole ${info.number}`
+            holeName.textContent = info.name ?? ''
+            holeName.hidden = !info.name
+            holeContext.textContent = info.context ?? ''
+            holeContext.hidden = !info.context
             parEl.textContent = String(info.par)
         },
         setStrokes(n) {
@@ -435,6 +462,7 @@ export function createHud(root: HTMLElement): Hud {
         onHintDismiss: (cb) => on(hintCbs, cb),
         setSound: (v) => sound.set(v),
         onSoundToggle: (cb) => on(soundCbs, cb),
+        onMenu: (cb) => on(menuCbs, cb),
         dispose() {
             if (lingerTimer) {
                 clearTimeout(lingerTimer)
@@ -446,6 +474,7 @@ export function createHud(root: HTMLElement): Hud {
             skipCbs.clear()
             hintCbs.clear()
             soundCbs.clear()
+            menuCbs.clear()
             el.remove()
         },
     }

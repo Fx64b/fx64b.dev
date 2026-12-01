@@ -1,15 +1,25 @@
-// Fairway: the composition root. It creates the renderer, the UI, the input,
-// the storage and the audio, connects them through the round controller and
-// the menus (src/game/), and runs the frame loop.
+// Resort: the composition root. It builds the island, creates the renderer,
+// the UI, the inputs, the storage and the audio, connects them through the
+// golf controller and the game flow (src/game/), and runs the frame loop.
 import { createAudio } from './audio'
 import { createRoundController } from './game/controller'
 import { installDebugHook } from './game/debug'
-import { createMenus } from './game/menus'
+import { createFlow } from './game/flow'
 import { wireSoundSettings } from './game/sound'
 import { createStorage } from './game/storage'
 import { createInput } from './input'
+import { createWalkInput } from './input/walk'
+import { createIslandGround, generateIsland } from './island'
 import { type Quality, createRenderer } from './render'
-import { createHud, createMinimap, createScreens, prefersTouch } from './ui'
+import {
+    createExploreHud,
+    createFader,
+    createHud,
+    createIslandMap,
+    createMinimap,
+    createScreens,
+    prefersTouch,
+} from './ui'
 
 /** Longest frame step in s: a stalled tab does not jump the ball ahead. */
 const MAX_FRAME_S = 0.05
@@ -27,11 +37,20 @@ const params = new URLSearchParams(location.search)
 const canvas = document.getElementById('view') as HTMLCanvasElement
 const uiRoot = document.getElementById('ui') as HTMLElement
 
+const island = generateIsland()
+const ground = createIslandGround(island)
 const renderer = createRenderer(canvas, { quality: pickQuality(params) })
+renderer.setIsland(island)
+
 const hud = createHud(uiRoot)
 const minimap = createMinimap(uiRoot)
+const exploreHud = createExploreHud(uiRoot)
 const screens = createScreens(uiRoot)
+const fader = createFader(uiRoot)
+const map = createIslandMap(island)
 const input = createInput({ canvas, swingPad: hud.swingPad })
+input.setEnabled(false)
+const walkInput = createWalkInput({ canvas })
 const storage = createStorage()
 const audio = createAudio({
     enabled: storage.soundOn(),
@@ -57,20 +76,44 @@ const controller = createRoundController({
     input,
     audio,
 })
-const menus = createMenus({ screens, hud, storage, controller })
+const flow = createFlow({
+    island,
+    ground,
+    renderer,
+    hud,
+    exploreHud,
+    screens,
+    map,
+    fader,
+    walkInput,
+    audio,
+    storage,
+    controller,
+    touch: prefersTouch(),
+})
 
 let last = performance.now()
 function frame(now: number): void {
     const dt = Math.min(MAX_FRAME_S, Math.max(0, (now - last) / 1000))
     last = now
-    controller.step(dt)
+    flow.step(dt)
     renderer.update(dt)
     renderer.render()
-    audio.setListener(renderer.camera.position)
+    audio.setListener(flow.listener())
     audio.update()
     requestAnimationFrame(frame)
 }
 
-menus.start(params)
+flow.showTitle()
 requestAnimationFrame(frame)
-installDebugHook({ renderer, hud, input, audio, controller, menus })
+installDebugHook({
+    island,
+    renderer,
+    hud,
+    screens,
+    input,
+    walkInput,
+    audio,
+    controller,
+    flow,
+})

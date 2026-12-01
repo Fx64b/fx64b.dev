@@ -1,4 +1,4 @@
-// Fairway sound: a calm ambient bed and soft effects, all synthesized with
+// Resort sound: a calm ambient bed and soft effects, all synthesized with
 // the Web Audio API. The context is created on the first user gesture, and
 // every call is safe (and silent) when Web Audio is missing or blocked.
 import type { ClubId, ShotResult } from '../physics'
@@ -14,9 +14,11 @@ import {
     impactSound,
 } from './cues'
 import {
+    type StepSurface,
     impulseResponse,
     playChime,
     playCup,
+    playFootstep,
     playImpact,
     playLanding,
     playLipOut,
@@ -26,12 +28,16 @@ import {
     playWhoosh,
 } from './fx'
 import { type Music, createMusic } from './music'
+import { type Shore, createShore } from './shore'
 
 export * from './cues'
 export * from './score'
 export { STRONG_WIND, windParams } from './ambient'
+export { SHORE_FAR, SHORE_NEAR, shoreLevel } from './shore'
+export type { StepSurface } from './fx'
 
-export type AudioScene = 'menu' | 'round'
+/** menu: title and menus; round: golf; explore: walking on the island. */
+export type AudioScene = 'menu' | 'round' | 'explore'
 
 export interface AudioInfo {
     /** False if the browser has no Web Audio (or it failed to start). */
@@ -57,8 +63,12 @@ export interface GameAudio {
     setVolume(v: number): void
     /** A user gesture happened. The audio also listens for it itself. */
     unlock(): void
-    /** Menus are a little quieter than the round. */
+    /** Menus are a little quieter than the round and the walk. */
     setScene(scene: AudioScene): void
+    /** 0..1: how near the sea is (use shoreLevel on the coast distance). */
+    setShore(level: number): void
+    /** One footstep; `intensity` 0..1 follows the walk speed. */
+    footstep(surface: StepSurface, intensity: number): void
     /** Wind speed of the hole in m/s: level and brightness of the wind. */
     setWind(speedMs: number): void
     /** 0..1: the ball flight (height, speed) lifts the wind a little. */
@@ -97,9 +107,14 @@ export interface AudioOptions {
     createContext?: () => AudioContext | null
 }
 
-/** Level of the ambient bed in a round and in the menus. */
+/** Level of the ambient bed in a round, in the menus and on a walk. */
 const AMBIENT_ROUND = 1
 const AMBIENT_MENU = 0.65
+const AMBIENT_EXPLORE = 1
+/** Level of the sea, under the ambient bed. */
+const SHORE_LEVEL = 1
+/** Level of the footsteps. */
+const STEP_LEVEL = 0.8
 const FX_LEVEL = 0.9
 /**
  * The music is very faint: under the ambient bed in a round, a little
@@ -107,6 +122,8 @@ const FX_LEVEL = 0.9
  */
 export const MUSIC_ROUND = 0.5
 export const MUSIC_MENU = 0.7
+/** On a walk the music is calm and faint: the island is the sound. */
+export const MUSIC_EXPLORE = 0.35
 export const MUSIC_FLIGHT_DUCK = 0.5
 /** How much of the music goes to the room reverb. */
 const MUSIC_ROOM = 2
@@ -136,6 +153,9 @@ interface Graph {
     /** 0 when muted or the page is hidden, else 1. */
     fade: GainNode
     ambient: Ambient
+    shore: Shore
+    /** Footsteps go in here (dry). */
+    steps: GainNode
     /** Level of the music: setting, scene and flight. */
     musicBus: GainNode
     /** Dips for a moment under the splash and the cup drop. */
@@ -152,7 +172,7 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
     const make = opts.createContext ?? defaultContext
     let on = opts.enabled ?? true
     let musicOn = opts.music ?? true
-    let musicSeed = opts.musicSeed ?? 'fairway'
+    let musicSeed = opts.musicSeed ?? 'resort'
     let inFlight = false
     let volume = clamp01(opts.volume ?? 0.8)
     let supported = true
@@ -160,6 +180,7 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
     let graph: Graph | null = null
     let scene: AudioScene = 'menu'
     let wind = 0
+    let shoreAt = 0
     let listener: Vec3 | null = null
     let cues: CuePlayer | null = null
     let suspendTimer: ReturnType<typeof setTimeout> | null = null
@@ -206,13 +227,21 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
         fx.connect(fxSend).connect(room)
 
         const ambientBus = ctx.createGain()
-        ambientBus.gain.value = scene === 'menu' ? AMBIENT_MENU : AMBIENT_ROUND
+        ambientBus.gain.value = ambientLevel()
         ambientBus.connect(vol)
         const ambientRoom = ctx.createGain()
         ambientRoom.gain.value = 3
         ambientRoom.connect(room)
         const ambient = createAmbient(ctx, ambientBus, ambientRoom)
         ambient.setWind(wind)
+        const shoreBus = ctx.createGain()
+        shoreBus.gain.value = SHORE_LEVEL
+        shoreBus.connect(ambientBus)
+        const shore = createShore(ctx, shoreBus, ambientRoom)
+        shore.setLevel(shoreAt)
+        const steps = ctx.createGain()
+        steps.gain.value = STEP_LEVEL
+        steps.connect(vol)
 
         const musicDuck = ctx.createGain()
         musicDuck.connect(vol)
@@ -230,20 +259,33 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
             volume: vol,
             fade,
             ambient,
+            shore,
+            steps,
             musicBus,
             musicDuck,
             music: null,
         }
     }
 
+    function ambientLevel(): number {
+        return scene === 'menu'
+            ? AMBIENT_MENU
+            : scene === 'explore'
+              ? AMBIENT_EXPLORE
+              : AMBIENT_ROUND
+    }
+
     function musicLevel(): number {
         if (!musicOn) {
             return 0
         }
-        return (
-            (scene === 'menu' ? MUSIC_MENU : MUSIC_ROUND) *
-            (inFlight ? MUSIC_FLIGHT_DUCK : 1)
-        )
+        const base =
+            scene === 'menu'
+                ? MUSIC_MENU
+                : scene === 'explore'
+                  ? MUSIC_EXPLORE
+                  : MUSIC_ROUND
+        return base * (inFlight ? MUSIC_FLIGHT_DUCK : 1)
     }
 
     /** Make the music if it is wanted, and move its level. */
@@ -445,7 +487,7 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
             if (g) {
                 try {
                     g.ambientBus.gain.setTargetAtTime(
-                        s === 'menu' ? AMBIENT_MENU : AMBIENT_ROUND,
+                        ambientLevel(),
                         g.ctx.currentTime,
                         0.6
                     )
@@ -462,14 +504,31 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
         setFlight(amount) {
             graph?.ambient.setFlight(amount)
         },
+        setShore(level) {
+            shoreAt = Number.isFinite(level) ? clamp01(level) : 0
+            graph?.shore.setLevel(shoreAt)
+        },
+        footstep(surface, intensity) {
+            play((g, t) =>
+                playFootstep(g.ctx, g.steps, t, surface, clamp01(intensity))
+            )
+        },
         setListener(pos) {
-            listener = { x: pos.x, y: pos.y, z: pos.z }
+            // Copied into one object: no allocation per frame.
+            if (listener) {
+                listener.x = pos.x
+                listener.y = pos.y
+                listener.z = pos.z
+            } else {
+                listener = { x: pos.x, y: pos.y, z: pos.z }
+            }
         },
         update() {
             const g = live()
             if (g && g.ctx.state === 'running') {
                 try {
                     g.ambient.tick(g.ctx.currentTime)
+                    g.shore.tick(g.ctx.currentTime)
                     if (musicOn) {
                         g.music?.tick(g.ctx.currentTime)
                     }
@@ -548,6 +607,7 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
             if (g) {
                 try {
                     g.ambient.dispose()
+                    g.shore.dispose()
                     g.music?.dispose()
                     void g.ctx.close().catch(() => {})
                 } catch {

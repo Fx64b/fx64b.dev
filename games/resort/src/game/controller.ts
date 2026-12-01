@@ -1,10 +1,13 @@
-// The round on screen: a small phase machine that turns input into shots,
+// One hole on screen: a small phase machine that turns input into shots,
 // plays the simulated path back, moves the camera and keeps the HUD, the
-// minimap and the audio in step. Menus, storage and the result screen are
-// not its business; it reports the end of a round through onFinish.
+// minimap and the audio in step. Menus, storage, the scorecard and the walk
+// are not its business; it reports the end of a hole through onFinish.
 //
-//   menu -> aim -> flight -> settle -> glide -> aim ...
-//                                   -> finish -> menu (onFinish)
+//   idle -> aim -> flight -> settle -> glide -> aim ...
+//                                   -> finish -> idle (onFinish)
+//
+// The hole is in world coordinates (anywhere on the island, any
+// direction): every heading comes from the hole data, never from +z.
 import type { GameAudio } from '../audio'
 import type { Input } from '../input'
 import {
@@ -16,7 +19,7 @@ import {
 } from '../physics'
 import type { Renderer } from '../render'
 import type { HoleData, Vec3 } from '../shared/hole'
-import { type Hud, type Minimap, scoreName } from '../ui'
+import { type HoleInfo, type Hud, type Minimap, scoreName } from '../ui'
 import { flightWind, sampleAt } from './flight'
 import { lieDetail, lieDetailLabel } from './lie'
 import { PREVIEW_MIN_POWER, previewPoints } from './preview'
@@ -46,7 +49,7 @@ const HOLED_TOAST_MS = 2600
 const PUTT_AIM_SCALE = 0.4
 
 export type Phase =
-    | { name: 'menu' }
+    | { name: 'idle' }
     | { name: 'aim' }
     | {
           name: 'flight'
@@ -68,12 +71,17 @@ export interface ControllerDeps {
 }
 
 export interface RoundController {
-    /** Show a hole behind the menus: overview camera, no HUD, no input. */
-    showMenu(hole: HoleData): void
-    /** Start a round on a hole. The caller hides the menus. */
-    startRound(hole: HoleData): void
-    /** Called when a round is over and the scene is back in menu mode. */
+    /** Start a hole. The caller hides the menus and sets the golf mode of
+     *  the renderer. `info` is for the HUD hole card. */
+    startRound(hole: HoleData, info: HoleInfo): void
+    /** Called when a hole is over (holed or picked up), after a pause. */
     onFinish(cb: (round: Round) => void): void
+    /** End the hole now, without onFinish: hide the HUD, stop the input. */
+    stop(): void
+    /** Freeze the hole while a menu shows: no input, no playback. */
+    setPaused(paused: boolean): void
+    /** Update the mode line of the HUD hole card. */
+    setContext(context: string): void
     /** Advance the round by one frame (dt in s). Call before rendering. */
     step(dt: number): void
     round(): Round | null
@@ -90,7 +98,9 @@ export function createRoundController(deps: ControllerDeps): RoundController {
 
     let hole: HoleData | null = null
     let round: Round | null = null
-    let phase: Phase = { name: 'menu' }
+    let phase: Phase = { name: 'idle' }
+    let paused = false
+    let info: HoleInfo = { number: 0, par: 4 }
     /** Aim heading in rad, atan2(dz, dx). */
     let aim = 0
     let clubIndex = 0
@@ -111,40 +121,54 @@ export function createRoundController(deps: ControllerDeps): RoundController {
         return CLUB_ORDER[clubIndex]
     }
 
-    // --- Menu ----------------------------------------------------------------
+    // --- Stop and pause --------------------------------------------------------
 
-    function showMenu(h: HoleData): void {
-        setHole(h)
-        phase = { name: 'menu' }
-        audio.setScene('menu')
+    function stop(): void {
+        phase = { name: 'idle' }
+        paused = false
         audio.setFlight(0)
         audio.flightEnd()
         input.setEnabled(false)
         input.setSkippable(false)
         hud.setVisible(false)
+        hud.showHint(false)
         minimap.setVisible(false)
-        renderer.setBall(h.tee, false)
         renderer.setAimRing(null)
         renderer.setPathPreview(null)
-        renderer.cameraOverview()
+        renderer.setTrail(null)
+        if (round) {
+            renderer.setBall(round.ball, false)
+        }
+    }
+
+    function setPaused(p: boolean): void {
+        if (paused === p) {
+            return
+        }
+        paused = p
+        if (p) {
+            input.setEnabled(false)
+            input.setSkippable(false)
+            return
+        }
+        input.setEnabled(phase.name === 'aim')
+        input.setSkippable(phase.name === 'flight' || phase.name === 'settle')
     }
 
     // --- Aim -----------------------------------------------------------------
 
-    function startRound(h: HoleData): void {
+    function startRound(h: HoleData, holeInfo: HoleInfo): void {
         setHole(h)
         round = createRound(h)
+        paused = false
+        info = { ...holeInfo, par: h.par }
         audio.setScene('round')
         hud.setVisible(true)
         minimap.setHole(h)
         minimap.setVisible(true)
         hud.setLastShot(null)
         renderer.setTrail(null)
-        hud.setHoleInfo({
-            number: h.number,
-            par: h.par,
-            title: h.number > 0 ? undefined : `Seed ${h.seed}`,
-        })
+        hud.setHoleInfo(info)
         beginAim(true)
     }
 
@@ -367,13 +391,16 @@ export function createRoundController(deps: ControllerDeps): RoundController {
         input.setSkippable(false)
         renderer.cameraOverview()
         audio.setScene('menu')
-        phase = { name: 'menu' }
+        phase = { name: 'idle' }
         finishCb?.(round!)
     }
 
     // --- Frame ---------------------------------------------------------------
 
     function step(dt: number): void {
+        if (paused) {
+            return
+        }
         input.update(dt)
         hud.setPower(input.power(), input.isCharging())
         switch (phase.name) {
@@ -405,10 +432,15 @@ export function createRoundController(deps: ControllerDeps): RoundController {
     }
 
     return {
-        showMenu,
         startRound,
         onFinish(cb) {
             finishCb = cb
+        },
+        stop,
+        setPaused,
+        setContext(context) {
+            info = { ...info, context }
+            hud.setHoleInfo(info)
         },
         step,
         round: () => round,

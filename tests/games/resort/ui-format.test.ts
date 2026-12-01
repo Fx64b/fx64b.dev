@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+    dailyNumber,
+    dailyShareText,
     formatDate,
     formatKmhValue,
     formatToPar,
     formatYards,
     formatYardsValue,
     lieName,
+    parseDate,
+    roundShareText,
     scoreName,
-    shareText,
     todayUtc,
 } from '../../../games/resort/src/ui/format'
 
@@ -57,50 +60,63 @@ describe('golf names', () => {
     })
 })
 
-describe('shareText', () => {
+describe('share text', () => {
     it('uses the daily format', () => {
         expect(
-            shareText({
-                number: 12,
-                seed: '2026-12-08',
-                strokes: 4,
-                par: 4,
+            dailyShareText({
+                day: 12,
+                hole: 4,
+                strokes: 3,
+                par: 3,
                 putts: 2,
                 penalties: 0,
                 bunkers: 0,
             })
-        ).toBe('Resort #12 - 4 (par 4)\nPar - 2 putts, no penalties')
+        ).toBe('Resort #12, hole 4 - 3 (par 3)\nPar - 2 putts, no penalties')
     })
 
-    it('adds penalties, bunkers and a link', () => {
+    it('adds penalties and bunkers', () => {
         expect(
-            shareText({
-                number: 3,
-                seed: 'x',
+            dailyShareText({
+                day: 3,
+                hole: 7,
                 strokes: 6,
                 par: 4,
                 putts: 1,
                 penalties: 1,
                 bunkers: 2,
-                url: 'https://example.test/x',
             })
         ).toBe(
-            'Resort #3 - 6 (par 4)\nDouble bogey - 1 putt, 1 penalty, 2 bunkers\nhttps://example.test/x'
+            'Resort #3, hole 7 - 6 (par 4)\nDouble bogey - 1 putt, 1 penalty, 2 bunkers'
         )
     })
 
-    it('names the seed for non-daily holes', () => {
+    it('shows a round with its total and the strokes per hole', () => {
         expect(
-            shareText({
-                number: 0,
-                seed: 'maple',
-                strokes: 3,
+            roundShareText(
+                [4, 3, 5, 4, 4, 2, 5, 4, 6],
+                [4, 3, 5, 4, 4, 3, 4, 4, 5]
+            )
+        ).toBe('Resort 9 holes - 37 (par 36, +1)\n4 3 5 4 4 2 5 4 6')
+        expect(roundShareText([3, 3], [4, 3]).split('\n')[0]).toBe(
+            'Resort 9 holes - 6 (par 7, -1)'
+        )
+    })
+
+    it('contains no emoji', () => {
+        const all = [
+            dailyShareText({
+                day: 1,
+                hole: 1,
+                strokes: 1,
                 par: 3,
-                putts: 2,
-                penalties: 2,
+                putts: 0,
+                penalties: 0,
                 bunkers: 0,
-            }).split('\n')[0]
-        ).toBe('Resort seed "maple" - 3 (par 3)')
+            }),
+            roundShareText([1], [3]),
+        ].join('\n')
+        expect(all).not.toMatch(/\p{Extended_Pictographic}/u)
     })
 })
 
@@ -120,5 +136,20 @@ describe('dates', () => {
             'Friday, 27 November 2026'
         )
         expect(() => formatDate('2026-02-30')).toThrow()
+    })
+
+    it('parses only real dates', () => {
+        expect(parseDate('2026-12-01')?.toISOString()).toBe(
+            '2026-12-01T00:00:00.000Z'
+        )
+        expect(parseDate('2026-02-30')).toBe(null)
+        expect(parseDate('12/01/2026')).toBe(null)
+    })
+
+    it('numbers the daily challenge from the launch day', () => {
+        expect(dailyNumber('2026-12-01')).toBe(1)
+        expect(dailyNumber('2026-12-31')).toBe(31)
+        expect(dailyNumber('2027-12-01')).toBe(366)
+        expect(dailyNumber('2026-01-01')).toBe(1)
     })
 })

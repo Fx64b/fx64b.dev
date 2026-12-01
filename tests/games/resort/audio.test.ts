@@ -524,7 +524,7 @@ describe('sound toggle', () => {
         expect(clicks).toBe(1)
         hud.setSound(false)
         expect(btn.getAttribute('aria-pressed')).toBe('false')
-        expect(btn.title).toBe('Sound off (M)')
+        expect(btn.title).toBe('Sound off')
         off()
         btn.click()
         expect(clicks).toBe(1)
@@ -536,7 +536,12 @@ describe('sound toggle', () => {
         const root = document.createElement('div')
         document.body.append(root)
         const screens = createScreens(root)
-        const title = { date: '2026-11-27', number: 12, par: 4, lengthM: 350 }
+        const title = {
+            date: '2026-11-27',
+            daily: { number: 4, name: 'Island Green', par: 3, lengthM: 139 },
+            dailyResult: null,
+            best: null,
+        }
         screens.setSound(false)
         screens.showTitle(title)
         const btn = root.querySelector<HTMLButtonElement>(
@@ -544,11 +549,11 @@ describe('sound toggle', () => {
         )!
         expect(btn.getAttribute('aria-pressed')).toBe('false')
         let clicks = 0
-        screens.onSoundToggle(() => clicks++)
+        screens.on('sound', () => clicks++)
         btn.click()
         expect(clicks).toBe(1)
         screens.setSound(true)
-        screens.showArchive([])
+        screens.showHoles([])
         screens.showTitle(title)
         const again = root.querySelector<HTMLButtonElement>(
             '.fw-title-card .fw-title-sound'

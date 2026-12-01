@@ -1,34 +1,44 @@
-// Dev page for the HUD and menus (dev-ui.html, not in the production build).
-// Shows every UI state over a painted placeholder scene with fake data.
+// Dev page for the HUDs and menus (dev-ui.html, not in the production
+// build). Shows every UI state over a painted placeholder scene with data
+// from the island.
 //
 //   window.__resortUiDev.show('title')       switch state
 //   window.__resortUiDev.states              all state names
 //   window.__resortUiDev.toolbar(false)      hide the state switcher
-//   ?state=archive&bar=0                      the same from the URL
+//   ?state=map&bar=0                          the same from the URL
 //
 // Backquote (`) cycles the states.
-import { addDays, generateHole } from '../../course'
+import { playLength } from '../../game/places'
 import { createInput } from '../../input'
+import { generateIsland } from '../../island'
 import { ydToM } from '../../physics/units'
-import type { HoleData, SurfaceId, Vec3 } from '../../shared/hole'
+import type { HoleData, Vec3 } from '../../shared/hole'
 import { CLUB_COUNT, PUTTER_INDEX } from '../clubs'
+import { createExploreHud } from '../explore'
 import { todayUtc } from '../format'
 import { createHud } from '../hud'
+import { createIslandMap } from '../islandMap'
 import { createMinimap } from '../minimap'
-import type { ArchiveEntry } from '../screens'
-import { createScreens } from '../screens'
+import { type CardView, type HoleSummary, createScreens } from '../screens'
 
 const STATES = [
+    'explore',
+    'explore-tee',
+    'explore-touch',
     'hud',
     'charging',
     'flight',
     'title',
     'title-played',
-    'archive',
-    'result',
-    'result-practice',
-    'map-par5',
-    'map-par3',
+    'holes',
+    'pause',
+    'pause-round',
+    'map',
+    'confirm',
+    'hole-done',
+    'round-result',
+    'practice-done',
+    'daily-result',
 ] as const
 type DevState = (typeof STATES)[number]
 
@@ -36,36 +46,71 @@ const canvas = document.getElementById('view') as HTMLCanvasElement
 const ui = document.getElementById('ui') as HTMLElement
 const bar = document.getElementById('dev-bar') as HTMLElement
 
+const island = generateIsland()
 const hud = createHud(ui)
-const screens = createScreens(ui)
 const minimap = createMinimap(ui)
+const explore = createExploreHud(ui)
+const screens = createScreens(ui)
+const map = createIslandMap(island)
 const input = createInput({ canvas, swingPad: hud.swingPad })
 
-// Generated holes for the minimap states.
-const MAP_SEEDS: Partial<Record<DevState, string>> = {
-    'map-par5': 'alpha',
-    'map-par3': '2026-11-27',
+function summary(i: number): HoleSummary {
+    const h = island.holes[i]
+    return {
+        number: h.number,
+        name: h.name,
+        par: h.hole.par,
+        lengthM: playLength(h.hole),
+    }
 }
-const holes = new Map<string, HoleData>()
+
+const SCORES = [4, 3, 6, 4, 5, 2, 4, 5, 4]
+
+function card(played: number, current?: number): CardView {
+    return {
+        holes: island.holes.map((h) => ({ number: h.number, par: h.hole.par })),
+        strokes: island.holes.map((_, i) => (i < played ? SCORES[i] : null)),
+        current,
+    }
+}
+
+// --- Fake golf ------------------------------------------------------------------
+
+const CARRY_M = [215, 195, 165, 145, 120, 105, 75, 22]
+const today = todayUtc()
+let aimView = 0
 let mapHole: HoleData | null = null
 let mapBall: Vec3 = { x: 0, y: 0, z: 0 }
 let mapHeading = 0
+let club = 0
 
-function holeFor(seed: string): HoleData {
-    let hd = holes.get(seed)
-    if (!hd) {
-        hd = generateHole(seed)
-        holes.set(seed, hd)
-    }
-    return hd
+function setHole(i: number): void {
+    const hd = island.holes[i].hole
+    mapHole = hd
+    mapBall = { ...hd.tee }
+    mapHeading = Math.atan2(hd.pin.z - hd.tee.z, hd.pin.x - hd.tee.x)
+    club = hd.par === 3 ? 4 : 0
+    hud.setHoleInfo({
+        number: i + 1,
+        par: hd.par,
+        name: island.holes[i].name,
+        context: '9-hole round, +1',
+    })
+    hud.setStrokes(0)
+    hud.setLie('tee')
+    hud.setDistance(playLength(hd))
+    hud.setClub(club, CARRY_M[club])
+    hud.setWind(hd.conditions.windSpeed + 3.2, 0.9)
+    minimap.setHole(hd)
+    updateMinimap()
 }
 
 function updateMinimap(): void {
     if (!mapHole) {
         return
     }
-    const aim = mapHeading + game.aim
-    const carry = game.club === PUTTER_INDEX ? 0 : CARRY_M[game.club]
+    const aim = mapHeading + aimView
+    const carry = club === PUTTER_INDEX ? 0 : CARRY_M[club]
     minimap.update({
         ball: mapBall,
         aim,
@@ -80,285 +125,163 @@ function updateMinimap(): void {
     })
 }
 
-// --- Fake round ---------------------------------------------------------------
-
-const CARRY_M = [215, 195, 165, 145, 120, 105, 75, 22]
-const today = todayUtc()
-const game = {
-    par: 4,
-    number: 1,
-    lengthM: ydToM(412),
-    strokes: 0,
-    lie: 'tee' as SurfaceId,
-    distM: ydToM(412),
-    club: 0,
-    aim: 0,
-    windSpeed: 3.9,
-    windDir: 0.9,
-    flying: false,
-    flightTimer: 0,
-    lastPower: 0,
-}
-
-function refreshHud(): void {
-    hud.setHoleInfo({ number: game.number, par: game.par })
-    hud.setStrokes(game.strokes)
-    hud.setLie(game.lie)
-    hud.setDistance(game.distM)
-    hud.setClub(game.club, CARRY_M[game.club])
-    hud.setWind(game.windSpeed, game.windDir - game.aim)
-}
-
-function selectClub(i: number): void {
-    game.club = Math.max(0, Math.min(CLUB_COUNT - 1, i))
-    hud.setClub(game.club, CARRY_M[game.club])
-}
-
 input.on('aim', (d) => {
-    game.aim += d
-    hud.setWind(game.windSpeed, game.windDir - game.aim)
+    aimView += d
+    updateMinimap()
 })
 input.on('club', (dir) => {
-    selectClub(typeof dir === 'number' ? game.club + dir : dir.index)
-})
-hud.onClubSelect(selectClub)
-input.on('swingStart', () => hud.showHint(false))
-input.on('swingRelease', (p) => {
-    game.lastPower = p
-    startFlight()
-})
-input.on('swingCancel', () => hud.toast('Swing cancelled'))
-input.on('skip', () => land())
-hud.onSkip(() => land())
-
-function startFlight(): void {
-    game.flying = true
-    game.flightTimer = 3
-    input.setEnabled(false)
-    input.setSkippable(true)
-    hud.showSkip(true)
-}
-
-function land(): void {
-    if (!game.flying) {
-        return
-    }
-    game.flying = false
-    input.setSkippable(false)
-    input.setEnabled(isLive(state))
-    hud.showSkip(false)
-    game.strokes++
-    const carry = CARRY_M[game.club] * game.lastPower
-    if (mapHole) {
-        const aim = mapHeading + game.aim
-        mapBall = {
-            x: mapBall.x + Math.cos(aim) * carry,
-            y: mapBall.y,
-            z: mapBall.z + Math.sin(aim) * carry,
-        }
-        game.distM = Math.hypot(
-            mapHole.pin.x - mapBall.x,
-            mapHole.pin.z - mapBall.z
+    club = Math.max(
+        0,
+        Math.min(
+            CLUB_COUNT - 1,
+            typeof dir === 'number' ? club + dir : dir.index
         )
-        mapHeading = Math.atan2(
-            mapHole.pin.z - mapBall.z,
-            mapHole.pin.x - mapBall.x
-        )
-        game.aim = 0
-        game.lie = 'fairway'
-        game.strokes++
-        refreshHud()
-        updateMinimap()
-        return
-    }
-    game.distM = Math.max(0, Math.abs(game.distM - carry))
-    if (game.distM < 0.5) {
-        hud.toast('In the hole!', { tone: 'accent' })
-        game.distM = 0
-    } else if (game.distM < 18) {
-        game.lie = 'green'
-        selectClub(PUTTER_INDEX)
-        hud.toast('On the green', { tone: 'accent' })
-    } else {
-        game.lie = game.lastPower > 0.9 ? 'fairway' : 'rough'
-        hud.toast(`${Math.round(game.lastPower * 100)}% power`)
-    }
-    refreshHud()
-}
+    )
+    hud.setClub(club, CARRY_M[club])
+    updateMinimap()
+})
 
-// --- Fake menus -----------------------------------------------------------------
-
-function fakeArchive(): ArchiveEntry[] {
-    const out: ArchiveEntry[] = []
-    const pars = [4, 3, 5, 4, 4, 3, 4, 5, 4, 3, 4, 4, 5, 3, 4, 4, 3, 5, 4, 4]
-    const scores = [
-        null,
-        3,
-        5,
-        5,
-        null,
-        3,
-        4,
-        null,
-        6,
-        2,
-        4,
-        null,
-        5,
-        4,
-        4,
-        null,
-        3,
-        6,
-        5,
-        4,
-    ]
-    for (let i = 0; i < pars.length; i++) {
-        out.push({
-            date: addDays(today, -i),
-            number: pars.length - i,
-            par: pars[i],
-            strokes: scores[i],
-        })
-    }
-    return out
-}
-
-screens.onPlayDaily(() => show('hud'))
-screens.onPlayAgain(() => show('hud'))
-screens.onPlayDate(() => show('hud'))
-screens.onPlayRandom(() => show('hud'))
-screens.onPlaySeed(() => show('hud'))
-screens.onOpenArchive(() => show('archive'))
-screens.onBack(() => show('title'))
+screens.on('back', () => show('title'))
+screens.on('resume', () => show('explore'))
+screens.on('openMap', () => show('map'))
+screens.on('openHoles', () => show('holes'))
+explore.onMap(() => show('map'))
+explore.onMenu(() => show('pause'))
+hud.onMenu(() => show('pause-round'))
 
 // --- States ---------------------------------------------------------------------
 
-let state: DevState = 'hud'
-let lastSetHoleMs = 0
-
-function isLive(s: DevState): boolean {
-    return s === 'hud' || MAP_SEEDS[s] !== undefined
-}
-
-function resetRound(): void {
-    Object.assign(game, {
-        par: 4,
-        number: 1,
-        lengthM: ydToM(412),
-        windSpeed: 3.9,
-        windDir: 0.9,
-        strokes: 0,
-        lie: 'tee',
-        distM: ydToM(412),
-        club: 0,
-        aim: 0,
-        flying: false,
-    })
-    refreshHud()
-    hud.showSkip(false)
-    hud.setPower(0, false)
-}
+let state: DevState = 'explore'
 
 function show(s: DevState): void {
     state = s
     for (const b of bar.querySelectorAll('button')) {
         b.setAttribute('aria-pressed', String(b.dataset.state === s))
     }
-    const seed = MAP_SEEDS[s]
-    const inRound =
-        s === 'hud' || s === 'charging' || s === 'flight' || seed !== undefined
-    hud.setVisible(inRound)
-    minimap.setVisible(seed !== undefined)
-    mapHole = null
-    input.setSkippable(false)
-    input.setEnabled(isLive(s))
-    if (inRound) {
+    const golf = s === 'hud' || s === 'charging' || s === 'flight'
+    const walk = s.startsWith('explore')
+    hud.setVisible(golf)
+    minimap.setVisible(golf)
+    explore.setVisible(walk || s === 'pause' || s === 'map')
+    explore.setTouch(s === 'explore-touch')
+    input.setEnabled(golf)
+    hud.showSkip(s === 'flight')
+    hud.setPower(s === 'charging' ? 0.68 : 0, s === 'charging')
+    if (golf || walk) {
         screens.hide()
     }
-    if (seed !== undefined) {
-        resetRound()
-        const hd = holeFor(seed)
-        mapHole = hd
-        mapBall = { ...hd.tee }
-        mapHeading = Math.atan2(hd.pin.z - hd.tee.z, hd.pin.x - hd.tee.x)
-        const len = Math.hypot(hd.pin.x - hd.tee.x, hd.pin.z - hd.tee.z)
-        Object.assign(game, {
-            par: hd.par,
-            number: hd.number,
-            lengthM: len,
-            distM: len,
-            club: hd.par === 3 ? 4 : 0,
-            windSpeed: hd.conditions.windSpeed,
-            windDir: hd.conditions.windDirection - mapHeading,
-        })
-        refreshHud()
-        hud.showHint(false)
-        const t0 = performance.now()
-        minimap.setHole(hd)
-        lastSetHoleMs = performance.now() - t0
-        updateMinimap()
-        return
-    }
+    const sp = island.spawn.position
+    explore.setPlace(walk ? 'Harbor' : 'Resort island')
+    explore.setHeading(island.spawn.heading + 0.4)
+    explore.showTee(null)
+    explore.showHint(s === 'explore')
+    explore.setStick({ active: false, baseX: 0, baseY: 0, x: 0, y: 0 })
     switch (s) {
+        case 'explore-tee':
+            explore.setPlace('Hole 1 - ' + island.holes[0].name)
+            explore.showTee({ ...summary(0), round: true })
+            break
+        case 'explore-touch':
+            explore.showTee({ ...summary(3), round: false })
+            explore.setStick({
+                active: true,
+                baseX: 110,
+                baseY: window.innerHeight - 150,
+                x: 0.3,
+                y: -0.7,
+            })
+            break
         case 'hud':
-            resetRound()
+            setHole(0)
             hud.showHint(true)
             break
         case 'charging':
-            resetRound()
-            Object.assign(game, {
-                strokes: 1,
-                lie: 'fairway',
-                distM: ydToM(176),
-                club: 2,
-                aim: 0.35,
-            })
-            refreshHud()
+            setHole(1)
             hud.showHint(false)
-            hud.setPower(0.68, true)
+            hud.setStrokes(1)
+            hud.setLie('fairway')
+            hud.setDistance(ydToM(176))
             break
         case 'flight':
-            resetRound()
-            Object.assign(game, { strokes: 1, lie: 'fairway', distM: 160 })
-            refreshHud()
+            setHole(3)
             hud.showHint(false)
-            hud.showSkip(true)
             hud.toast('Good contact', { duration: 600000 })
             break
         case 'title':
-            screens.showTitle({
-                date: today,
-                number: game.number,
-                par: game.par,
-                lengthM: game.lengthM,
-                result: null,
-            })
-            break
         case 'title-played':
             screens.showTitle({
                 date: today,
-                number: game.number,
-                par: game.par,
-                lengthM: game.lengthM,
-                result: { strokes: 5, par: 4 },
+                daily: summary(3),
+                dailyResult:
+                    s === 'title-played' ? { strokes: 2, par: 3 } : null,
+                best: s === 'title-played' ? { strokes: 37, par: 36 } : null,
             })
             break
-        case 'archive':
-            screens.showArchive(fakeArchive())
+        case 'holes':
+            screens.showHoles(island.holes.map((_, i) => summary(i)))
             break
-        case 'result':
-        case 'result-practice':
-            screens.showResult({
-                number: game.number,
-                seed: today,
-                date: today,
-                par: 4,
-                strokes: 3,
+        case 'pause':
+            screens.showPause({ mode: 'explore' })
+            break
+        case 'pause-round':
+            screens.showPause({
+                mode: 'round',
+                hole: summary(4),
+                card: card(4, 4),
+            })
+            break
+        case 'map':
+            map.setPlayer({ x: sp.x, z: sp.z, yaw: island.spawn.heading })
+            screens.showMap(map, true)
+            break
+        case 'confirm':
+            screens.showConfirm(
+                {
+                    title: 'Leave the round?',
+                    text: 'Your round is lost. Scores of a round count only after hole 9.',
+                    confirm: 'Leave the round',
+                    cancel: 'Stay',
+                },
+                () => show('explore'),
+                () => show('pause-round')
+            )
+            break
+        case 'hole-done':
+            screens.showHoleDone({
+                hole: summary(2),
+                strokes: SCORES[2],
+                holed: true,
+                card: card(3, 2),
+                next: summary(3),
+            })
+            break
+        case 'round-result':
+            screens.showRoundResult({
+                card: card(9),
+                best: true,
+                previousBest: 39,
+            })
+            break
+        case 'practice-done':
+            screens.showPracticeDone({
+                hole: summary(5),
+                strokes: 2,
+                holed: true,
                 putts: 1,
                 penalties: 0,
+            })
+            break
+        case 'daily-result':
+            screens.showDailyResult({
+                date: today,
+                day: 1,
+                hole: summary(3),
+                strokes: 3,
+                putts: 2,
+                penalties: 0,
                 bunkers: 1,
-                official: s === 'result',
+                official: true,
+                holed: true,
             })
             break
     }
@@ -408,7 +331,7 @@ function paint(): void {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     const horizon = hgt * 0.47
-    const shift = -game.aim * w * 0.9
+    const shift = -aimView * w * 0.9
     const vx = w * 0.5 + shift
 
     // Sky
@@ -510,16 +433,6 @@ function frame(t: number): void {
     const dt = Math.min(0.1, (t - last) / 1000)
     last = t
     input.update(dt)
-    updateMinimap()
-    if (isLive(state)) {
-        hud.setPower(input.power(), input.isCharging())
-        if (game.flying) {
-            game.flightTimer -= dt
-            if (game.flightTimer <= 0) {
-                land()
-            }
-        }
-    }
     paint()
     requestAnimationFrame(frame)
 }
@@ -532,7 +445,7 @@ if (params.get('bar') === '0') {
     bar.hidden = true
 }
 const initial = params.get('state') as DevState | null
-show(initial && STATES.includes(initial) ? initial : 'hud')
+show(initial && STATES.includes(initial) ? initial : 'explore')
 
 declare global {
     interface Window {
@@ -542,10 +455,9 @@ declare global {
             state(): DevState
             toolbar(v: boolean): void
             hud: typeof hud
+            explore: typeof explore
             screens: typeof screens
-            input: typeof input
             minimap: typeof minimap
-            setHoleMs(): number
         }
     }
 }
@@ -558,8 +470,7 @@ window.__resortUiDev = {
         bar.hidden = !v
     },
     hud,
+    explore,
     screens,
-    input,
     minimap,
-    setHoleMs: () => lastSetHoleMs,
 }
