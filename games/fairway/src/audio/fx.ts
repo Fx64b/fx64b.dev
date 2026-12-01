@@ -327,6 +327,52 @@ export function playLanding(
     }
 }
 
+/**
+ * The ball hits a tree: a short hollow wooden knock for the trunk, a soft
+ * leafy rustle for the canopy.
+ */
+export function playTreeHit(
+    ctx: BaseAudioContext,
+    out: AudioNode,
+    t: number,
+    part: 'trunk' | 'canopy',
+    gain: number
+): void {
+    const g = Math.max(0, gain)
+    if (part === 'trunk') {
+        tone(ctx, out, t, {
+            freq: 760,
+            freqEnd: 520,
+            glide: 0.02,
+            gain: 0.32 * g,
+            decay: 0.04,
+        })
+        tone(ctx, out, t, {
+            freq: 230,
+            freqEnd: 180,
+            gain: 0.28 * g,
+            decay: 0.07,
+        })
+        noiseBurst(ctx, out, t, {
+            type: 'bandpass',
+            freq: 2200,
+            q: 1.2,
+            gain: 0.12 * g,
+            decay: 0.012,
+        })
+        return
+    }
+    noiseBurst(ctx, out, t, {
+        type: 'bandpass',
+        freq: 4200,
+        freqEnd: 2600,
+        q: 0.6,
+        gain: 0.14 * g,
+        attack: 0.02,
+        decay: 0.22,
+    })
+}
+
 /** The ball in the water: a low plop, a spray and a few drops. */
 export function playSplash(
     ctx: BaseAudioContext,

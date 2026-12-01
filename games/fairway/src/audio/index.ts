@@ -21,6 +21,7 @@ import {
     playLanding,
     playLipOut,
     playSplash,
+    playTreeHit,
     playUiClick,
     playWhoosh,
 } from './fx'
@@ -364,6 +365,9 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
                     break
                 case 'lip':
                     playLipOut(g.ctx, g.fx, t, Math.max(0.5, gain))
+                    break
+                case 'tree':
+                    playTreeHit(g.ctx, g.fx, t, cue.part ?? 'canopy', gain)
                     break
             }
         })

@@ -3,15 +3,10 @@
 // are deterministic from the hole and the ball position, so a replay of a
 // round gives the same lies.
 import { hashString } from '../course/prng'
+import type { BunkerKind, LieDetail, LieQuality } from '../physics'
 import type { HoleData, SurfaceId, Vec2 } from '../shared/hole'
 
-export type BunkerKind = 'fairway' | 'greenside'
-export type LieQuality = 'good' | 'normal' | 'poor'
-
-export interface LieDetail {
-    bunker?: BunkerKind
-    quality?: LieQuality
-}
+export type { BunkerKind, LieDetail, LieQuality }
 
 /** Grid for the lie quality, in m: a small move can change the lie. */
 const QUALITY_CELL = 0.5

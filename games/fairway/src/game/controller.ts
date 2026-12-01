@@ -338,6 +338,8 @@ export function createRoundController(deps: ControllerDeps): RoundController {
             hud.toast('Stroke limit reached')
         } else if (notes.includes('green')) {
             hud.toast('On the green', { tone: 'accent' })
+        } else if (notes.includes('tree')) {
+            hud.toast('Off a tree')
         } else if (notes.includes('bunker')) {
             hud.toast('In the bunker')
         }

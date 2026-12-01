@@ -128,21 +128,42 @@ table of carry against speed is computed once per club.
 - Cup capture: the ball drops when it is slow enough over the cup. Fast putts
   can lip out. The cup is about 1.6 times the real size (170 mm across),
   because the game has no fine aim or green reading.
+- Trees (`physics/obstacles.ts`) are obstacles with the shapes of the drawn
+  trees: a trunk (vertical cylinder) and a canopy (ellipsoid, a cone for
+  pines). A trunk is a hard bounce: the ball comes back with restitution
+  0.35 and falls. A canopy is porous: extra drag inside (densest in the
+  middle) and small deterministic direction changes. A clipped edge costs a
+  little; a shot through the middle of a tree mostly stops. A rolling ball
+  only meets trunks. Only the trees of the hole count, not the backdrop
+  forest.
 
 ### 5.6 Surfaces and lies
 
 | Surface       | Bounce        | Roll              | Next shot                                                           |
 | ------------- | ------------- | ----------------- | ------------------------------------------------------------------- |
 | Tee / Fairway | medium        | medium            | normal                                                              |
-| First cut     | lower         | slower            | -5% distance                                                        |
-| Rough         | low           | slow              | -15% distance, less spin                                            |
-| Bunker        | almost none   | stops quickly     | -20% distance, a little less spin                                   |
+| First cut     | lower         | slower            | about -5% distance (see lie quality)                                |
+| Rough         | low           | slow              | about -15% distance, less spin (see lie quality)                    |
+| Bunker        | almost none   | stops quickly     | depends on the club and the bunker (see below)                      |
 | Green         | low to medium | fast (from Stimp) | putter                                                              |
 | Water         | -             | -                 | +1 stroke, drop one club length back from where the ball crossed in |
 | Out of bounds | -             | -                 | +1 stroke, hit again from the last position                         |
 
 All lie effects are fixed values, not random. If the water drop lands in
 water or out of bounds, the ball is dropped where it crossed in.
+
+**Lie quality** (rough and first cut): the ball sits up, sits normally or
+sits down. It is deterministic from the ball position and the hole seed
+(`game/lie.ts`; rough about 25% up and 25% down). Sitting up in the rough is
+a flyer: nearly full distance but half the spin, so the ball flies lower
+and rolls further. Sitting down loses about a third of the distance.
+
+**Bunkers** (`physics/lies.ts`): every club can be played, but long clubs
+are poor from sand. From a fairway bunker the woods become low runners
+(about 55-60% of their carry in total) and the irons lose 15-25%. From a
+greenside bunker only the wedges play a soft explosion shot (about 12%
+loss, less spin, a higher launch); every other club catches the lip and
+runs out low to under half its carry.
 
 ## 6. Hole generation
 
@@ -175,11 +196,17 @@ water or out of bounds, the ball is dropped where it crossed in.
 
 ## 8. HUD
 
-- Hole number, par, strokes and the current lie.
+- Hole number, par, strokes and the current lie with its detail (for
+  example "Rough, sitting up" or "Bunker, greenside").
+- The carry and total of the last shot in yards (only the total for a
+  putt), until the next shot.
+- A faint trail of the last ball flight that grows behind the ball and
+  stays until the next shot.
 - Distance to the pin in yards.
 - Selected club and its nominal carry in yards (the putter shows its full
   roll).
 - Wind arrow relative to the aim, and speed in km/h.
+- With the putter, aim turns at 0.4 times the normal speed.
 - A faint ring on the ground at the nominal full-power carry, on the aim
   line. It does not include wind, slope or lie.
 - **Path preview:** faint dots along the start of the predicted path: the

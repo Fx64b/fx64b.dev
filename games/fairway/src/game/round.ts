@@ -7,6 +7,8 @@ import {
     type Environment,
     type Ground,
     type ShotResult,
+    type TreeObstacles,
+    createTreeObstacles,
     environmentFromHole,
     launchFor,
     nominalCarry,
@@ -14,6 +16,7 @@ import {
 } from '../physics'
 import { cos, sin } from '../physics/detmath'
 import type { HoleData, SurfaceId, Vec3 } from '../shared/hole'
+import { lieDetail } from './lie'
 
 /** A round stops after this many strokes (the player "picks up"). */
 export const MAX_STROKES = 12
@@ -42,7 +45,8 @@ export interface ShotRecord {
     power: number
 }
 
-export type ShotNote = 'water' | 'ob' | 'holed' | 'green' | 'bunker' | 'limit'
+export type ShotNote =
+    'water' | 'ob' | 'holed' | 'green' | 'bunker' | 'limit' | 'tree'
 
 export interface ShotOutcome {
     result: ShotResult
@@ -65,6 +69,8 @@ export interface Round {
     readonly hole: HoleData
     readonly ground: Ground
     readonly env: Environment
+    /** The trees of the hole as obstacles for the ball. */
+    readonly obstacles: TreeObstacles
     /** Ball position (y is the ground height under the ball). */
     ball: Vec3
     lie: SurfaceId
@@ -78,6 +84,8 @@ export interface Round {
 export interface RoundOptions {
     ground?: Ground
     env?: Environment
+    /** Default: the trees of the hole. */
+    obstacles?: TreeObstacles
 }
 
 export function createRound(hole: HoleData, opts: RoundOptions = {}): Round {
@@ -86,6 +94,7 @@ export function createRound(hole: HoleData, opts: RoundOptions = {}): Round {
         hole,
         ground,
         env: opts.env ?? environmentFromHole(hole.conditions, hole.pin),
+        obstacles: opts.obstacles ?? createTreeObstacles(hole.trees),
         ball: { ...hole.tee },
         lie: 'tee',
         stats: { strokes: 0, putts: 0, penalties: 0, bunkers: 0 },
@@ -173,10 +182,16 @@ export function simulate(round: Round, shot: ShotRecord): ShotResult {
             start: { x: round.ball.x, z: round.ball.z },
             // Deterministic cos/sin, so a replay gives the same shot everywhere.
             aim: { x: cos(shot.aim), z: sin(shot.aim) },
-            launch: launchFor(shot.club, shot.power, round.lie),
+            launch: launchFor(
+                shot.club,
+                shot.power,
+                round.lie,
+                lieDetail(round.hole, round.lie, round.ball)
+            ),
         },
         round.env,
-        round.ground
+        round.ground,
+        { obstacles: round.obstacles }
     )
 }
 
@@ -200,6 +215,9 @@ export function playShot(round: Round, shot: ShotRecord): ShotOutcome {
     }
 
     const notes: ShotNote[] = []
+    if (result.treeHits.some((h) => h.part === 'trunk')) {
+        notes.push('tree')
+    }
     let penalty = 0
     let next: Vec3
     if (result.outcome === 'water' && result.water) {

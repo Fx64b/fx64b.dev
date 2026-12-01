@@ -9,7 +9,7 @@ export type LandingSound = 'thud' | 'softThud' | 'pat' | 'sand'
 /** The sound of the club on the ball. */
 export type ImpactSound = 'wood' | 'iron' | 'putter'
 
-export type CueKind = 'bounce' | 'splash' | 'cup' | 'lip'
+export type CueKind = 'bounce' | 'splash' | 'cup' | 'lip' | 'tree'
 
 export interface FlightCue {
     /** Playback time of the shot, in s. */
@@ -17,6 +17,8 @@ export interface FlightCue {
     kind: CueKind
     /** Set for a bounce. */
     sound?: LandingSound
+    /** Set for a tree hit. */
+    part?: 'trunk' | 'canopy'
     /** Loudness 0..1 before the distance gain. */
     intensity: number
     position: Vec3
@@ -147,6 +149,15 @@ export function flightCues(result: ShotResult, pin?: Vec3): FlightCue[] {
             sound,
             intensity: bounceIntensity(b.speedIn),
             position: b.position,
+        })
+    }
+    for (const h of result.treeHits) {
+        cues.push({
+            t: h.t,
+            kind: 'tree',
+            part: h.part,
+            intensity: bounceIntensity(h.speedIn),
+            position: h.position,
         })
     }
     if (pin) {
