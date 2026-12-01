@@ -28,6 +28,17 @@
 * migrate site from Next.js to Vite + React-TS with SSG ([39f441a](https://github.com/Fx64b/fx64b.dev/commit/39f441a746b83f702dbe5765360bdc142af89914))
 * several improvements to the ui ([43d9a25](https://github.com/Fx64b/fx64b.dev/commit/43d9a256e4ef772cf1a269c3fc6ea69985570ae3))
 
+## [5.12.0](https://github.com/Fx64b/fx64b.dev/compare/fx64b.dev-v5.11.0...fx64b.dev-v5.12.0) (2026-12-01)
+
+
+### Features
+
+* **fairway:** faint trail of the last ball flight ([268a6f1](https://github.com/Fx64b/fx64b.dev/commit/268a6f1e62f7c6330216002f14732e7627da40b9))
+* **fairway:** shot feedback, lie details, finer putting aim ([6ae21ed](https://github.com/Fx64b/fx64b.dev/commit/6ae21ede68dbd3d54b3cec8d11dd143dbd6086c4))
+* **fairway:** stable trees, better grass and water, course decoration ([913e255](https://github.com/Fx64b/fx64b.dev/commit/913e25584436b050b7b1037a613478addeb8f35b))
+* **fairway:** tree collisions and club-dependent lies in the physics ([e8c5480](https://github.com/Fx64b/fx64b.dev/commit/e8c5480dad779ffa80d7e01e6ae5892d22be50b2))
+* **fairway:** use tree collisions and lie details in the game ([aceb36f](https://github.com/Fx64b/fx64b.dev/commit/aceb36f64ee7bc16d7853e8dee329f1468ed303b))
+
 ## [5.11.0](https://github.com/Fx64b/fx64b.dev/compare/fx64b.dev-v5.10.0...fx64b.dev-v5.11.0) (2026-11-30)
 
 
