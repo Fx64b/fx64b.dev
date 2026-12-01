@@ -11,7 +11,7 @@ little help.
 | Topic            | Decision                                                                          |
 | ---------------- | --------------------------------------------------------------------------------- |
 | World            | One fixed island (about 2.5 km long) with a fixed 9-hole course                   |
-| Getting around   | First-person walking; fast travel from the island map                             |
+| Getting around   | First-person walking, golf carts to drive, fast travel from the island map        |
 | Golf modes       | 9-hole round with a scorecard, practice on one hole, daily challenge              |
 | Visual style     | Clean realism without much detail. Cozy and calm, not low poly.                   |
 | Power above 100% | Capped at 100%                                                                    |
@@ -57,7 +57,25 @@ little help.
 - Blur, a hidden page, a lost pointer lock, pointercancel and every menu
   release all keys, the stick and the drags: no input stays stuck.
 
-### 3.2 Golf
+### 3.2 Golf cart
+
+- **Get in and out:** near a cart (2.5 m) a prompt shows "Golf cart" with
+  "Drive"; E or a tap gets in. E again (or the Exit button on touch) gets
+  out. If the cart moves, it brakes first.
+- **Desktop:** W/S or Up/Down are the throttle and the brake (then reverse),
+  A/D or Left/Right steer, Space is the handbrake, C changes the view. The
+  mouse (or a drag) looks around; the view goes back to forward after about
+  one second.
+- **Touch:** the joystick drives and steers (up = forward, down = brake and
+  reverse, sideways = steer), a drag on the right looks around, and there
+  are the buttons Brake (hold), View and Exit.
+- **Beside a tee box** (the cart within 5 m of its edge) the tee prompt
+  shows for the driver. Enter or the button plays the hole (E is the exit);
+  R starts the round on the first tee.
+- Every release rule of 3.1 also releases the cart controls. Under a menu
+  or a fade the cart brakes.
+
+### 3.3 Golf
 
 - **Aim:** A/D or the arrow keys (faster the longer they are held, Shift for
   fine aim), or drag on the view. The view direction is the aim line.
@@ -87,6 +105,12 @@ little help.
   a critically damped spring, inside a band of -0.5 to +0.6 m around 1.7 m
   above the feet, so terrain grid corners and deck steps do not jitter. A
   very small head bob follows the stride.
+- **Cart, seated (default):** at the head of the driver, 1.45 m above the
+  ground, on the left seat, a little behind the steering wheel. The view
+  turns with the cart; the horizon stays level.
+- **Cart, chase:** 5.4 m behind and 2.5 m above the cart; its heading
+  follows the cart with a small delay, and it stays above the ground. The
+  change between the two views is a blend of 0.45 s.
 - **Address:** eye height 1.7 m, a few metres behind the ball, on the aim
   line.
 - **Putting:** on the green the view crouches lower and further back, and a
@@ -226,6 +250,44 @@ and a version by `src/island`. It is identical on every device.
   stands about 20 m from the pin toward the next tee, facing it; a player
   who leaves a hole early stands beside the ball, facing the pin.
 
+### 6.2 Golf carts (`game/cart.ts`)
+
+- Each 'cart' prop of the island is a cart that the player can drive. A
+  cart keeps its place for the session (not after a reload).
+- **Model:** a kinematic bicycle (wheelbase 1.66 m). Top speed 9 m/s
+  (32 km/h) on paths, paved ground, lawn, fairway and decks; 6.5 m/s on
+  rough, 5.5 on forest floor, 5 on beach and rock, 4 in a bunker; 3.5 m/s
+  in reverse. From 0 to the top speed in 3.0 s, brake to a stop in 1.5 s
+  (handbrake 1.2 s), coast to a stop in about 5 s. The steering angle is at
+  most 25 degrees (a turning circle of 3.5 m radius) and is limited to a
+  side acceleration of 5.5 m/s^2, so the radius is about 15 m at top speed.
+  A slope pulls on the cart a little; a cart with no input holds on a slope.
+- **Where a cart can be:** the ground must carry all four wheels, the nose
+  and the tail (`walkHeight` is not null: no deep water, building or map
+  edge), the body (three circles) must not touch a building, a tree trunk
+  or another cart (2 m between centres), the ground must not be steeper
+  than 30%, and no green, tee box or water may be within 1.2 m of the
+  centre. Decks and bridges are open. The rules look only at the pose, so
+  a cart can always go back the way it came.
+- **Blocked moves:** the nose slides along the edge and the cart turns
+  about its trailing axle. Speed into the edge goes in a short soft stop
+  (no bounce); a creep of 0.8 m/s is left, which turns the cart along the
+  edge while the driver pushes.
+- **Body:** height, pitch and roll follow the four wheel heights through
+  springs, with a little squat, dive and lean. A quick change of the ground
+  is a bump (for the creak sound).
+- **Exit spot:** beside the driver seat (left), else the right side, else
+  behind or in front, else the nearest free spot: walkable, dry, about as
+  high as the cart, and clear of walls, trunks and carts. The walker cannot
+  walk through a cart.
+- **Golf link:** a hole that starts from the tee prompt takes a cart along:
+  the cart of the driver, else a cart parked within 14 m of the tee box.
+  "Back to the island" (after the hole, or early from the pause menu)
+  parks that cart beside the player. A hole from the title takes no cart.
+- **Fast travel:** when the player sits in a cart, the cart comes along and
+  parks beside the target (if no spot is within 30 m, the cart stays and
+  the player travels on foot). On foot, all carts stay where they are.
+
 ## 7. Wind
 
 - Each hole has the calm default conditions of the island. A 9-hole round
@@ -242,8 +304,11 @@ and a version by `src/island`. It is identical on every device.
   walker is on, else a landmark within 220 m, else "Resort island"), the
   compass point and bearing, and the menu button.
 - Top centre: a compass strip. Top right: the map button (M).
-- Bottom: the tee prompt; a first-time hint; on touch screens the joystick
-  ring and the Run toggle.
+- Bottom: the tee prompt or the cart prompt (in a tee box the tee prompt
+  wins; beside a cart and not in a tee box the cart prompt wins); a
+  first-time hint; on touch screens the joystick ring and the Run toggle.
+- In a cart: the speed in km/h in a small pill under the compass, a line of
+  key hints (desktop), and on touch the Brake, View and Exit buttons.
 
 ### 8.2 Golf
 
@@ -267,7 +332,8 @@ and a version by `src/island`. It is identical on every device.
   can reach; the first button has the focus.
 - **Island map:** the ground types, the coast, decks, buildings, the holes
   (tee to green lines, a flag and a numbered badge at the tee), landmarks
-  and the player arrow. North is up. It zooms (buttons, wheel, two fingers,
+  the parked carts (small icons) and the player arrow (the cart, while the
+  player drives). North is up. It zooms (buttons, wheel, two fingers,
   up to 4 times) and pans with a drag. A hole badge or a landmark is a fast
   travel target in explore mode; in golf the map is a view only.
 
@@ -308,6 +374,9 @@ gesture.
 - Footsteps on a walk: one per stride (the stride grows with the speed),
   louder when running, with a sound for sand (beach, bunkers, sand paths),
   grass, wood (decks), stone (rock, paved streets) and shallow water.
+- Golf cart: a soft electric whine (pitch 96 to 520 Hz with the speed), a
+  light tyre noise by surface (loud on sand paths and beach, almost none on
+  lawn), and a small creak over a bump. No footsteps while driving.
 - Golf effects: swing whoosh, club impact, landings by surface, splash, cup
   drop, lip-out, a chime for a holed ball and soft menu clicks.
 - Music: very faint generative music; on a walk it is fainter still.
@@ -325,7 +394,8 @@ games/resort/
     course/    PRNG, the hole generator, ground queries for a hole
     island/    the fixed island, walk heights, hole variants, the daily hole
     game/      flow (title, walk, golf modes, menus, fast travel), walk
-               (walker physics, tee boxes), places, card (scorecard),
+               (walker physics, tee boxes), cart (cart physics, exit and
+               parking spots, the views from the cart), places, card (scorecard),
                controller (golf phase machine), round rules, storage,
                flight playback, path preview, sound settings, debug hook
     render/    Three.js scene of the island and the holes, cameras
@@ -337,8 +407,18 @@ tests/games/resort/   Vitest tests
 
 `window.__resort` (debug hook): `mode`, `screen`, `walk`, `teleport(x, z,
 yaw)`, `explore()`, `startHole(n)`, `startRound()`, `startDaily()`,
-`travel(target)`, `openMap()`, `openPause()`, `title()`, and the golf
-helpers `shoot(power, aimOffset?, club?)`, `phase`, `round`, `golf`.
+`travel(target)`, `openMap()`, `openPause()`, `title()`, the golf
+helpers `shoot(power, aimOffset?, club?)`, `phase`, `round`, `golf`, and
+the cart helpers `carts`, `drive` (the cart of the driver or null),
+`cartPrompt`, `enterCart(i)`, `exitCart()`, `setCartInput(throttle, steer,
+brake?)` (no arguments: back to the controls), `setCartView(chase)`,
+`placeCart(i, x, z, heading)` and `advance(seconds)`.
+
+Renderer additions for the carts: `setCarts(poses)` (one pose for each
+cart: place, heading, pitch, roll, wheel angle, wheel turn; the carts are
+separate small meshes in `render/carts.ts`, not in the merged prop mesh).
+The views from a cart use `setWalkView`. Audio additions: `setCart(on,
+speed, grit)` and `cartCreak(strength)`.
 
 ## 12. Later
 

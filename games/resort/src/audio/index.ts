@@ -4,6 +4,7 @@
 import type { ClubId, ShotResult } from '../physics'
 import type { Vec3 } from '../shared/hole'
 import { type Ambient, createAmbient } from './ambient'
+import { type CartSound, createCartSound } from './cart'
 import {
     type CuePlayer,
     type FlightCue,
@@ -35,6 +36,7 @@ export * from './score'
 export { STRONG_WIND, windParams } from './ambient'
 export { SHORE_FAR, SHORE_NEAR, shoreLevel } from './shore'
 export type { StepSurface } from './fx'
+export { motorLevel, motorPitch, tyreLevel } from './cart'
 
 /** menu: title and menus; round: golf; explore: walking on the island. */
 export type AudioScene = 'menu' | 'round' | 'explore'
@@ -69,6 +71,12 @@ export interface GameAudio {
     setShore(level: number): void
     /** One footstep; `intensity` 0..1 follows the walk speed. */
     footstep(surface: StepSurface, intensity: number): void
+    /** The golf cart: `on` while the player drives, `speed` 0..1 of the top
+     *  speed (the pitch of the motor), `grit` 0..1 the tyre noise of the
+     *  surface. Call it every frame of a drive, and once with `on` false. */
+    setCart(on: boolean, speed: number, grit: number): void
+    /** A creak of the cart over a bump; `strength` 0..1. */
+    cartCreak(strength: number): void
     /** Wind speed of the hole in m/s: level and brightness of the wind. */
     setWind(speedMs: number): void
     /** 0..1: the ball flight (height, speed) lifts the wind a little. */
@@ -162,6 +170,8 @@ interface Graph {
     musicDuck: GainNode
     /** Made when the music is first on. */
     music: Music | null
+    /** Made when the player first drives a cart. */
+    cart: CartSound | null
 }
 
 function clamp01(v: number): number {
@@ -181,6 +191,9 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
     let scene: AudioScene = 'menu'
     let wind = 0
     let shoreAt = 0
+    let cartOn = false
+    let cartSpeed = 0
+    let cartGrit = 0
     let listener: Vec3 | null = null
     let cues: CuePlayer | null = null
     let suspendTimer: ReturnType<typeof setTimeout> | null = null
@@ -264,6 +277,7 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
             musicBus,
             musicDuck,
             music: null,
+            cart: null,
         }
     }
 
@@ -513,6 +527,14 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
                 playFootstep(g.ctx, g.steps, t, surface, clamp01(intensity))
             )
         },
+        setCart(o, speed, grit) {
+            cartOn = o
+            cartSpeed = speed
+            cartGrit = grit
+        },
+        cartCreak(strength) {
+            play((g, t) => g.cart?.creak(t, clamp01(strength)))
+        },
         setListener(pos) {
             // Copied into one object: no allocation per frame.
             if (listener) {
@@ -529,6 +551,13 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
                 try {
                     g.ambient.tick(g.ctx.currentTime)
                     g.shore.tick(g.ctx.currentTime)
+                    if (cartOn && !g.cart) {
+                        g.cart = createCartSound(g.ctx, g.steps)
+                    }
+                    if (g.cart) {
+                        g.cart.set(cartOn, cartSpeed, cartGrit)
+                        g.cart.tick(g.ctx.currentTime)
+                    }
                     if (musicOn) {
                         g.music?.tick(g.ctx.currentTime)
                     }
@@ -608,6 +637,7 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
                 try {
                     g.ambient.dispose()
                     g.shore.dispose()
+                    g.cart?.dispose()
                     g.music?.dispose()
                     void g.ctx.close().catch(() => {})
                 } catch {

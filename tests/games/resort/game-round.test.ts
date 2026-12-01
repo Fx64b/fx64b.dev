@@ -243,6 +243,7 @@ describe('storage', () => {
         }
     }
     const result = {
+        hole: 3,
         strokes: 4,
         par: 4,
         putts: 2,

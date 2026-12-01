@@ -155,6 +155,8 @@ export interface IslandMapView {
     render(): void
     /** The player arrow (yaw atan2(dz, dx)), or null to hide it. */
     setPlayer(p: { x: number; z: number; yaw: number } | null): void
+    /** The parked golf carts: a small icon for each. */
+    setCarts(carts: readonly { x: number; z: number }[]): void
     /** Travel on or off (off: the buttons only show the names). */
     setTravel(on: boolean): void
     onTravel(cb: (t: MapTarget) => void): () => void
@@ -177,7 +179,18 @@ export function createIslandMap(island: IslandData): IslandMapView {
         'aria-label': 'You are here',
         hidden: true,
     })
-    const stage = h('div', { class: 'rs-map-stage' }, canvas, layer, arrow)
+    const cartLayer = h('div', {
+        class: 'rs-map-carts',
+        'aria-hidden': 'true',
+    })
+    const stage = h(
+        'div',
+        { class: 'rs-map-stage' },
+        canvas,
+        cartLayer,
+        layer,
+        arrow
+    )
     const zoomIn = h(
         'button',
         {
@@ -210,6 +223,7 @@ export function createIslandMap(island: IslandData): IslandMapView {
     const cbs = new Set<(t: MapTarget) => void>()
     let tf: IslandMapTransform | null = null
     let player: { x: number; z: number; yaw: number } | null = null
+    let carts: { x: number; z: number }[] = []
     let travel = true
     let lastKey = ''
 
@@ -439,6 +453,23 @@ export function createIslandMap(island: IslandData): IslandMapView {
         arrow.style.transform = `translate(${m.x.toFixed(1)}px, ${m.y.toFixed(1)}px) rotate(${deg.toFixed(1)}deg) scale(${(1 / zoom).toFixed(3)})`
     }
 
+    function placeCarts(): void {
+        const t = tf
+        cartLayer.replaceChildren()
+        if (!t) {
+            return
+        }
+        for (const c of carts) {
+            const m = t.toMap(c.x, c.z)
+            cartLayer.append(
+                h('span', {
+                    class: 'rs-map-cart',
+                    style: `transform:translate(${m.x.toFixed(1)}px, ${m.y.toFixed(1)}px) scale(${(1 / zoom).toFixed(3)})`,
+                })
+            )
+        }
+    }
+
     // --- Zoom and pan --------------------------------------------------------
 
     function applyView(): void {
@@ -472,6 +503,7 @@ export function createIslandMap(island: IslandData): IslandMapView {
             applyView()
         }
         placePlayer()
+        placeCarts()
     }
 
     function centre(): { x: number; y: number } {
@@ -600,6 +632,7 @@ export function createIslandMap(island: IslandData): IslandMapView {
             applyView()
         }
         placePlayer()
+        placeCarts()
     }
 
     const onResize = () => {
@@ -615,6 +648,10 @@ export function createIslandMap(island: IslandData): IslandMapView {
         setPlayer(p) {
             player = p ? { ...p } : null
             placePlayer()
+        },
+        setCarts(list) {
+            carts = list.map((c) => ({ x: c.x, z: c.z }))
+            placeCarts()
         },
         setTravel(on) {
             travel = on

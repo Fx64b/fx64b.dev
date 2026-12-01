@@ -8,8 +8,14 @@
 // the finger lands), a drag on the right part turns and looks, and a run
 // toggle in the HUD (toggleRun).
 //
+// In a golf cart (readDrive): W/S or Up/Down are the throttle and the brake
+// (then reverse), A/D or Left/Right steer, Space is the handbrake, and the
+// look input turns the view of the driver. On touch the joystick steers and
+// drives, and the HUD has a brake button (setBrake).
+//
 // Blur, a hidden page, a lost pointer lock, pointercancel and setEnabled
 // (false) release every key, stick and drag, so no input can get stuck.
+import type { DriveIntent } from '../game/cart'
 import type { WalkIntent } from '../game/walk'
 import { isEditable } from './index'
 
@@ -39,6 +45,11 @@ export interface WalkInput {
     /** Fill the intent for this frame. It takes the look change since the
      *  last call. Does not allocate. */
     read(intent: WalkIntent, dt: number): void
+    /** Fill the intent of a cart driver for this frame. It takes the look
+     *  change since the last call. Does not allocate. */
+    readDrive(intent: DriveIntent): void
+    /** The touch brake button: held or not. Every release clears it. */
+    setBrake(held: boolean): void
     /** Off while a menu shows or in golf mode. Off releases everything. */
     setEnabled(v: boolean): void
     isEnabled(): boolean
@@ -75,6 +86,7 @@ const RIGHT = ['KeyD']
 const TURN_LEFT = ['ArrowLeft']
 const TURN_RIGHT = ['ArrowRight']
 const SHIFT = ['ShiftLeft', 'ShiftRight']
+const HANDBRAKE = ['Space']
 const WALK_KEYS = new Set([
     ...FORWARD,
     ...BACK,
@@ -82,6 +94,7 @@ const WALK_KEYS = new Set([
     ...RIGHT,
     ...TURN_LEFT,
     ...TURN_RIGHT,
+    ...HANDBRAKE,
 ])
 /** After the lock ends, Escape is ignored for this long, in ms. */
 const UNLOCK_GRACE_MS = 400
@@ -92,6 +105,9 @@ function codeOf(e: KeyboardEvent): string {
     }
     if (e.key === 'Shift') {
         return 'ShiftLeft'
+    }
+    if (e.key === ' ') {
+        return 'Space'
     }
     if (/^[a-z]$/i.test(e.key)) {
         return `Key${e.key.toUpperCase()}`
@@ -107,6 +123,7 @@ export function createWalkInput(opts: WalkInputOptions): WalkInput {
     let enabled = false
     const held = new Set<string>()
     let runToggle = false
+    let touchBrake = false
     let lookYaw = 0
     let lookPitch = 0
     let locked = false
@@ -152,6 +169,7 @@ export function createWalkInput(opts: WalkInputOptions): WalkInput {
     function reset(): void {
         held.clear()
         look = null
+        touchBrake = false
         releaseStick()
         lookYaw = 0
         lookPitch = 0
@@ -394,6 +412,34 @@ export function createWalkInput(opts: WalkInputOptions): WalkInput {
             intent.pitch = lookPitch
             lookYaw = 0
             lookPitch = 0
+        },
+        readDrive(intent) {
+            let t = 0
+            let s = 0
+            if (enabled) {
+                t = (has(FORWARD) ? 1 : 0) - (has(BACK) ? 1 : 0)
+                s =
+                    (has(RIGHT) || has(TURN_RIGHT) ? 1 : 0) -
+                    (has(LEFT) || has(TURN_LEFT) ? 1 : 0)
+                if (stick.active) {
+                    const m = Math.hypot(stick.x, stick.y)
+                    if (m > STICK_DEAD) {
+                        const k = (m - STICK_DEAD) / (1 - STICK_DEAD) / m
+                        t -= stick.y * k
+                        s += stick.x * k
+                    }
+                }
+            }
+            intent.throttle = t < -1 ? -1 : t > 1 ? 1 : t
+            intent.steer = s < -1 ? -1 : s > 1 ? 1 : s
+            intent.brake = enabled && (touchBrake || has(HANDBRAKE))
+            intent.yaw = lookYaw
+            intent.pitch = lookPitch
+            lookYaw = 0
+            lookPitch = 0
+        },
+        setBrake(v) {
+            touchBrake = enabled && v
         },
         setEnabled(v) {
             if (enabled === v) {

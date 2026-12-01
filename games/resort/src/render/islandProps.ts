@@ -352,38 +352,8 @@ const MAKERS: Record<PropKind, Maker> = {
         s.box([0, 0.98, 0], [0.14, 0.24, 0.12], 0x2c5a3c)
         s.tube([0, 1.1, 0], 0.05, 0.05, 0.04, 8, 0xe9e4d4, { capTop: true })
     },
-    cart(s, p) {
-        // A golf cart; the front points along +z.
-        const colour = pick([0xfbf8f0, 0xe9e2c8, 0x7fb09a, 0x9ac4d6], p.variant)
-        s.box([0, 0.42, 0], [1.2, 0.3, 2.3], colour, 0, 0.12)
-        s.box([0, 0.66, 0.85], [1.16, 0.3, 0.6], colour)
-        s.box([0, 0.62, -0.75], [1.16, 0.36, 0.7], colour)
-        s.box([0, 0.72, -0.1], [1.05, 0.12, 0.5], 0x4a4f52)
-        s.box([0, 1.02, -0.38], [1.05, 0.5, 0.1], 0x4a4f52)
-        for (const [x, z] of [
-            [-1, -1],
-            [1, -1],
-            [1, 1],
-            [-1, 1],
-        ]) {
-            s.box(
-                [x * 0.55, 1.3, z * 0.55 - 0.05 + (z > 0 ? 0.25 : -0.2)],
-                [0.045, 1.2, 0.045],
-                IRON
-            )
-            s.ball([x * 0.6, 0.24, z * 0.78], [0.1, 0.24, 0.24], 0x2b2e2f, {
-                segs: 8,
-                rings: 4,
-            })
-        }
-        s.box([0, 1.93, 0], [1.3, 0.07, 1.85], WHITE)
-        // The golf bags at the back.
-        s.tube([-0.25, 0.8, -1.05], 0.13, 0.15, 0.85, 7, 0x3f6f8f, {
-            capTop: true,
-        })
-        s.tube([0.25, 0.8, -1.05], 0.13, 0.15, 0.85, 7, 0xb5584a, {
-            capTop: true,
-        })
+    cart() {
+        // The golf carts move: see render/carts.ts.
     },
     planter(s, p) {
         const pot = pick([0xc7744e, 0xd9cfbc, 0xb9603f], p.variant)
@@ -690,6 +660,10 @@ export function createIslandProps(
     const areas: Area[] = []
     const builders = new Map<string, Shapes>()
     for (const p of props) {
+        if (p.kind === 'cart') {
+            // A cart can move, so it is not in the merged meshes.
+            continue
+        }
         const large = LARGE.has(p.kind)
         const key = `${large ? 'L' : 'S'}:${Math.floor(p.x / AREA)}:${Math.floor(p.z / AREA)}`
         let s = builders.get(key)

@@ -1790,6 +1790,172 @@ body {
     display: none;
 }
 
+/* --- Golf cart: the prompt and the driver HUD ---------------------------------- */
+
+/* The cart prompt is the tee prompt card with one button. */
+.rs-cart-prompt .rs-tee-title {
+    margin-bottom: 8px;
+}
+
+.rs-explore[data-cart] .rs-walk-hint,
+.rs-explore[data-driving] .rs-walk-hint {
+    display: none;
+}
+
+/* The speed: a small pill under the compass. */
+.rs-speed {
+    position: absolute;
+    top: calc(var(--fw-edge-t) + 40px);
+    left: 50%;
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    padding: 6px 13px 7px 11px;
+    border-radius: 999px;
+    color: var(--fw-ink-soft);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    transform: translateX(-50%);
+    animation: fw-fade-in 320ms ease both;
+}
+
+.rs-speed[hidden],
+.rs-drive-hint[hidden],
+.rs-drive-btns[hidden] {
+    display: none;
+}
+
+.rs-speed-icon {
+    align-self: center;
+    width: 17px;
+    height: 17px;
+    margin-right: 2px;
+}
+
+.rs-speed-value {
+    min-width: 2ch;
+    color: var(--fw-ink);
+    font-size: 17px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    text-align: right;
+}
+
+/* The key hints of the driver, bottom centre. */
+.rs-drive-hint {
+    position: absolute;
+    bottom: calc(var(--fw-edge-b) + 12px);
+    left: 50%;
+    max-width: calc(100% - 2 * var(--fw-edge));
+    padding: 7px 14px 8px;
+    border-radius: 999px;
+    color: var(--fw-ink-soft);
+    font-size: 13px;
+    white-space: nowrap;
+    transform: translateX(-50%);
+    animation: fw-fade-in 320ms ease both;
+}
+
+.rs-explore[data-tee] .rs-drive-hint,
+.rs-explore[data-touch] .rs-drive-hint {
+    display: none;
+}
+
+/* Touch: the brake takes the place of the run toggle; the view and exit
+ * buttons sit above it. */
+.rs-explore[data-touch][data-driving] .rs-run:not(.rs-brake),
+.rs-explore:not([data-driving]) .rs-brake {
+    display: none;
+}
+
+.rs-brake[data-held] {
+    background: var(--fw-accent);
+    color: var(--fw-accent-ink);
+}
+
+.rs-drive-btns {
+    position: absolute;
+    right: var(--fw-edge-r);
+    bottom: calc(var(--fw-edge-b) + 88px);
+    display: none;
+    gap: 8px;
+    justify-items: end;
+}
+
+.rs-explore[data-touch] .rs-drive-btns:not([hidden]) {
+    display: grid;
+}
+
+.rs-explore[data-touch][data-tee] .rs-drive-btns {
+    bottom: calc(var(--fw-edge-b) + 258px);
+}
+
+.rs-drive-btn {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 66px;
+    height: 44px;
+    margin: 0;
+    padding: 0 13px 0 11px;
+    border-radius: 999px;
+    color: var(--fw-ink-soft);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    pointer-events: auto;
+    touch-action: manipulation;
+}
+
+.rs-drive-btn svg {
+    width: 19px;
+    height: 19px;
+}
+
+.rs-drive-btn[aria-pressed='true'] {
+    color: var(--fw-accent);
+}
+
+.rs-drive-btn:focus-visible {
+    outline: 2px solid var(--fw-accent-ring);
+    outline-offset: 1px;
+}
+
+/* A parked cart on the island map. */
+.rs-map-carts {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.rs-map-cart {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+}
+
+.rs-map-cart::before {
+    position: absolute;
+    top: -5px;
+    left: -6.5px;
+    width: 13px;
+    height: 10px;
+    box-sizing: border-box;
+    border: 1.5px solid #5c5348;
+    border-top-width: 3px;
+    border-radius: 3px;
+    background: #fbf8f1;
+    box-shadow: 0 1px 2px rgba(40, 30, 15, 0.3);
+    content: '';
+}
+
 /* --- Fade -------------------------------------------------------------------- */
 
 .rs-fade {
@@ -2454,6 +2620,14 @@ body {
 
     .rs-map-btn span:not(.rs-kbd) {
         display: none;
+    }
+
+    /* The speed goes under the map button. */
+    .rs-speed {
+        top: calc(var(--fw-edge-t) + 54px);
+        right: var(--fw-edge-r);
+        left: auto;
+        transform: none;
     }
 
     .rs-map-btn {

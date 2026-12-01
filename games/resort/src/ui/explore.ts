@@ -1,6 +1,8 @@
 // The explore HUD: the place name and heading, a compass strip, the map
 // and menu buttons, the tee prompt, the first-time hint and the touch
-// controls (joystick and run toggle). Plain DOM; the game calls the
+// controls (joystick and run toggle). For the golf carts it has the cart
+// prompt ("Golf cart - Drive"), and for the driver the speed, the key hints
+// and the touch buttons (brake, view, exit). Plain DOM; the game calls the
 // setters, the HUD never reads game state.
 import { ICONS, h, svg } from './dom'
 import { formatYards } from './format'
@@ -13,6 +15,9 @@ export interface TeePrompt {
     lengthM: number
     /** Show "Start 9-hole round" too (on the first tee). */
     round: boolean
+    /** The key of "Play hole". Default 'E'; in a cart E is the exit, so the
+     *  game gives 'Enter'. */
+    key?: string
 }
 
 /** The joystick for the HUD (a copy of the walk input state). */
@@ -39,6 +44,20 @@ export interface ExploreHud {
     /** The pointer is locked (mouse look on). */
     setLocked(on: boolean): void
     showHint(v: boolean, text?: string): void
+    /** The cart prompt ("Golf cart - Drive"), for a walker near a cart. */
+    showCart(v: boolean): void
+    /** The driver HUD: the speed, the key hints and the touch buttons. The
+     *  run toggle and the walk hint hide while it shows. */
+    setDriving(on: boolean): void
+    /** Speed of the cart, in km/h (shown as a whole number). */
+    setSpeed(kmh: number): void
+    /** The view button shows the view that is on: chase or seated. */
+    setChase(on: boolean): void
+    onDrive(cb: () => void): () => void
+    onExit(cb: () => void): () => void
+    onView(cb: () => void): () => void
+    /** The touch brake button goes down (true) or up (false). */
+    onBrake(cb: (held: boolean) => void): () => void
     onPlay(cb: () => void): () => void
     onStartRound(cb: () => void): () => void
     onMap(cb: () => void): () => void
@@ -52,6 +71,8 @@ export const WALK_HINT =
     'W A S D to walk, Shift to run. Click the view to look with the mouse, Esc to stop. Walk onto a tee to play a hole.'
 export const WALK_HINT_TOUCH =
     'Left thumb to walk, drag on the right to look. Walk onto a tee to play a hole.'
+
+export const DRIVE_HINT = 'W S drive, A D steer, Space brake, C view, E exit'
 
 const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
 /** How far the joystick knob moves at full push, in CSS px. */
@@ -164,6 +185,85 @@ export function createExploreHud(root: HTMLElement): ExploreHud {
         h('div', { class: 'rs-tee-actions' }, playBtn, roundBtn)
     )
 
+    // --- Cart prompt (bottom centre) -----------------------------------------
+    const driveBtn = h(
+        'button',
+        { type: 'button', class: 'fw-btn fw-btn-primary rs-cart-drive' },
+        h('span', {}, 'Drive'),
+        kbd('E')
+    )
+    const cartPrompt = h(
+        'section',
+        {
+            class: 'fw-panel rs-tee rs-cart-prompt',
+            'aria-label': 'Golf cart',
+            'aria-live': 'polite',
+            hidden: true,
+        },
+        h('span', { class: 'fw-eyebrow' }, 'Resort'),
+        h('h2', { class: 'rs-tee-title' }, 'Golf cart'),
+        h('div', { class: 'rs-tee-actions' }, driveBtn)
+    )
+
+    // --- Driver HUD ---------------------------------------------------------------
+    const speedValue = h('span', { class: 'rs-speed-value fw-num' }, '0')
+    const speed = h(
+        'div',
+        {
+            class: 'fw-panel rs-speed',
+            role: 'img',
+            'aria-label': 'Speed 0 km/h',
+            hidden: true,
+        },
+        svg(ICONS.cart, 'rs-speed-icon'),
+        speedValue,
+        h('span', { class: 'rs-speed-unit' }, 'km/h')
+    )
+    const driveHint = h(
+        'div',
+        { class: 'fw-panel rs-drive-hint', hidden: true },
+        DRIVE_HINT
+    )
+    const brakeBtn = h(
+        'button',
+        {
+            type: 'button',
+            class: 'fw-panel rs-run rs-brake',
+            'aria-label': 'Brake',
+        },
+        svg(ICONS.brake),
+        h('span', {}, 'Brake')
+    )
+    const exitBtn = h(
+        'button',
+        {
+            type: 'button',
+            class: 'fw-panel rs-drive-btn rs-exit',
+            'aria-label': 'Exit the cart',
+            title: 'Exit the cart (E)',
+        },
+        svg(ICONS.exit),
+        h('span', {}, 'Exit')
+    )
+    const viewBtn = h(
+        'button',
+        {
+            type: 'button',
+            class: 'fw-panel rs-drive-btn rs-view',
+            'aria-pressed': 'false',
+            'aria-label': 'Chase view',
+            title: 'Change the view (C)',
+        },
+        svg(ICONS.view),
+        h('span', {}, 'View')
+    )
+    const driveBtns = h(
+        'div',
+        { class: 'rs-drive-btns', hidden: true },
+        viewBtn,
+        exitBtn
+    )
+
     // --- Hint ------------------------------------------------------------------
     const hintText = h('span', { class: 'fw-hint-text' }, WALK_HINT)
     const hintClose = h(
@@ -201,8 +301,13 @@ export function createExploreHud(root: HTMLElement): ExploreHud {
         mapBtn,
         hint,
         tee,
+        cartPrompt,
+        speed,
+        driveHint,
         stickEl,
-        runBtn
+        runBtn,
+        brakeBtn,
+        driveBtns
     )
     root.append(el)
 
@@ -215,6 +320,15 @@ export function createExploreHud(root: HTMLElement): ExploreHud {
         menu: new Set<Cb>(),
         run: new Set<Cb>(),
         hint: new Set<Cb>(),
+        drive: new Set<Cb>(),
+        exit: new Set<Cb>(),
+        view: new Set<Cb>(),
+    }
+    const brakeCbs = new Set<(held: boolean) => void>()
+    const fireBrake = (held: boolean) => {
+        for (const cb of [...brakeCbs]) {
+            cb(held)
+        }
     }
     const fire = (set: Set<Cb>) => {
         for (const cb of [...set]) {
@@ -228,9 +342,45 @@ export function createExploreHud(root: HTMLElement): ExploreHud {
         }
     }
     // Buttons on the HUD keep the focus on the view (keys keep walking).
-    for (const b of [menuBtn, mapBtn, playBtn, roundBtn, runBtn]) {
+    for (const b of [
+        menuBtn,
+        mapBtn,
+        playBtn,
+        roundBtn,
+        runBtn,
+        driveBtn,
+        exitBtn,
+        viewBtn,
+    ]) {
         b.addEventListener('pointerdown', (e) => e.preventDefault())
     }
+    driveBtn.addEventListener('click', () => fire(cbs.drive))
+    exitBtn.addEventListener('click', () => fire(cbs.exit))
+    viewBtn.addEventListener('click', () => fire(cbs.view))
+    // The brake holds while the pointer is down on it.
+    let brakeId = -1
+    brakeBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault()
+        brakeId = e.pointerId
+        try {
+            brakeBtn.setPointerCapture?.(e.pointerId)
+        } catch {
+            // The pointer may be gone.
+        }
+        brakeBtn.setAttribute('data-held', '')
+        fireBrake(true)
+    })
+    const brakeUp = (e: Event) => {
+        if (brakeId !== -1 && (e as PointerEvent).pointerId === brakeId) {
+            brakeId = -1
+            brakeBtn.removeAttribute('data-held')
+            fireBrake(false)
+        }
+    }
+    brakeBtn.addEventListener('pointerup', brakeUp)
+    brakeBtn.addEventListener('pointercancel', brakeUp)
+    brakeBtn.addEventListener('lostpointercapture', brakeUp)
+    brakeBtn.addEventListener('contextmenu', (e) => e.preventDefault())
     playBtn.addEventListener('click', () => fire(cbs.play))
     roundBtn.addEventListener('click', () => fire(cbs.round))
     mapBtn.addEventListener('click', () => fire(cbs.map))
@@ -244,6 +394,8 @@ export function createExploreHud(root: HTMLElement): ExploreHud {
     let shownBearing = NaN
     let teeKey = ''
     let touch = false
+    let driving = false
+    let shownSpeed = -1
 
     return {
         el,
@@ -277,7 +429,7 @@ export function createExploreHud(root: HTMLElement): ExploreHud {
                 el.removeAttribute('data-tee')
                 return
             }
-            const key = `${info.number}:${info.round}`
+            const key = `${info.number}:${info.round}:${info.key ?? 'E'}`
             if (key === teeKey) {
                 return
             }
@@ -285,6 +437,7 @@ export function createExploreHud(root: HTMLElement): ExploreHud {
             teeTitle.textContent = `Hole ${info.number} - ${info.name}`
             teeFacts.textContent = `Par ${info.par} - ${formatYards(info.lengthM)}`
             roundBtn.hidden = !info.round
+            playBtn.querySelector('.rs-kbd')!.textContent = info.key ?? 'E'
             tee.hidden = false
             el.setAttribute('data-tee', '')
         },
@@ -315,6 +468,45 @@ export function createExploreHud(root: HTMLElement): ExploreHud {
             hintText.textContent = text ?? (touch ? WALK_HINT_TOUCH : WALK_HINT)
             hint.hidden = !v
         },
+        showCart(v) {
+            cartPrompt.hidden = !v
+            el.toggleAttribute('data-cart', v)
+        },
+        setDriving(v) {
+            if (driving === v) {
+                return
+            }
+            driving = v
+            el.toggleAttribute('data-driving', v)
+            speed.hidden = !v
+            driveHint.hidden = !v
+            driveBtns.hidden = !v
+            if (!v && brakeId !== -1) {
+                brakeId = -1
+                brakeBtn.removeAttribute('data-held')
+                fireBrake(false)
+            }
+        },
+        setSpeed(kmh) {
+            const n = Math.round(Math.abs(kmh))
+            if (n !== shownSpeed) {
+                shownSpeed = n
+                speedValue.textContent = String(n)
+                speed.setAttribute('aria-label', `Speed ${n} km/h`)
+            }
+        },
+        setChase(v) {
+            viewBtn.setAttribute('aria-pressed', String(v))
+        },
+        onDrive: (cb) => on(cbs.drive, cb),
+        onExit: (cb) => on(cbs.exit, cb),
+        onView: (cb) => on(cbs.view, cb),
+        onBrake(cb) {
+            brakeCbs.add(cb)
+            return () => {
+                brakeCbs.delete(cb)
+            }
+        },
         onPlay: (cb) => on(cbs.play, cb),
         onStartRound: (cb) => on(cbs.round, cb),
         onMap: (cb) => on(cbs.map, cb),
@@ -325,6 +517,7 @@ export function createExploreHud(root: HTMLElement): ExploreHud {
             for (const s of Object.values(cbs)) {
                 s.clear()
             }
+            brakeCbs.clear()
             el.remove()
         },
     }

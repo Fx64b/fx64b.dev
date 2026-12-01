@@ -195,6 +195,7 @@ describe('game flow', () => {
             modes,
             setMode: (m: string) => modes.push(m),
             setWalkView: vi.fn(),
+            setCarts: vi.fn(),
             camera: { position: { x: 0, y: 5, z: 0 } },
         } as unknown as Renderer & { modes: string[] }
         flow = make()

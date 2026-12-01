@@ -15,6 +15,7 @@ import {
 } from './atmosphere'
 import { type Buildings, createBuildings } from './buildings'
 import { CameraRig } from './cameraRig'
+import { type CartPose, type Carts, createCarts } from './carts'
 import { type Decor, createDecor } from './decor'
 import { type GreenGrid, createGreenGrid } from './greenGrid'
 import { type HeightSampler, fieldRect } from './height'
@@ -42,6 +43,7 @@ import { type Trees, createBackdropTrees, createTrees } from './trees'
 import { type Water, createWater } from './water'
 
 export type { Quality } from './terrain'
+export type { CartPose } from './carts'
 export { BALL_RADIUS } from './props'
 export { EYE_HEIGHT, ADDRESS_BACK } from './cameraRig'
 
@@ -127,6 +129,14 @@ export interface Renderer {
      *  is not smoothed. The eye can also be high in the air (a view of the
      *  whole island): the ground mesh and the trees adapt to the height. */
     setWalkView(eye: Vec3, yaw: number, pitch: number): void
+    /** The golf carts of the island: one pose for each cart (the place on
+     *  the ground, heading atan2(dz, dx), pitch, roll, the angle of the
+     *  front wheels and the turn of the wheels). The carts are made on the
+     *  first call, so the number of poses must stay the same. The renderer
+     *  copies the values; call it again when a cart moves. The view from a
+     *  cart (seated or chase) is a walk view: the game gives it with
+     *  setWalkView. */
+    setCarts(poses: readonly CartPose[]): void
 }
 
 export type RenderMode = 'explore' | 'golf'
@@ -153,6 +163,7 @@ interface Isle {
     trees: Trees
     buildings: Buildings
     props: IslandProps
+    carts: Carts
     markers: IslandMarkers
     decor: IslandDecor
     boxes: ShadowBox[]
@@ -232,6 +243,8 @@ export function createRenderer(
     const walkEye = new THREE.Vector3(0, 2, 0)
     let walkYaw = 0
     let walkPitch = 0
+    /** The last poses of the carts, for a rebuild of the scene. */
+    let cartPoses: readonly CartPose[] = []
     const walkLook = new THREE.Vector3()
     // The glide between the views of two modes.
     const glideFrom = new THREE.Vector3()
@@ -351,9 +364,11 @@ export function createRenderer(
             isle.trees.group,
             isle.buildings.group,
             isle.props.group,
+            isle.carts.group,
             isle.markers.group,
             isle.decor.group
         )
+        isle.carts.dispose()
         isle.terrain.dispose()
         isle.sea.dispose()
         isle.water.dispose()
@@ -424,6 +439,8 @@ export function createRenderer(
             quality,
             high
         )
+        const carts = createCarts(high, high ? 600 : 320)
+        carts.set(cartPoses)
         const markers = createIslandMarkers(data.holes, maps.height, time, high)
         scene.add(
             terrain.group,
@@ -432,6 +449,7 @@ export function createRenderer(
             trees.group,
             buildings.group,
             props.group,
+            carts.group,
             markers.group,
             decor.group
         )
@@ -444,6 +462,7 @@ export function createRenderer(
             trees,
             buildings,
             props,
+            carts,
             markers,
             decor,
             boxes,
@@ -745,6 +764,10 @@ export function createRenderer(
             walkYaw = yaw
             walkPitch = pitch
         },
+        setCarts(poses) {
+            cartPoses = poses
+            isle?.carts.set(poses)
+        },
         setQuality(q) {
             if (q === quality) {
                 return
@@ -827,6 +850,7 @@ export function createRenderer(
                 isle.trees.update(dt)
                 isle.sea.follow(cx, cz)
                 isle.props.update(camera)
+                isle.carts.update(camera)
                 // The island mesh is finest where the camera looks: at its
                 // feet near the ground, further out from high in the air.
                 camera.getWorldDirection(fwd)
