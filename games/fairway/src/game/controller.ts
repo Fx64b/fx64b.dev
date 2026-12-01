@@ -18,6 +18,7 @@ import type { Renderer } from '../render'
 import type { HoleData, Vec3 } from '../shared/hole'
 import { type Hud, type Minimap, scoreName } from '../ui'
 import { flightWind, sampleAt } from './flight'
+import { lieDetail, lieDetailLabel } from './lie'
 import { PREVIEW_MIN_POWER, previewPoints } from './preview'
 import {
     MIN_POWER,
@@ -41,6 +42,8 @@ const FINISH_S = 1.8
 const PREVIEW_POWER_STEP = 0.005
 /** How long the score toast for a holed ball stays, in ms. */
 const HOLED_TOAST_MS = 2600
+/** Aim speed with the putter: finer than with the other clubs. */
+const PUTT_AIM_SCALE = 0.4
 
 export type Phase =
     | { name: 'menu' }
@@ -135,6 +138,7 @@ export function createRoundController(deps: ControllerDeps): RoundController {
         hud.setVisible(true)
         minimap.setHole(h)
         minimap.setVisible(true)
+        hud.setLastShot(null)
         hud.setHoleInfo({
             number: h.number,
             par: h.par,
@@ -154,7 +158,7 @@ export function createRoundController(deps: ControllerDeps): RoundController {
         }
         renderer.setBall(r.ball, true)
         hud.setStrokes(r.stats.strokes)
-        hud.setLie(r.lie)
+        hud.setLie(r.lie, lieDetailLabel(lieDetail(r.hole, r.lie, r.ball)))
         hud.setDistance(distanceToPin(r))
         hud.showSkip(false)
         input.setSkippable(false)
@@ -170,6 +174,7 @@ export function createRoundController(deps: ControllerDeps): RoundController {
             clubIndex,
             id === 'putter' ? PUTTER_FULL_ROLL : nominalCarry(id)
         )
+        input.setAimScale(id === 'putter' ? PUTT_AIM_SCALE : 1)
         refreshAim()
     }
 
@@ -308,6 +313,11 @@ export function createRoundController(deps: ControllerDeps): RoundController {
     function announce(o: ShotOutcome): void {
         const r = round!
         const notes = o.notes
+        // Carry and total of the shot, so the player learns real distances.
+        hud.setLastShot({
+            carryM: o.result.landing ? o.result.carry : null,
+            totalM: o.result.total,
+        })
         if (notes.includes('holed')) {
             hud.toast(scoreName(r.stats.strokes, r.hole.par), {
                 tone: 'accent',

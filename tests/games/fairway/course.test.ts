@@ -108,14 +108,37 @@ describe('fairway hole generator', () => {
         }
     })
 
-    // Version 1 is frozen once it is live. Before the launch this value may
-    // be updated when the generator is tuned. After the launch a change
-    // here means archive holes changed: add a new version instead.
+    // Version 1 is live and frozen. A change here means archive holes
+    // changed: add a new generator version instead.
     it('keeps the launch-day hole unchanged', () => {
         const h = hole('2026-11-27')
         expect(h.version).toBe(1)
         expect(h.number).toBe(1)
         expect(fingerprint(h)).toMatchInlineSnapshot(`"89920ff7"`)
+    })
+
+    // Version 1 is live and locked: these holes are in players' archives
+    // and in shared seed links. If one of these values changes, the change
+    // belongs in a new generator version, not in version 1.
+    it('keeps the live daily holes and seed holes unchanged', () => {
+        const prints = Object.fromEntries(
+            [
+                '2026-11-28',
+                '2026-11-29',
+                '2026-11-30',
+                '2026-12-01',
+                'alpha',
+            ].map((s) => [s, fingerprint(hole(s))])
+        )
+        expect(prints).toMatchInlineSnapshot(`
+          {
+            "2026-11-28": "5e73f012",
+            "2026-11-29": "24992be4",
+            "2026-11-30": "99d8c593",
+            "2026-12-01": "d86fd20b",
+            "alpha": "c83f7dd",
+          }
+        `)
     })
 
     it('gives different holes for different seeds', () => {
