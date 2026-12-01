@@ -1,18 +1,25 @@
 // Top-down previews of the island, as PNG files.
 //
-//     node games/resort/tools/preview-island.ts <out dir> [holes] [detail]
+//     node games/resort/tools/preview-island.ts <out dir> [holes] [detail...]
 //
-// Writes island.png (the whole map, 1 pixel per 2 m, north up) and one
-// hole-N.png (2 pixels per metre) for each hole number in `holes` (a list
-// like 2,3,4; default: the three sea holes). `detail` is a part of the map
-// as minX,minZ,maxX,maxZ,scale,name; it is written to <name>.png.
+// Writes island.png (the whole map, 1 pixel per 2 m, north up),
+// island-life.png (the same with the walking network, the life spots and
+// the vehicles) and one hole-N.png (2 pixels per metre) for each hole
+// number in `holes` (a list like 2,3,4; default: the three sea holes; 0
+// for none). Each `detail` is a part of the map as
+// minX,minZ,maxX,maxZ,scale,name; it is written to <name>.png, with the
+// network, the spots and the vehicles.
 // Needs Node 22.18 or newer.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { crc32, deflateSync } from 'node:zlib'
 
 import type { SurfaceId } from '../src/shared/hole.ts'
-import type { IslandSurfaceId } from '../src/shared/island.ts'
+import type {
+    IslandSurfaceId,
+    LifeSpotKind,
+    VehicleKind,
+} from '../src/shared/island.ts'
 
 registerHooks({
     resolve(specifier, context, nextResolve) {
@@ -68,6 +75,24 @@ const TREE_COLOURS = {
     birch: [96, 140, 60],
     palm: [60, 140, 70],
 } as const
+
+const SPOT_COLOURS: Record<LifeSpotKind, Rgb> = {
+    bench: [150, 90, 40],
+    cafe: [250, 250, 250],
+    beach: [250, 200, 60],
+    swim: [60, 220, 250],
+    fishing: [30, 60, 160],
+    market: [240, 130, 30],
+    shop: [200, 60, 200],
+    viewpoint: [250, 60, 60],
+    chat: [60, 220, 90],
+}
+const VEHICLE_COLOURS: Record<VehicleKind, Rgb> = {
+    cart: [250, 250, 250],
+    bike: [20, 20, 20],
+    jetski: [250, 220, 40],
+    plane: [240, 240, 250],
+}
 
 function encodePng(width: number, height: number, rgb: Uint8Array): Buffer {
     const chunk = (type: string, body: Buffer): Buffer => {
@@ -239,7 +264,8 @@ function drawIsland(
     maxX: number,
     maxZ: number,
     scale: number,
-    file: string
+    file: string,
+    life: boolean
 ): void {
     const img = new Canvas(minX, minZ, maxX, maxZ, scale)
     for (let py = 0; py < img.height; py++) {
@@ -337,7 +363,38 @@ function drawIsland(
             3
         )
     }
+    if (island.archery) {
+        const a = island.archery
+        const ux = Math.cos(a.heading)
+        const uz = Math.sin(a.heading)
+        const p = a.shootingLine
+        img.line(
+            p.x + (uz * a.width) / 2,
+            p.z - (ux * a.width) / 2,
+            p.x - (uz * a.width) / 2,
+            p.z + (ux * a.width) / 2,
+            1,
+            [255, 255, 255]
+        )
+        for (const t of a.targets) {
+            img.disc(t.position.x, t.position.z, 1.4, [255, 255, 255])
+            img.disc(t.position.x, t.position.z, 0.9, [230, 40, 40])
+            img.disc(t.position.x, t.position.z, 0.4, [250, 220, 60])
+        }
+    }
     const dot: Partial<Record<string, Rgb>> = {
+        table: [250, 250, 250],
+        bikeRack: [60, 60, 70],
+        crate: [150, 110, 60],
+        bale: [226, 200, 110],
+        hedge: [30, 110, 50],
+        wall: [150, 150, 150],
+        shrub: [70, 130, 60],
+        flowers: [240, 110, 170],
+        reeds: [150, 170, 80],
+        fuelPump: [220, 40, 40],
+        busStop: [70, 110, 190],
+        windsock: [250, 130, 30],
         lamp: [250, 230, 120],
         bench: [120, 80, 40],
         planter: [40, 160, 60],
@@ -358,6 +415,60 @@ function drawIsland(
             }
         }
     }
+    if (life) {
+        const big = scale < 1
+        for (const [i, j] of island.nav.edges) {
+            const p = island.nav.nodes[i]
+            const q = island.nav.nodes[j]
+            img.line(p.x, p.z, q.x, q.z, big ? 2 : 0.5, [255, 255, 255], 0.8)
+        }
+        if (!big) {
+            for (const p of island.nav.nodes) {
+                img.disc(p.x, p.z, 0.7, [40, 40, 40])
+            }
+        }
+        for (const s of island.lifeSpots) {
+            const p = s.position
+            const c = SPOT_COLOURS[s.kind]
+            if (!big) {
+                const q = island.nav.nodes[s.node]
+                img.line(p.x, p.z, q.x, q.z, 0.3, c, 0.6)
+                img.line(
+                    p.x,
+                    p.z,
+                    p.x + Math.cos(s.heading) * 1.6,
+                    p.z + Math.sin(s.heading) * 1.6,
+                    0.4,
+                    [0, 0, 0]
+                )
+            }
+            img.disc(p.x, p.z, big ? 5 : 0.9, c)
+        }
+        for (const v of island.vehicles) {
+            const p = v.position
+            const c = VEHICLE_COLOURS[v.kind]
+            const len = v.kind === 'plane' ? 5 : v.kind === 'bike' ? 0.9 : 1.6
+            img.line(
+                p.x - Math.cos(v.heading) * len,
+                p.z - Math.sin(v.heading) * len,
+                p.x + Math.cos(v.heading) * len,
+                p.z + Math.sin(v.heading) * len,
+                big ? 8 : v.kind === 'bike' ? 0.4 : 1.4,
+                c
+            )
+            if (v.kind === 'plane') {
+                // The wing.
+                img.line(
+                    p.x + Math.sin(v.heading) * 5.5,
+                    p.z - Math.cos(v.heading) * 5.5,
+                    p.x - Math.sin(v.heading) * 5.5,
+                    p.z + Math.cos(v.heading) * 5.5,
+                    big ? 6 : 1.4,
+                    c
+                )
+            }
+        }
+    }
     img.disc(
         island.spawn.position.x,
         island.spawn.position.z,
@@ -366,17 +477,27 @@ function drawIsland(
     )
     img.save(file)
 }
-drawIsland(b.minX, b.minZ, b.maxX, b.maxZ, 0.5, `${outDir}/island.png`)
-// An optional detail view: minX,minZ,maxX,maxZ,scale,name.
-if (process.argv[4]) {
-    const q = process.argv[4].split(',')
+drawIsland(b.minX, b.minZ, b.maxX, b.maxZ, 0.5, `${outDir}/island.png`, false)
+drawIsland(
+    b.minX,
+    b.minZ,
+    b.maxX,
+    b.maxZ,
+    0.5,
+    `${outDir}/island-life.png`,
+    true
+)
+// Optional detail views: minX,minZ,maxX,maxZ,scale,name.
+for (const arg of process.argv.slice(4)) {
+    const q = arg.split(',')
     drawIsland(
         Number(q[0]),
         Number(q[1]),
         Number(q[2]),
         Number(q[3]),
         Number(q[4] ?? 2),
-        `${outDir}/${q[5] ?? 'detail'}.png`
+        `${outDir}/${q[5] ?? 'detail'}.png`,
+        true
     )
 }
 
@@ -480,6 +601,7 @@ process.stdout.write(
         `map ${b.maxX - b.minX} x ${b.maxZ - b.minZ} m  grids ${(bytes / 1048576).toFixed(1)} MB`,
         `trees ${island.trees.length} (${[...kinds].map(([k, n]) => `${k} ${n}`).join(', ')})`,
         `buildings ${island.buildings.length}  props ${island.props.length}  decks ${island.decks.length}  paths ${island.paths.length}`,
+        `nav ${island.nav.nodes.length} nodes, ${island.nav.edges.length} edges  life spots ${island.lifeSpots.length}  vehicles ${island.vehicles.length}`,
         `par ${par}  ${(metres / 0.9144).toFixed(0)} yd`,
         ...lines,
         `wrote ${outDir}/island.png and holes ${holeList.join(', ')}`,

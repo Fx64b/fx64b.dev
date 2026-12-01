@@ -21,14 +21,27 @@ export const MAIN_COAST: readonly P2[] = [
     [-1125, -722],
     [-960, -705],
     [-800, -760],
-    [-600, -812],
+    // A headland and a small bay.
+    [-700, -806],
+    [-610, -788],
+    [-480, -838],
     [-350, -850],
-    [-100, -862],
-    [150, -836],
+    // North Head.
+    [-240, -882],
+    [-130, -858],
+    // Pelican Cove: a pocket beach between two headlands.
+    [-62, -812],
+    [8, -772],
+    [92, -774],
+    [152, -818],
+    [232, -852],
     [400, -800],
+    [520, -788],
     [620, -730],
+    [722, -702],
     [800, -630],
     [950, -500],
+    [1042, -424],
     [1070, -340],
     [1132, -160],
     [1150, 10],
@@ -151,12 +164,26 @@ export const CLIFF_ZONES: readonly CliffZone[] = [
             [-1125, -722],
             [-960, -705],
             [-800, -760],
-            [-600, -812],
+            [-700, -806],
+            [-610, -788],
+            [-480, -838],
             [-350, -850],
-            [-100, -862],
-            [150, -836],
+            [-240, -882],
+        ],
+        radius: 110,
+        fade: 110,
+        top: 17,
+        ramp: 16,
+        deep: 4,
+    },
+    {
+        // The north coast east of Pelican Cove.
+        line: [
+            [330, -824],
             [400, -800],
+            [520, -788],
             [620, -730],
+            [722, -702],
             [790, -640],
         ],
         radius: 110,
@@ -164,6 +191,41 @@ export const CLIFF_ZONES: readonly CliffZone[] = [
         top: 17,
         ramp: 16,
         deep: 4,
+    },
+    // The two headlands of Pelican Cove.
+    {
+        line: [
+            [-150, -866],
+            [-78, -826],
+        ],
+        radius: 34,
+        fade: 44,
+        top: 13,
+        ramp: 14,
+        deep: 3,
+    },
+    {
+        line: [
+            [164, -828],
+            [240, -854],
+        ],
+        radius: 34,
+        fade: 44,
+        top: 13,
+        ramp: 14,
+        deep: 3,
+    },
+    // Breakwater Point, the rocky end of the south arm of the harbor bay.
+    {
+        line: [
+            [1158, 478],
+            [1160, 540],
+        ],
+        radius: 26,
+        fade: 34,
+        top: 5,
+        ramp: 10,
+        deep: 1,
     },
     // The green rock of hole 3 and the tee rock of hole 4.
     { line: [[-716, 565]], radius: 50, fade: 20, top: 3.4, ramp: 9, deep: 0.8 },
@@ -190,12 +252,119 @@ export const RIDGE: readonly (readonly [number, number, number])[] = [
 export const RIDGE_RADIUS = 290
 export const SUMMIT: P2 = [255, -392]
 
+/** The trail from the tee of hole 9 to the summit. The crags of the
+ *  mountain keep away from it. */
+export const SUMMIT_TRAIL: readonly P2[] = [
+    [112, 36],
+    [150, -80],
+    [120, -190],
+    [190, -260],
+    [170, -330],
+    [255, -388],
+]
+
 /** Round hills: centre, radius and height. */
 export const HILLS: readonly (readonly [number, number, number, number])[] = [
     // The lookout hill above the west cliffs (tee of hole 6).
     [-965, -430, 235, 42],
     // A low rise behind the clubhouse.
     [520, 150, 190, 7],
+]
+
+/** More hills, with a foot that is an ellipse: the second top of the
+ *  lookout hill and low knolls on the plains. `wooded` hills carry forest. */
+export interface KnollSpec {
+    x: number
+    z: number
+    a: number
+    b: number
+    rot: number
+    h: number
+    wooded: boolean
+}
+
+export const KNOLLS: readonly KnollSpec[] = [
+    // The lookout hill: a second top to the north-east.
+    { x: -880, z: -540, a: 175, b: 115, rot: 0.45, h: 14, wooded: true },
+    // The west plain.
+    { x: -600, z: 110, a: 150, b: 95, rot: 0.5, h: 8, wooded: false },
+    { x: -420, z: 250, a: 110, b: 75, rot: -0.4, h: 6, wooded: false },
+    // The north-east plain.
+    { x: 880, z: -120, a: 180, b: 110, rot: 0.9, h: 6, wooded: false },
+    { x: 930, z: -380, a: 120, b: 80, rot: 0.3, h: 7, wooded: false },
+    // The bank behind the targets of the archery range.
+    { x: 606, z: -112, a: 12, b: 32, rot: 0, h: 3.8, wooded: false },
+    // South of hole 1, and the south arm of the harbor bay.
+    { x: 200, z: 572, a: 120, b: 60, rot: 0.25, h: 5, wooded: false },
+    { x: 1000, z: 630, a: 110, b: 55, rot: -0.5, h: 6, wooded: false },
+]
+
+/** The stream valley on the south face of the mountain: from the spring
+ *  down to the spring pool. Below the pool the stream bed goes on to the
+ *  head of the upper creek. */
+export const STREAM: readonly P2[] = [
+    [-196, -415],
+    [-206, -360],
+    [-190, -300],
+    [-197, -255],
+    [-178, -218],
+]
+export const STREAM_DEPTH = 6
+export const STREAM_BED: readonly P2[] = [
+    [-178, -210],
+    [-172, -180],
+    [-176, -150],
+]
+export const SPRING_POOL: P2 = [-178, -218]
+/** Height of the water of the spring pool. */
+export const SPRING_LEVEL = 17
+
+/** Shallow ground in the sea: a sand bar or a reef along a line. */
+export interface ShoalSpec {
+    id: string
+    line: readonly P2[]
+    half: number
+    /** Height of the top (below sea level). */
+    top: number
+    /** A reef: broken, with rocks. */
+    reef: boolean
+}
+
+export const SHOALS: readonly ShoalSpec[] = [
+    {
+        // A walker can wade from South Beach to the sand bar islet.
+        id: 'sand-bar-ford',
+        line: [
+            [425, 738],
+            [432, 898],
+        ],
+        half: 18,
+        top: -0.3,
+        reef: false,
+    },
+    {
+        id: 'sunrise-reef',
+        line: [
+            [1238, -330],
+            [1264, -200],
+            [1252, -60],
+            [1226, 40],
+        ],
+        half: 22,
+        top: -0.55,
+        reef: true,
+    },
+    {
+        id: 'south-reef',
+        line: [
+            [720, 862],
+            [860, 852],
+            [980, 812],
+        ],
+        half: 20,
+        top: -0.6,
+        reef: true,
+    },
 ]
 
 /** Flat ground for buildings: centre, radius, blend width and level
@@ -209,6 +378,7 @@ export interface FlatSpec {
 }
 
 export const TOWN_LEVEL = 2.2
+export const CHAPEL: P2 = [532, 254]
 export const PLAZA: P2 = [640, 400]
 export const PLAZA_RADIUS = 24
 
@@ -219,7 +389,13 @@ export const FLATS: readonly FlatSpec[] = [
     { x: 458, z: 322, r: 36, blend: 30, level: null },
     // Lighthouse.
     { x: -1180, z: -628, r: 15, blend: 14, level: null },
+    // The chapel on the rise above the town.
+    { x: CHAPEL[0], z: CHAPEL[1], r: 15, blend: 16, level: null },
 ]
+
+/** The harbor basin: the sea floor in front of the quay is dredged, so
+ *  that boats can lie at the quay wall and at the pier. */
+export const HARBOR_BASIN = { x: 806, z: 400, r: 95, depth: 2.6 }
 
 /** Ponds and creeks: a blob or a line with a half width. */
 export interface PondSpec {
@@ -307,6 +483,14 @@ export const PONDS: readonly PondSpec[] = [
         level: 0.4,
         depth: 0.7,
         bank: 0.28,
+    },
+    {
+        // The pool at the foot of the stream valley. A walker can wade it.
+        id: 'spring-pool',
+        blob: { x: SPRING_POOL[0], z: SPRING_POOL[1], a: 8, b: 6, rot: 0.3 },
+        level: SPRING_LEVEL,
+        depth: 0.5,
+        bank: 0.3,
     },
 ]
 
@@ -592,7 +776,7 @@ export const STREETS: readonly StreetSpec[] = [
             [748, 400],
         ],
         width: 7,
-        lots: 11,
+        lots: 13,
     },
     // North street.
     {
@@ -603,7 +787,7 @@ export const STREETS: readonly StreetSpec[] = [
             [752, 258],
         ],
         width: 6,
-        lots: 4,
+        lots: 7,
     },
     // South street.
     {
@@ -614,7 +798,7 @@ export const STREETS: readonly StreetSpec[] = [
             [730, 514],
         ],
         width: 6,
-        lots: 5,
+        lots: 6,
     },
     // The quay.
     {
@@ -626,9 +810,61 @@ export const STREETS: readonly StreetSpec[] = [
         width: 16,
         lots: 0,
     },
+    // Harbor road: from the north street down to the quay.
+    {
+        line: [
+            [752, 258],
+            [772, 292],
+            [760, 326],
+        ],
+        width: 6,
+        lots: 2,
+    },
+    // From the south street to the quay.
+    {
+        line: [
+            [730, 514],
+            [750, 496],
+            [756, 474],
+        ],
+        width: 6,
+        lots: 0,
+    },
+    // Chapel lane: up the rise to the chapel.
+    {
+        line: [
+            [648, 330],
+            [612, 306],
+            [574, 284],
+            [548, 268],
+        ],
+        width: 4.5,
+        lots: 4,
+    },
 ]
 
+/** Ground in the town that stays free of building lots: centre, radius. */
+export const TOWN_OPEN: readonly (readonly [number, number, number])[] = [
+    // The market and its stalls.
+    [672, 436, 24],
+    // Harbor Garden, the small park.
+    [712, 446, 21],
+    // The school yard.
+    [694, 502, 12],
+]
+export const PARK: P2 = [712, 446]
+
 export const CLUBHOUSE: P2 = [462, 320]
+/** The farm house of the palm plantation. */
+export const FARM: P2 = [774, 24]
+/** The land end of the jetski dock, on the beach inside the harbor bay. */
+export const JETSKI_DOCK: P2 = [890, 549]
+/** The seaplane at its dock, and the direction of its take-off run: out
+ *  of the harbor bay to the east, into the trade wind. */
+export const SEAPLANE = { x: 887.5, z: 338, heading: -0.217 }
+/** The archery range: centre of the shooting line and the direction of
+ *  the shots (west, into the foot of the mountain). */
+export const ARCHERY = { x: 708, z: -112, heading: 3.141592653589793 }
 export const LIGHTHOUSE: P2 = [-1180, -628]
 
 /** Raised walkways over the water: land point, land point, kind. The ends
@@ -640,6 +876,10 @@ export interface DeckSpec {
     rails: boolean
     /** Height of the deck over the water. */
     level: number
+    /** The deck goes down (or up) to this level at its last point. */
+    levelEnd?: number
+    /** The last point is over the water of a pond, not on its bed. */
+    openEnd?: boolean
 }
 
 export const DECKS: readonly DeckSpec[] = [
@@ -701,7 +941,8 @@ export const DECKS: readonly DeckSpec[] = [
     {
         kind: 'bridge',
         line: [
-            [-652, 478],
+            // The land end is where the bank is as high as the bridge.
+            [-645, 476],
             [-672, 520],
             [-694, 546],
         ],
@@ -739,6 +980,73 @@ export const DECKS: readonly DeckSpec[] = [
         width: 4.5,
         rails: true,
         level: 1.5,
+    },
+    // The seaplane dock: a ramp down from the pier head, then a float.
+    {
+        kind: 'pier',
+        line: [
+            [880, 370],
+            [880, 358],
+        ],
+        width: 4,
+        rails: false,
+        level: 1.5,
+        levelEnd: 0.7,
+    },
+    {
+        kind: 'pier',
+        line: [
+            [880, 358],
+            [880, 326],
+        ],
+        width: 4,
+        rails: false,
+        level: 0.7,
+    },
+    // The fuel dock at the north end of the quay.
+    {
+        kind: 'pier',
+        line: [
+            [763, 331],
+            [793, 323],
+        ],
+        width: 4,
+        rails: false,
+        level: 1.2,
+    },
+    // The jetski dock on Harbor Beach.
+    {
+        kind: 'pier',
+        line: [
+            [JETSKI_DOCK[0], JETSKI_DOCK[1]],
+            [JETSKI_DOCK[0], JETSKI_DOCK[1] - 54],
+        ],
+        width: 3.5,
+        rails: false,
+        level: 0.8,
+    },
+    // The bridge of the meadow path over the lower creek.
+    {
+        kind: 'bridge',
+        line: [
+            [-160, 140],
+            [-206, 126],
+        ],
+        width: 4.5,
+        rails: true,
+        level: 3.3,
+    },
+    // The jetty on the south bank of the lagoon.
+    {
+        kind: 'pier',
+        line: [
+            [-100, 118],
+            [-100, 92],
+        ],
+        width: 3.5,
+        rails: false,
+        level: LAGOON_LEVEL + 0.5,
+        openEnd: true,
     },
 ]
 
@@ -859,18 +1167,7 @@ export const PATHS: readonly {
         width: 3,
     },
     // The summit trail, from the tee of hole 9.
-    {
-        kind: 'sand',
-        line: [
-            [112, 36],
-            [150, -80],
-            [120, -190],
-            [190, -260],
-            [170, -330],
-            [255, -388],
-        ],
-        width: 2.5,
-    },
+    { kind: 'sand', line: SUMMIT_TRAIL, width: 2.5 },
     // Clubhouse to the tee of hole 1 and from the green of hole 9.
     {
         kind: 'stone',
@@ -890,7 +1187,238 @@ export const PATHS: readonly {
         ],
         width: 3,
     },
+    // To the archery range, and on along the foot of the mountain to the
+    // north coast.
+    {
+        kind: 'sand',
+        line: [
+            [752, 258],
+            [744, 180],
+            [732, 70],
+            [730, -30],
+            [732, -92],
+        ],
+        width: 3,
+    },
+    {
+        kind: 'sand',
+        line: [
+            [732, -92],
+            [742, -200],
+            [770, -320],
+            [800, -440],
+            [780, -560],
+            [722, -640],
+        ],
+        width: 2.5,
+    },
+    // The coastal walk: from Sunrise Beach along the north cliffs, behind
+    // Pelican Cove and over North Head, to the lighthouse.
+    {
+        kind: 'sand',
+        line: [
+            [1090, -150],
+            [1082, -290],
+            [1010, -400],
+            [905, -490],
+            [790, -590],
+            [722, -640],
+            [600, -690],
+            [480, -745],
+            [380, -760],
+            [250, -800],
+            [160, -768],
+            [50, -728],
+        ],
+        width: 2.5,
+    },
+    {
+        kind: 'sand',
+        line: [
+            [50, -728],
+            [-60, -760],
+            [-140, -812],
+            [-240, -836],
+            [-350, -806],
+            [-480, -794],
+            [-610, -744],
+            [-700, -762],
+            [-800, -716],
+            [-960, -662],
+            [-1090, -672],
+            [-1150, -642],
+            [-1166, -620],
+        ],
+        width: 2.5,
+    },
+    // Down to the beach of Pelican Cove.
+    {
+        kind: 'sand',
+        line: [
+            [50, -728],
+            [50, -758],
+        ],
+        width: 2.5,
+    },
+    // Over the two tops of the lookout hill to the coastal walk.
+    {
+        kind: 'sand',
+        line: [
+            [-972, -344],
+            [-990, -396],
+            [-968, -436],
+            [-925, -495],
+            [-890, -545],
+            [-850, -630],
+            [-800, -716],
+        ],
+        width: 2.5,
+    },
+    // The meadow path: from the creek bridge over the west plain to hole 4.
+    {
+        kind: 'sand',
+        line: [
+            [-206, 126],
+            [-300, 140],
+            [-420, 186],
+            [-540, 170],
+            [-690, 150],
+            [-790, 196],
+            [-845, 216],
+        ],
+        width: 2.5,
+    },
+    // The lagoon path: from the coast path up the creek to the lagoon, and
+    // round the lagoon to the tee of hole 9.
+    {
+        kind: 'sand',
+        line: [
+            [-200, 412],
+            [-214, 330],
+            [-195, 250],
+            [-172, 172],
+            [-160, 140],
+        ],
+        width: 2.5,
+    },
+    {
+        kind: 'sand',
+        line: [
+            [-160, 140],
+            [-100, 134],
+            [-30, 126],
+            [40, 92],
+            [92, 58],
+        ],
+        width: 2.5,
+    },
+    {
+        kind: 'sand',
+        line: [
+            [-100, 134],
+            [-100, 118],
+        ],
+        width: 2.5,
+    },
+    // To Harbor Beach and the jetski dock, and on to Breakwater Point.
+    {
+        kind: 'sand',
+        line: [
+            [730, 514],
+            [790, 542],
+            [850, 562],
+            [JETSKI_DOCK[0], JETSKI_DOCK[1] + 9],
+        ],
+        width: 3,
+    },
+    {
+        kind: 'sand',
+        line: [
+            [JETSKI_DOCK[0], JETSKI_DOCK[1] + 9],
+            [980, 574],
+            [1070, 560],
+            [1124, 506],
+        ],
+        width: 2.5,
+    },
+    {
+        kind: 'sand',
+        line: [
+            [JETSKI_DOCK[0], JETSKI_DOCK[1] + 9],
+            [JETSKI_DOCK[0], JETSKI_DOCK[1]],
+        ],
+        width: 3,
+    },
+    // The promenade behind South Beach.
+    {
+        kind: 'sand',
+        line: [
+            [330, 640],
+            [380, 668],
+            [416, 675],
+            [452, 693],
+            [520, 714],
+            [600, 728],
+        ],
+        width: 3,
+    },
+    // Harbor Garden: from the main street round the big tree to the quay.
+    {
+        kind: 'stone',
+        line: [
+            [712, 404],
+            [712, 432],
+        ],
+        width: 2.5,
+    },
+    {
+        kind: 'stone',
+        line: [
+            [712, 432],
+            [726, 446],
+            [712, 460],
+            [698, 446],
+            [712, 432],
+        ],
+        width: 2.5,
+    },
+    {
+        kind: 'stone',
+        line: [
+            [712, 460],
+            [726, 470],
+            [742, 470],
+        ],
+        width: 2.5,
+    },
+    // The school yard.
+    {
+        kind: 'stone',
+        line: [
+            [694, 513],
+            [694, 500],
+        ],
+        width: 4,
+    },
+    // To the farm of the palm plantation.
+    {
+        kind: 'sand',
+        line: [
+            [731, 32],
+            [FARM[0] - 10, FARM[1] + 1],
+        ],
+        width: 2.5,
+    },
 ]
+
+/** The palm plantation on the north-east plain: rows of coconut palms. */
+export const PLANTATION = {
+    minX: 800,
+    maxX: 968,
+    minZ: -64,
+    maxZ: 96,
+    step: 13,
+}
 
 /** Beaches with umbrellas: a point at the water line. */
 export const BEACHES: readonly {
@@ -919,6 +1447,20 @@ export const BEACHES: readonly {
         name: 'Castaway Beach',
         at: [-720, 420],
         umbrellas: 3,
+        hut: false,
+    },
+    {
+        id: 'harbor-beach',
+        name: 'Harbor Beach',
+        at: [950, 546],
+        umbrellas: 4,
+        hut: false,
+    },
+    {
+        id: 'pelican-cove',
+        name: 'Pelican Cove',
+        at: [50, -773],
+        umbrellas: 0,
         hut: false,
     },
 ]

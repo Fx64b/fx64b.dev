@@ -63,9 +63,36 @@ describe('island data', () => {
         const print = fingerprint([
             island.terrain.heights,
             island.surfaces.data,
-            island.trees.flatMap((t) => [t.x, t.z, t.y, t.height, t.radius]),
+            island.trees.flatMap((t) => [
+                t.x,
+                t.z,
+                t.y,
+                t.height,
+                t.radius,
+                t.variant ?? -1,
+            ]),
             island.buildings.flatMap((b) => [b.x, b.z, b.y, b.rotation]),
             island.props.flatMap((p) => [p.x, p.z, p.y]),
+            island.vehicles.flatMap((v) => [
+                v.position.x,
+                v.position.y,
+                v.position.z,
+                v.heading,
+            ]),
+            island.nav.nodes.flatMap((n) => [n.x, n.y, n.z]),
+            island.nav.edges.flatMap((e) => e),
+            island.lifeSpots.flatMap((l) => [
+                l.position.x,
+                l.position.y,
+                l.position.z,
+                l.heading,
+                l.node,
+            ]),
+            island.archery!.targets.flatMap((t) => [
+                t.position.x,
+                t.position.y,
+                t.position.z,
+            ]),
             ...island.holes.flatMap((h) => [
                 h.hole.terrain.heights,
                 h.hole.greenField.heights,
@@ -73,7 +100,38 @@ describe('island data', () => {
                 h.pins.flatMap((p) => [p.x, p.y, p.z]),
             ]),
         ])
-        expect(print).toBe('e19d2f56')
+        expect(print).toBe('15b71243')
+    })
+
+    it('keeps the ground of the nine holes of the first island', () => {
+        // The scenery of the island can change; the holes cannot. This is
+        // the print of the island before the vehicles and the island life
+        // came: the terrain, the green, the surfaces, the pins, the plan,
+        // the tee and the bounds of each hole.
+        const print = fingerprint(
+            island.holes.flatMap((h) => [
+                h.hole.terrain.heights,
+                h.hole.greenField.heights,
+                h.hole.surfaces.data,
+                h.pins.flatMap((p) => [p.x, p.y, p.z]),
+                (h.targets ?? []).flatMap((p) => [p.x, p.z]),
+                [
+                    h.hole.tee.x,
+                    h.hole.tee.y,
+                    h.hole.tee.z,
+                    h.hole.pin.x,
+                    h.hole.pin.y,
+                    h.hole.pin.z,
+                ],
+                [
+                    h.hole.bounds.minX,
+                    h.hole.bounds.minZ,
+                    h.hole.bounds.maxX,
+                    h.hole.bounds.maxZ,
+                ],
+            ])
+        )
+        expect(print).toBe('71e9b0fc')
     })
 
     it('has the map size of the contract', () => {
@@ -125,6 +183,9 @@ describe('island data', () => {
             'boathouse',
             'hut',
             'pavilion',
+            'chapel',
+            'townhall',
+            'school',
         ]) {
             expect(kinds).toContain(kind)
         }
@@ -134,8 +195,9 @@ describe('island data', () => {
             (b) =>
                 Math.hypot(b.x - plaza.position.x, b.z - plaza.position.z) < 170
         )
-        expect(town.length).toBeGreaterThanOrEqual(12)
-        expect(town.length).toBeLessThanOrEqual(25)
+        expect(town.length).toBeGreaterThanOrEqual(25)
+        expect(town.length).toBeLessThanOrEqual(45)
+        expect(island.buildings.length).toBeLessThanOrEqual(60)
         // Buildings stand on dry land and do not overlap.
         for (const b of island.buildings) {
             expect(b.y).toBeGreaterThan(1)
@@ -168,6 +230,18 @@ describe('island data', () => {
             'cart',
             'planter',
             'rock',
+            'bikeRack',
+            'table',
+            'crate',
+            'bale',
+            'hedge',
+            'wall',
+            'shrub',
+            'flowers',
+            'reeds',
+            'fuelPump',
+            'busStop',
+            'windsock',
         ] as const) {
             expect(propKinds).toContain(kind)
         }
@@ -200,7 +274,36 @@ describe('island data', () => {
         expect(island.trees.length).toBeGreaterThan(2500)
         expect(island.trees.length).toBeLessThan(5000)
         const kinds = new Set(island.trees.map((t) => t.kind))
-        expect([...kinds].sort()).toEqual(['broadleaf', 'palm'])
+        expect([...kinds].sort()).toEqual(['broadleaf', 'palm', 'pine'])
+        // Each tree has a look, and each look of the renderer is there:
+        // three palms and four broadleaf trees.
+        const looks = new Set<string>()
+        for (const t of island.trees) {
+            expect(t.variant).toBeGreaterThanOrEqual(0)
+            expect(t.variant).toBeLessThanOrEqual(1)
+            const v = t.variant!
+            if (t.kind === 'palm') {
+                looks.add(v < 0.5 ? 'coconut' : v < 0.8 ? 'royal' : 'fan')
+            } else if (t.kind === 'broadleaf') {
+                looks.add(
+                    v < 0.45
+                        ? 'mango'
+                        : v < 0.7
+                          ? 'spreading'
+                          : v < 0.85
+                            ? 'pink'
+                            : 'flame'
+                )
+            }
+        }
+        expect(looks.size).toBe(7)
+        // The small plants are props, not trees.
+        const plants = island.props.filter(
+            (p) =>
+                p.kind === 'shrub' || p.kind === 'reeds' || p.kind === 'flowers'
+        )
+        expect(plants.length).toBeGreaterThan(150)
+        expect(island.props.length).toBeLessThan(1300)
         // No tree stands in the water, on sand, on short grass or on a path.
         for (const t of island.trees) {
             expect(['grass', 'rough', 'forest']).toContain(

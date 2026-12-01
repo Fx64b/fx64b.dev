@@ -931,9 +931,13 @@ export function landTest(ctx: {
     }
 }
 
-export function buildHole(ctx: HoleContext, geom: HoleGeom): IslandHole {
-    const { spec, line } = geom
-    // Bounds: the hole with a margin, on the 4 m island grid.
+/** The bounds of a hole: the hole with a margin, on the 4 m island grid. */
+export function holeBox(geom: HoleGeom): {
+    minX: number
+    minZ: number
+    maxX: number
+    maxZ: number
+} {
     let minX = Infinity
     let maxX = -Infinity
     let minZ = Infinity
@@ -944,10 +948,10 @@ export function buildHole(ctx: HoleContext, geom: HoleGeom): IslandHole {
         minZ = Math.min(minZ, z - pad)
         maxZ = Math.max(maxZ, z + pad)
     }
-    for (const p of line) {
+    for (const p of geom.line) {
         grow(p.x, p.z, 56)
     }
-    for (const e of spec.extra ?? []) {
+    for (const e of geom.spec.extra ?? []) {
         for (const [x, z] of e.line) {
             grow(x, z, 56)
         }
@@ -955,10 +959,22 @@ export function buildHole(ctx: HoleContext, geom: HoleGeom): IslandHole {
     grow(geom.green.x, geom.green.z, 70)
     const snap = (v: number, up: boolean): number =>
         (up ? Math.ceil(v / CELL) : Math.floor(v / CELL)) * CELL
-    minX = Math.max(MAP.minX + 8, snap(minX, false))
-    maxX = Math.min(MAP.maxX - 8, snap(maxX, true))
-    minZ = Math.max(MAP.minZ + 8, snap(minZ, false))
-    maxZ = Math.min(MAP.maxZ - 8, snap(maxZ, true))
+    return {
+        minX: Math.max(MAP.minX + 8, snap(minX, false)),
+        maxX: Math.min(MAP.maxX - 8, snap(maxX, true)),
+        minZ: Math.max(MAP.minZ + 8, snap(minZ, false)),
+        maxZ: Math.min(MAP.maxZ - 8, snap(maxZ, true)),
+    }
+}
+
+/** The bounds of the nine holes, before the terrain is made. */
+export function holeBoxes(): ReturnType<typeof holeBox>[] {
+    return HOLES.map((spec) => holeBox(buildGeom(spec)))
+}
+
+export function buildHole(ctx: HoleContext, geom: HoleGeom): IslandHole {
+    const { spec, line } = geom
+    const { minX, minZ, maxX, maxZ } = holeBox(geom)
 
     // Terrain on a 1 m grid: the smooth island base with the detail.
     const cols = maxX - minX + 1

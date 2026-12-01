@@ -73,6 +73,9 @@ export type BuildingKind =
     | 'hut' // beach hut, kiosk
     | 'boathouse'
     | 'pavilion' // open roof on posts (market, starter hut)
+    | 'chapel' // small church: a nave, with a bell tower at the front
+    | 'townhall' // town hall, two floors, with a clock gable at the front
+    | 'school' // long low school house with a porch at the front
 
 export type RoofKind = 'gable' | 'hip' | 'flat' | 'dome' | 'cone'
 
@@ -111,6 +114,20 @@ export type PropKind =
     | 'planter'
     | 'rock' // a large rock
     | 'statue'
+    // Sizes below are for scale 1: length along local x, depth along
+    // local z, height. The front, where there is one, faces local +z.
+    | 'bikeRack' // steel rack for 6 bikes: 4 x 0.8 x 0.9 m
+    | 'table' // round cafe table with two chairs: 2 x 2 x 0.75 m
+    | 'crate' // stack of wooden crates or fish boxes: 1.2 x 1.2 x 1.2 m
+    | 'bale' // straw bale: 1.2 x 0.5 x 0.9 m
+    | 'hedge' // piece of a cut hedge: 2 x 0.8 x 1.2 m
+    | 'wall' // piece of a low stone wall: 2 x 0.4 x 0.9 m
+    | 'shrub' // green bush or beach shrub: 1.5 m across, 1.2 m high
+    | 'flowers' // flower bed or bush in bloom: 1.2 m across, 0.6 m high
+    | 'reeds' // clump of reeds at fresh water: 1.2 m across, 1.6 m high
+    | 'fuelPump' // fuel pump on the fuel dock: 0.6 x 0.4 x 1.5 m
+    | 'busStop' // shelter with a bench (cart taxi stop): 3 x 1.5 x 2.4 m
+    | 'windsock' // mast of 6 m with a windsock (seaplane dock)
 
 export interface Prop {
     kind: PropKind
@@ -198,7 +215,10 @@ export type VehicleKind = 'cart' | 'bike' | 'jetski' | 'plane'
 
 /** Where a vehicle stands at the start: a cart park, a bike rack, a jetski
  *  dock, the seaplane mooring. A jetski or the seaplane floats: its y is
- *  SEA_LEVEL. */
+ *  SEA_LEVEL. Each cart also has a 'cart' prop at the same place. The
+ *  bikes stand in 'bikeRack' props. The seaplane points along its take-off
+ *  run: out of the harbor bay to the east, into the usual trade wind, with
+ *  450 m of free water ahead. */
 export interface VehicleSpot {
     kind: VehicleKind
     position: Vec3
