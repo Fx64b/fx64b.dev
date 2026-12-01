@@ -28,6 +28,7 @@ import {
     playUiClick,
     playWhoosh,
 } from './fx'
+import { type LifeSound, createLifeSound } from './life'
 import { type Music, createMusic } from './music'
 import { type Shore, createShore } from './shore'
 import {
@@ -102,6 +103,14 @@ export interface GameAudio {
     /** A splash of the jetski or the seaplane, or a rattle of the bike;
      *  `strength` 0..1. */
     vehicleBump(kind: VehicleSoundKind, strength: number): void
+    /** The sounds of the island life (crowd murmur, laughs, distant golf
+     *  shots, "Fore!"); see audio/life.ts. */
+    readonly life: {
+        setCrowd(level: number): void
+        laugh(gain: number): void
+        shot(gain: number): void
+        fore(gain: number): void
+    }
     /** Wind speed of the hole in m/s: level and brightness of the wind. */
     setWind(speedMs: number): void
     /** 0..1: the ball flight (height, speed) lifts the wind a little. */
@@ -199,6 +208,7 @@ interface Graph {
     cart: CartSound | null
     /** Made when the player first rides a bike, a jetski or the seaplane. */
     vehicles: VehicleSounds | null
+    life: LifeSound | null
 }
 
 function clamp01(v: number): number {
@@ -310,6 +320,7 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
             music: null,
             cart: null,
             vehicles: null,
+            life: null,
         }
     }
 
@@ -567,6 +578,12 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
         cartCreak(strength) {
             play((g, t) => g.cart?.creak(t, clamp01(strength)))
         },
+        life: {
+            setCrowd: (level) => play((g) => g.life?.setCrowd(level)),
+            laugh: (gain) => play((g) => g.life?.laugh(gain)),
+            shot: (gain) => play((g) => g.life?.shot(gain)),
+            fore: (gain) => play((g) => g.life?.fore(gain)),
+        },
         setVehicle(kind, drive, rush, extra) {
             rideKind = kind
             rideDrive = drive
@@ -606,6 +623,8 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
                         g.vehicles.set(rideKind, rideDrive, rideRush, rideExtra)
                         g.vehicles.tick(g.ctx.currentTime)
                     }
+                    g.life ??= createLifeSound(g.ctx, g.ambientBus)
+                    g.life.tick(g.ctx.currentTime)
                     if (musicOn) {
                         g.music?.tick(g.ctx.currentTime)
                     }
@@ -687,6 +706,7 @@ export function createAudio(opts: AudioOptions = {}): GameAudio {
                     g.shore.dispose()
                     g.cart?.dispose()
                     g.vehicles?.dispose()
+                    g.life?.dispose()
                     g.music?.dispose()
                     void g.ctx.close().catch(() => {})
                 } catch {

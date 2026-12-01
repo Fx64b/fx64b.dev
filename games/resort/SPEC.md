@@ -400,6 +400,53 @@ allocate.
   `flow.endActivity()` fades back to the walk at `exitSpot()`. `stop()` is
   called once at every end (also from the title or a hole).
 
+### 6.5 Island life (`game/life/`, `render/people.ts`, `ui/talk.ts`)
+
+- **Citizens:** 56 on the high tier, 34 on the low. Roles: guest, local,
+  staff, child. Each picks a life spot (`island.lifeSpots`) by role,
+  distance and how busy it is, walks there on `island.nav` (1.1 to
+  1.5 m/s, some jog, about one in three walk in pairs), stays a while
+  (sit, eat, lie on the beach, swim, fish, browse, look at the view,
+  chat), then moves on. They step aside for the player and land vehicles.
+- **Golfers:** groups ([3, 2, 4] high, [2, 3] low) play holes 1 to 9 in
+  order with the real round rules (`playShot`, `suggestClub`,
+  `defaultAim` with the hole targets) and a skill error. They never hit
+  when someone stands in the line, pick up at par + 4, and move off the
+  hole the player plays (`setPlayerHole`).
+- **Talk:** near a person in view (about 3 m), the prompt "Talk" (priority
+  22). The person stops, turns and gestures, and a speech bubble follows
+  the head with one or two lines from 116 original lines (hints with real
+  directions, hole tips, small talk). No line repeats within 24 answers.
+  While the bubble shows, the prompt card does not.
+- **Look:** procedural poses on instanced part meshes (no rig), three
+  detail levels, nobody beyond 250 m; about 10 draw calls for all people.
+- **Sound:** a faint crowd murmur, laughs, distant golf shot clicks, and
+  "Fore!" only when a ball flies within 12 m of the player.
+- `main.ts` creates it with `createLifeRuntime`, registers its provider,
+  and calls `update(dt, player, vehicles)` after the flow step (dt 0
+  under the pause menu and fades).
+
+### 6.6 Archery (`game/archery/`, `render/archery.ts`, `ui/archery.ts`)
+
+- **Range:** `island.archery`: a shooting line with targets at 20, 40, 60
+  and 80 m (face radius 0.6 m) in front of a bank. The prompt "Archery -
+  Shoot" (priority 26) shows on foot at the line; it starts an activity.
+- **Round:** 9 arrows in 3 ends, at 20, 40 and 60 m; 10 rings plus an X
+  (5% of the radius); a line cutter scores the higher ring; total of 90.
+  The best round (higher total, then more Xs) is saved as
+  `resort:archery-best`. Free practice: endless ends of 6 at any target.
+- **Shot:** hold Space, the mouse or the pad to draw (1.2 s to full);
+  after 2.5 s at full draw the sway grows. Release shoots; an early
+  release is slower and lower; below 12% it is a let down. Esc, the right
+  button or a drag away also let down. Aim with the mouse (pointer lock),
+  a drag, or the keys.
+- **Flight:** 60 m/s at full draw, gravity, quadratic drag, wind from
+  `windFactor` (1 to 6 m/s at 10 m, new for each round). An arrow hits the
+  face, the straw boss, a bale, the ground (it sticks) or water (lost).
+  The sight is set for each distance.
+- **Camera:** an arrow chase for 30 m and more, then a short zoom to the
+  face with the hit ring lit; all skippable.
+
 ## 7. Wind
 
 - Each hole has the calm default conditions of the island. A 9-hole round
@@ -519,7 +566,8 @@ games/resort/
                parking spots, the views from the cart), vehicles/ (the
                Vehicle contract, the registry, bike, jetski, seaplane,
                views, exit spots), interact (prompts and activities),
-               places, card (scorecard),
+               places, card (scorecard), life/ (citizens, golfers,
+               talk lines), archery/ (rules, flight, scoring, activity),
                controller (golf phase machine), round rules, storage,
                flight playback, path preview, sound settings, debug hook
     render/    Three.js scene of the island and the holes, cameras

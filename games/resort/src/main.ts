@@ -2,9 +2,16 @@
 // the UI, the inputs, the storage and the audio, connects them through the
 // golf controller and the game flow (src/game/), and runs the frame loop.
 import { createAudio } from './audio'
+import {
+    archeryProvider,
+    createArcheryActivity,
+    createArcheryStorage,
+} from './game/archery'
 import { createRoundController } from './game/controller'
 import { installDebugHook } from './game/debug'
 import { createFlow } from './game/flow'
+import type { LifePlayer } from './game/life'
+import { createLifeRuntime } from './game/life/runtime'
 import { wireSoundSettings } from './game/sound'
 import { createStorage } from './game/storage'
 import { createInput } from './input'
@@ -100,11 +107,95 @@ const flow = createFlow({
     touch: prefersTouch(),
 })
 
+// --- Island life: citizens and golfers, with "Talk" prompts ------------------
+
+const life = createLifeRuntime({
+    island,
+    ground,
+    obstacles: flow.world.obstacles,
+    renderer,
+    root: uiRoot,
+    sound: audio.life,
+})
+flow.interactions.register(life.provider)
+
+const lifePlayer: LifePlayer = { x: 0, z: 0, yaw: 0, mode: 'none' }
+let lifeHole = -1
+
+/** One frame of the island life, after the flow step. */
+function stepLife(dt: number): void {
+    const mode = flow.mode()
+    const session = flow.golf()
+    // A group on the player's hole moves on; this runs under the fade.
+    const hole = mode === 'golf' && session ? session.index : -1
+    if (hole !== lifeHole) {
+        lifeHole = hole
+        life.setPlayerHole(hole)
+    }
+    lifePlayer.mode = 'none'
+    const ride = flow.riding()
+    if (mode === 'explore' && ride >= 0) {
+        const p = flow.vehicles[ride].pose
+        lifePlayer.x = p.x
+        lifePlayer.z = p.z
+        lifePlayer.yaw = p.heading
+        lifePlayer.mode = 'vehicle'
+    } else if (mode === 'explore') {
+        const st = flow.walker.state
+        lifePlayer.x = st.x
+        lifePlayer.z = st.z
+        lifePlayer.yaw = st.yaw
+        lifePlayer.mode = 'walk'
+    } else if (mode === 'golf') {
+        const r = controller.round()
+        if (r) {
+            lifePlayer.x = r.ball.x
+            lifePlayer.z = r.ball.z
+            lifePlayer.mode = 'golf'
+        }
+    }
+    // Under the pause menu and the fades the people stand still.
+    const still = screens.current() === 'pause' || fader.busy()
+    life.update(still ? 0 : dt, lifePlayer, flow.vehicles)
+}
+
+// --- Archery at the range ------------------------------------------------------
+
+const range = island.archery
+if (range) {
+    const archeryStorage = createArcheryStorage()
+    const archery = createArcheryActivity({
+        range,
+        height: ground.height,
+        isWater: (x, z) => ground.surface(x, z) === 'water',
+        props: island.props,
+        renderer,
+        uiRoot,
+        canvas,
+        storage: archeryStorage,
+        audio,
+        airDensity: island.holes[0]?.hole.conditions.airDensity,
+        onLeave: () => void flow.endActivity(),
+    })
+    flow.interactions.register(
+        archeryProvider(range, {
+            run: () => void flow.startActivity(archery),
+            subtitle: () => {
+                const b = archeryStorage.best()
+                return b
+                    ? `Best round ${b.total} of 90`
+                    : '9 arrows at 20, 40 and 60 m'
+            },
+        })
+    )
+}
+
 let last = performance.now()
 function frame(now: number): void {
     const dt = Math.min(MAX_FRAME_S, Math.max(0, (now - last) / 1000))
     last = now
     flow.step(dt)
+    stepLife(dt)
     renderer.update(dt)
     vehicleMeshes.update(dt, renderer.camera)
     renderer.render()
@@ -127,6 +218,7 @@ installDebugHook({
     flow,
     step(dt) {
         flow.step(dt)
+        stepLife(dt)
         renderer.update(dt)
         vehicleMeshes.update(dt, renderer.camera)
     },
