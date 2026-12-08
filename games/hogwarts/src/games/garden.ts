@@ -236,7 +236,12 @@ export const GARDEN: GameDef = {
 
         const btns = names.map((nm, i) => {
             const c = el('canvas', { class: 'mg-ico', width: 52, height: 52 })
-            icon(c.getContext('2d'), i, 26, 26, 2, beasts)
+            const cg = c.getContext('2d')
+            cg.fillStyle = '#efe6cf'
+            cg.beginPath()
+            cg.arc(26, 26, 25, 0, Math.PI * 2)
+            cg.fill()
+            icon(cg, i, 26, 27, 1.75, beasts)
             return k.btn([c, nm, el('kbd', null, String(i + 1))], () => choose(i), 'mg-tool')
         })
         tools.replaceChildren(...btns)

@@ -468,6 +468,7 @@ export function minigame(kind: MiniKind, o: MiniOpts): Promise<number> {
             }
             const game = def.make(kit)
             ;(window as any).__mg = game // TEMP-PEEK
+            ;(window as any).__mgWH = [W, H] // TEMP-PEEK
 
             let scale = 1
             let dpr = 1
