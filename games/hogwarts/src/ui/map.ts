@@ -239,7 +239,7 @@ export function drawMap(
         g.font = `${Math.round(s * 1.25)}px Georgia, serif`
         g.fillStyle = why ? 'rgba(59, 42, 28, 0.45)' : INK
         g.textAlign = 'center'
-        g.fillText(p.id === 'common' ? 'Common room' : p.name, x, y - s * 1.9)
+        p.id === 'common' ? g.fillText('Common room', x, y + s * 2.8) : g.fillText(p.name, x, y - s * 1.9)
         // people here, with footprints
         const names = at.get(p.id) || []
         g.font = `italic ${Math.round(s * 1.05)}px Georgia, serif`

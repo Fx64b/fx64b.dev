@@ -79,7 +79,6 @@ export interface Game {
     /** Return true if the key was used. */
     key?(e: KeyboardEvent): boolean
     keyup?(e: KeyboardEvent): void
-    peek?(): any // TEMP-PEEK
 }
 export interface GameDef {
     name: string
@@ -467,8 +466,6 @@ export function minigame(kind: MiniKind, o: MiniOpts): Promise<number> {
                 now: () => t,
             }
             const game = def.make(kit)
-            ;(window as any).__mg = game // TEMP-PEEK
-            ;(window as any).__mgWH = [W, H] // TEMP-PEEK
 
             let scale = 1
             let dpr = 1

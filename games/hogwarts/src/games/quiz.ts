@@ -4,7 +4,7 @@
    of right answers, minus a little for dozing. */
 import type { Game, GameDef, Kit } from './index'
 import { el } from '../ui/dom'
-import { clamp, rand, rgba, shuffle, text, wrap } from './index'
+import { clamp, rand, rgba, shuffle, text } from './index'
 
 /** A question: the first answer is the right one. y = the first school year it can come up. */
 interface Q {
@@ -326,8 +326,7 @@ export const QUIZ: GameDef = {
                 g.fillRect(0, H - 34, W, 34)
                 const full = DRONE[line]
                 const shownTxt = full.slice(0, Math.floor(lineT * 18))
-                const ls = wrap(g, shownTxt, W - 40, 13, 'italic')
-                text(g, ls[ls.length - 1] || '', W / 2, H - 17, 13, '#cfd6ff', 'center', 'italic')
+                text(g, shownTxt, W / 2, H - 17, 13, '#cfd6ff', 'center', 'italic')
                 // drowsiness darkens the room
                 const dark = doze > 0 ? 0.8 : clamp((0.35 - awake) * 2) * 0.6
                 if (dark > 0) {
@@ -339,7 +338,6 @@ export const QUIZ: GameDef = {
                 }
                 if (doze > 0) text(g, 'Zzz...', W / 2, H / 2 - 10, 30, '#cfd6ff', 'center', 'bold')
             },
-            peek: () => ({ ok: btns.findIndex((b) => b.dataset.ok === '1'), lock, awake, doze }), // TEMP-PEEK
             hud: () => ({ left: Math.max(0, left), total }),
             down: () => poke(),
             key(e) {

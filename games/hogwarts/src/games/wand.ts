@@ -562,7 +562,6 @@ export const WAND: GameDef = {
                     g.globalAlpha = 1
                 }
             },
-            peek: () => ({ way: cur.way, next: cur.next, phase, tracing: cur.tracing }), // TEMP-PEEK
             hud: () => ({ left: Math.max(0, cur.limit - cur.el), total: cur.limit }),
             down: (x, y) => {
                 tip = { x, y }

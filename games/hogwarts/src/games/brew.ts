@@ -59,7 +59,9 @@ export const BREW: GameDef = {
     size: (_o, portrait) => (portrait ? [420, 640] : [640, 420]),
     make(k: Kit): Game {
         const { o, W, H, fx, tools } = k
-        const potion = pick(POTIONS.filter((p) => p.min <= o.year))
+        const can = POTIONS.filter((p) => p.min <= o.year)
+        const near = can.filter((p) => p.min >= o.year - 2)
+        const potion = pick(near.length ? near : can)
         const n = clamp(4 + Math.floor((o.year - 1) / 2) + (o.exam ? 1 : 0), 4, 7)
         // step types: start with an ingredient, at least one stir and one heat, no heat twice in a row
         const types: ('add' | 'stir' | 'heat')[] = ['add']
@@ -344,7 +346,10 @@ export const BREW: GameDef = {
                 const col = s.done ? 'rgba(43,33,24,0.5)' : '#2b2118'
                 text(g, i + 1 + '.', x + 20, ty, 14, col, 'center', 'bold')
                 lines.slice(0, one ? 1 : 2).forEach((l, j) => text(g, l, x + 32, ty + j * 16, 13.5, col, 'left', cur ? 'bold' : ''))
-                if (s.t === 'stir' && cur) text(g, `${s.got}/${s.n}`, x + w - 26, ty, 12, '#7a5a2a', 'right', 'bold')
+                if (s.t === 'stir' && cur) {
+                    if (one) text(g, `${s.got} of ${s.n}`, x + w - 26, ty, 12, '#7a5a2a', 'right', 'bold')
+                    else text(g, `${s.got} of ${s.n} done`, x + 32, ty + 18, 12, '#7a5a2a', 'left', 'italic')
+                }
                 if (s.done) {
                     const m = s.q >= 0.75 ? ['\u2713', '#2f6b3a'] : s.q >= 0.4 ? ['~', '#a8760a'] : ['\u2717', '#a3342c']
                     text(g, m[0], x + w - 14, ty, 16, m[1], 'center', 'bold')
@@ -485,14 +490,25 @@ export const BREW: GameDef = {
                     const a0 = t * 2 * s.dir
                     g.ellipse(cx, rimY + 2, 120, 34, 0, a0, a0 + Math.PI * 1.2 * 1, false)
                     g.stroke()
-                    const ae = a0 + Math.PI * 1.2
+                    // an arrowhead on the leading end
+                    const ae = s.dir > 0 ? a0 + Math.PI * 1.2 : a0
                     const ax = cx + Math.cos(ae) * 120
                     const ay = rimY + 2 + Math.sin(ae) * 34
-                    sparkle(g, ax, ay, 2, '#f3d36b')
+                    const tx = -Math.sin(ae) * 120 * s.dir
+                    const ty = Math.cos(ae) * 34 * s.dir
+                    const tl = Math.hypot(tx, ty) || 1
+                    const ux = tx / tl
+                    const uy = ty / tl
+                    g.fillStyle = '#f3d36b'
+                    g.beginPath()
+                    g.moveTo(ax + ux * 10, ay + uy * 10)
+                    g.lineTo(ax - ux * 4 - uy * 7, ay - uy * 4 + ux * 7)
+                    g.lineTo(ax - ux * 4 + uy * 7, ay - uy * 4 - ux * 7)
+                    g.closePath()
+                    g.fill()
                     text(g, s.dir > 0 ? 'clockwise' : 'anticlockwise', cx, rimY + 52, 13, '#f3d36b', 'center', 'bold', 'rgba(20,14,8,0.8)')
                 }
             },
-            peek: () => ({ step: steps[si], jar: steps[si] && steps[si].t === 'add' ? jars.indexOf((steps[si] as any).ing) : -1, needle, wait, stopped }), // TEMP-PEEK
             hud: () => ({ left: Math.max(0, left), total }),
             down(x, y) {
                 if (Math.hypot(x - cx, (y - rimY) * 2.2) < 150) {

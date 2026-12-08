@@ -474,7 +474,6 @@ export const PATTERN: GameDef = {
                     g.fill()
                 }
             },
-            peek: () => ({ state, seq, inIdx, best, target }), // TEMP-PEEK
             hud: () => ({ left: Math.max(0, left), total }),
             down(x, y) {
                 for (let i = 0; i < 6; i++) {

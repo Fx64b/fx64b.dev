@@ -785,7 +785,6 @@ export const GARDEN: GameDef = {
                     text(g, 'Pick a tool below (or press 1-5)', W / 2, 14, 13, '#2b2118', 'center', 'bold', 'rgba(240,236,220,0.85)')
                 }
             },
-            peek: () => ({ pots: pots.map((p) => ({ x: p.x + p.w / 2, y: p.y + p.h / 2, need: p.need })), tool, met, missed }), // TEMP-PEEK
             hud: () => ({ left: Math.max(0, left), total }),
             down(x, y) {
                 for (const p of pots) if (x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h) give(p)

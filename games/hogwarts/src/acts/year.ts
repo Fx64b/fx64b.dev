@@ -59,6 +59,17 @@ function houseCup(): number {
     return best
 }
 
+/** What each new Defence teacher says at the welcome feast. */
+const HELLO: Record<string, string> = {
+    marsh: 'G-good evening. I am s-s-so pleased to be here. Truly. Do not look at my hat.',
+    sparkle: 'Me! Yes, me! You may have read my books. All fifteen of them. Signed copies after the feast!',
+    ashdown: 'Good evening. I hope that we will learn a lot together. And eat a lot of chocolate.',
+    grindle: 'Dark wizards do not wait for you to be ready. Neither do I. CONSTANT CARE!',
+    pinkham: 'Hem, hem. Good evening, children. We will do things properly this year. The Ministry\'s way.',
+    vex2: 'At last. This year, you will learn to defend yourselves. Or you will learn to regret it.',
+    crale: 'You are in your last year. I expect excellence. I will accept nothing less.',
+}
+
 async function summer() {
     const y = G.year - 1 // the year that just ended
     const ex = Object.entries(G.exams).filter(([k]) => k.startsWith(`y${y}.`))
@@ -166,6 +177,14 @@ async function chooseElectives() {
     G.electives = chosen
 }
 
+function cupText(n: number) {
+    if (!n) {
+        return ''
+    }
+    const times = n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`
+    return `${HOUSE_NAME[G.house]} won the House Cup ${times} in your years.`
+}
+
 async function graduation() {
     const friends = STUDENTS.filter((p) => G.rel[p.id]?.met).sort((a, b) => rel(b.id).v - rel(a.id).v)
     const best = friends.filter((p) => stage(p.id) >= 6)
@@ -183,7 +202,7 @@ async function graduation() {
         history: 'You become a historian of magic, and your lectures, unlike some, keep people awake.',
     }
     const lines = [
-        `Seven years ago, you sat under the Sorting Hat. Today you walk out of the Great Hall for the last time, a witch or wizard of ${HOUSE_NAME[G.house]}.`,
+        `Seven years ago, you sat under the Sorting Hat. Today you walk out of the Great Hall for the last time, ${G.pron === 'she' ? 'a witch' : G.pron === 'he' ? 'a wizard' : 'a graduate'} of ${HOUSE_NAME[G.house]}.`,
         career[topSubj] || 'You find your own way in the wizarding world, as you always did.',
         newts.length ? `Your NEWTs open many doors: ${newts.map((s) => SUBJ_NAME[s]).join(', ')}.` : 'Your NEWTs were not the best. It does not matter as much as people say.',
         best.length
@@ -191,7 +210,7 @@ async function graduation() {
             : 'You keep in touch with a few classmates, by owl, now and then.',
         partner ? `You and ${partner.short} stay together. At the station, nobody is surprised.` : '',
         G.flags.champion ? 'Your name stays on the Duelling Club wall for a long, long time.' : '',
-        G.cups.filter((c) => c === G.house).length ? `${HOUSE_NAME[G.house]} won the House Cup ${G.cups.filter((c) => c === G.house).length} times in your years.` : '',
+        cupText(G.cups.filter((c) => c === G.house).length),
         G.cards.length >= CARDS.length ? 'And you have every wizard card. Every single one.' : '',
     ].filter(Boolean)
     await new Promise<void>((res) =>
@@ -261,7 +280,8 @@ modules.push(() => {
             await play(async (d) => {
                 await d.narr('Back in the Great Hall. New first years shiver in front of the Sorting Hat. Your friends wave at you from the table.')
                 await d.say('wyndgate', `Welcome back! This year we welcome a new teacher of Defence Against the Dark Arts: ${dt.name}!`, 'happy')
-                await d.say(dt.id, personById(dt.id)?.about || 'Good evening.', 'calm')
+                await d.narr(personById(dt.id)?.about || '')
+                await d.say(dt.id, HELLO[dt.id] || 'Good evening. I look forward to teaching you.', 'calm')
             })
             rel(dt.id).met = true
         }
@@ -285,9 +305,6 @@ modules.push(() => {
                 }
             }
         }
-        if (G.week === 13 && G.day === 0 && G.part === 0) {
-            toast('Easter holidays: no lessons this week. Time to revise!', 'big')
-        }
         if (G.week === WEEKS && G.day === 5 && G.part === 2) {
             await goPlace('hall', { quiet: true, force: true })
             const won = houseCup()
@@ -306,7 +323,17 @@ modules.push(() => {
                 note(`${HOUSE_NAME[won]} won the House Cup!`)
             }
         }
-        if (G.week === 9 && G.day === 0 && G.part === 0 && !G.flags[`xmas${G.year}`]) {
+    })
+
+    // Holidays that start in the morning (a new day runs the day hooks, not the part hooks).
+    on.day.push(async () => {
+        if (G.year > 7) {
+            return
+        }
+        if (G.week === 13 && G.day === 0) {
+            toast('Easter holidays: no lessons this week. Time to revise!', 'big')
+        }
+        if (G.week === 9 && G.day === 0 && !G.flags[`xmas${G.year}`]) {
             G.flags[`xmas${G.year}`] = true
             let k = 0
             await play(async (d) => {
@@ -331,7 +358,7 @@ modules.push(() => {
             }
             energy(100, true)
         }
-        if (G.week === 11 && G.day === 0 && G.part === 0 && G.year >= 4) {
+        if (G.week === 11 && G.day === 0 && G.year >= 4) {
             const fans = STUDENTS.filter((p) => stage(p.id) >= 6 && !rel(p.id).partner)
             if (fans.length) {
                 await play((d) => d.narr('Valentine\'s day. At breakfast a pink card lands on your plate. It is not signed, but the handwriting looks familiar...'))

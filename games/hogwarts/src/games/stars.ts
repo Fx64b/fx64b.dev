@@ -545,7 +545,6 @@ export const STARS: GameDef = {
                 // tally
                 text(g, `✓ ${right}   ✗ ${wrong}`, 16, H - 14, 14, '#e8dcc0', 'left', 'bold')
             },
-            peek: () => ({ stars, next, gap }), // TEMP-PEEK
             hud: () => ({ left: Math.max(0, left), total }),
             down(x, y) {
                 const s = nearest(x, y, hitR)
