@@ -53,6 +53,8 @@ export interface Kit {
     hard: number
     W: number
     H: number
+    /** A tall screen (a phone held upright): the game may lay out for it. */
+    portrait: boolean
     /** The HTML area under the canvas, for buttons. */
     tools: HTMLElement
     fx: Fx
@@ -77,13 +79,15 @@ export interface Game {
     /** Return true if the key was used. */
     key?(e: KeyboardEvent): boolean
     keyup?(e: KeyboardEvent): void
+    peek?(): any // TEMP-PEEK
 }
 export interface GameDef {
     name: string
     teacher(o: MiniOpts): string
     how(o: MiniOpts): string
     keys: string
-    size(o: MiniOpts): [number, number]
+    /** The canvas size in game units; portrait is true on tall screens. */
+    size(o: MiniOpts, portrait: boolean): [number, number]
     make(k: Kit): Game
 }
 
@@ -261,6 +265,7 @@ interface Word {
     life: number
 }
 export class Fx {
+    constructor(public W = 640) {}
     ps: Part[] = []
     ws: Word[] = []
     /** A burst of sparkles. */
@@ -303,7 +308,11 @@ export class Fx {
     }
     /** A word that floats up and fades. */
     pop(x: number, y: number, s: string, col = '#2b2118', size = 18, halo = 'rgba(250,244,226,0.9)') {
-        this.ws.push({ x, y, s, col, halo, size, life: 1.1 })
+        // stack words that would cover each other
+        const near = this.ws.filter((w) => w.life > 0.5 && Math.abs(w.x - x) < 120 && Math.abs(w.y - y) < size * 1.2).length
+        const half = Math.min(this.W / 2, s.length * size * 0.27 + 8)
+        x = clamp(x, half, this.W - half)
+        this.ws.push({ x, y: y - near * size * 1.2, s, col, halo, size, life: 1.1 })
     }
     update(dt: number) {
         for (const p of this.ps) {
@@ -396,7 +405,8 @@ export function minigame(kind: MiniKind, o: MiniOpts): Promise<number> {
         start.focus()
 
         function run() {
-            const [W, H] = def.size(o)
+            const portrait = root.clientHeight > root.clientWidth * 1.15
+            const [W, H] = def.size(o, portrait)
             const cv = el('canvas', { class: 'mg-cv' })
             const g = cv.getContext('2d')
             const stage = el('div', { class: 'mg-stage' }, cv)
@@ -414,7 +424,7 @@ export function minigame(kind: MiniKind, o: MiniOpts): Promise<number> {
             root.classList.add('on')
             root.focus({ preventScroll: true })
 
-            const fx = new Fx()
+            const fx = new Fx(W)
             let ending = false
             let endT = 0
             let final = 0
@@ -426,6 +436,7 @@ export function minigame(kind: MiniKind, o: MiniOpts): Promise<number> {
                 hard: (o.year - 1) / 6,
                 W,
                 H,
+                portrait,
                 tools,
                 fx,
                 status: (s) => {
@@ -456,20 +467,26 @@ export function minigame(kind: MiniKind, o: MiniOpts): Promise<number> {
                 now: () => t,
             }
             const game = def.make(kit)
+            ;(window as any).__mg = game // TEMP-PEEK
 
             let scale = 1
             let dpr = 1
+            const top = root.firstElementChild as HTMLElement
             const fit = () => {
-                const r = stage.getBoundingClientRect()
-                scale = Math.max(0.1, Math.min(r.width / W, r.height / H))
+                // the canvas takes what the top bar and the buttons leave
+                const aw = root.clientWidth
+                const ah = root.clientHeight - top.offsetHeight - (tools.childElementCount ? tools.offsetHeight + 8 : 0) - 10
+                scale = Math.max(0.1, Math.min(aw / W, ah / H))
                 dpr = Math.min(2, window.devicePixelRatio || 1)
                 cv.style.width = Math.floor(W * scale) + 'px'
                 cv.style.height = Math.floor(H * scale) + 'px'
                 cv.width = Math.round(W * scale * dpr)
                 cv.height = Math.round(H * scale * dpr)
+                stage.style.height = Math.floor(H * scale) + 2 + 'px'
             }
             const ro = new ResizeObserver(fit)
-            ro.observe(stage)
+            ro.observe(root)
+            ro.observe(tools)
             fit()
 
             const pos = (e: PointerEvent) => {

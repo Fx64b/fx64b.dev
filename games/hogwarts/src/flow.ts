@@ -279,8 +279,20 @@ function actionList(p: Place) {
     )
 }
 
+/** True while an action or a talk runs: other clicks wait. */
+let busyN = 0
+export const busy = () => busyN > 0 || ending || talking()
+export async function whileBusy<T>(f: () => Promise<T>): Promise<T> {
+    busyN++
+    try {
+        return await f()
+    } finally {
+        busyN--
+    }
+}
+
 export async function runAction(a: Action) {
-    if (talking() || ending) {
+    if (busy()) {
         return
     }
     const w = a.when ? a.when() : true
@@ -301,7 +313,9 @@ export async function runAction(a: Action) {
     if (a.energy) {
         energy(-a.energy, true)
     }
-    await a.run()
+    await whileBusy(async () => {
+        await a.run()
+    })
     if (a.main) {
         G.acted = true
         await endPart()
@@ -380,7 +394,7 @@ export function renderPanel() {
                         'button',
                         {
                             class: 'person',
-                            onclick: () => walkTo(a.x, a.y, true, () => on.talk?.(a.id)),
+                            onclick: () => !busy() && walkTo(a.x, a.y, true, () => V.onTalk?.(a.id)),
                             title: per?.role || '',
                         },
                         el('span', { class: 'nm' }, r && !r.met ? '?' : a.name),
@@ -459,8 +473,8 @@ export function initFlow() {
         }
     }
     V.onTalk = (id) => {
-        if (!talking()) {
-            on.talk?.(id)
+        if (!busy()) {
+            void whileBusy(async () => on.talk?.(id))
         }
     }
     V.onTile = (x, y) => on.tile.forEach((f) => f(x, y))

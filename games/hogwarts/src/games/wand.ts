@@ -247,7 +247,7 @@ export const WAND: GameDef = {
             ? 'Fly through the numbered hoops in order: press on hoop 1 and drag through the others without letting go.'
             : 'Trace the wand movement: press on point 1 and drag through the numbered points in order, close to the line.',
     keys: 'Mouse or touch: drag. Keyboard: hold the arrow keys to move the wand from point 1.',
-    size: () => [640, 420],
+    size: (_o, portrait) => (portrait ? [440, 520] : [640, 420]),
     make(k: Kit): Game {
         const { o, W, H, fx } = k
         const subj = o.subj === 'flying' || o.subj === 'defence' ? o.subj : 'charms'
@@ -257,7 +257,7 @@ export const WAND: GameDef = {
         for (let i = 0; i < count; i++) list.push(pool[i % pool.length])
         const N = clamp(5 + Math.round(o.year * 0.8) + (o.exam ? 1 : 0), 6, 12)
         const R = 19 + 12 * k.ease
-        const tol = 10 + 14 * k.ease
+        const tol = 7 + 12 * k.ease
         const wobA = o.tired ? 5 + 3 * k.hard : 0
         const col = TRAIL[subj]
         const guideA = lerp(0.5, 0.2, k.hard)
@@ -275,14 +275,14 @@ export const WAND: GameDef = {
 
         function start(i: number) {
             const sh = list[i]
-            const b = build(sh, N, W / 2, H / 2 + 14, W * 0.36, H * 0.34)
+            const b = k.portrait ? build(sh, N, W / 2, H / 2 + 10, W * 0.42, H * 0.3) : build(sh, N, W / 2, H / 2 + 14, W * 0.36, H * 0.34)
             const n = b.way.length
             cur = {
                 sh,
                 ...b,
                 next: 0,
                 el: 0,
-                limit: (n * (1.0 + 0.9 * k.ease) + 2.5) * (o.exam ? 1.15 : 1),
+                limit: (n * (0.8 + 0.8 * k.ease) + 2) * (o.exam ? 1.15 : 1),
                 tracing: false,
                 q: 0,
                 qw: 0,
@@ -312,7 +312,7 @@ export const WAND: GameDef = {
             const n = cur.way.length
             const c = cur.next / n
             const a = cur.qw > 0 ? cur.q / cur.qw : 0
-            const sp = clamp((1 - cur.el / cur.limit) * 1.5)
+            const sp = clamp((1 - cur.el / cur.limit) * 1.25)
             cur.score = clamp(100 * c * (0.62 * a + 0.38 * sp) - cur.lifts * 3, 0, 100)
             scores.push(cur.score)
             cur.tracing = false
@@ -347,7 +347,7 @@ export const WAND: GameDef = {
             let d = Infinity
             for (let i = a; i < b; i++) d = Math.min(d, segDist(p, cur.dense[i], cur.dense[i + 1]))
             if (!isFinite(d)) d = dist(p.x, p.y, cur.way[cur.next].x, cur.way[cur.next].y)
-            const q = d <= tol ? 1 : Math.max(0, 1 - (d - tol) / (tol * 1.5))
+            const q = d <= tol ? 1 : Math.max(0, 1 - (d - tol) / (tol * 1.2))
             const len = lastP ? Math.min(40, dist(p.x, p.y, lastP.x, lastP.y)) : 0
             lastP = p
             cur.q += q * len
@@ -562,6 +562,7 @@ export const WAND: GameDef = {
                     g.globalAlpha = 1
                 }
             },
+            peek: () => ({ way: cur.way, next: cur.next, phase, tracing: cur.tracing }), // TEMP-PEEK
             hud: () => ({ left: Math.max(0, cur.limit - cur.el), total: cur.limit }),
             down: (x, y) => {
                 tip = { x, y }
