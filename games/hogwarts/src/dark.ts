@@ -149,7 +149,7 @@ function attack() {
         pw = (5 + d.step * 3) * (DF().pow || 1),
         diff = DF().atk ? 1 / DF().atk : 1,
         k = (v?) => Math.max(1, Math.round(v * diff))
-    let n = 0
+    let n: number
     switch (d.step) {
         case 0:
             n = dementors(k(8))
@@ -284,7 +284,9 @@ export function darkTick(dt?) {
         bringBack()
         if (d.step >= 3) {
             d.won = true
-            GV.S.sch && (GV.S.sch.rep += 30)
+            if (GV.S.sch) {
+                GV.S.sch.rep += 30
+            }
             toast(
                 'Victory! The castle held and the Dark side is broken. Hogwarts goes on in peace.',
                 { warn: true }

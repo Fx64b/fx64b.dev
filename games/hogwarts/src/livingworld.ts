@@ -6,7 +6,7 @@ import { animalSprite } from './sprites-wild'
 import { reduceMotion, seenAt, wx, wy } from './state'
 import { talesTick } from './tales'
 import { copyWall } from './tools'
-import { hireKnight, sendOn, travelHTML, travelTick } from './travel'
+import { hireKnight, sendOn, travelHTML } from './travel'
 import { GV } from './vars'
 import {
     WX,

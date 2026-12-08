@@ -460,3 +460,25 @@ Each phase ends with a game that runs.
 Autosave (one slot in localStorage), sound, a Triwizard Tournament event year,
 Quidditch matches that the player can watch up close, Diagon Alley as a third
 place.
+
+## 15. Changes made during the build
+
+These points differ from the plan above. The code follows this section.
+
+- **Corridor** is called **Castle wing**. It joins like a Thornwick wall.
+- The **Quidditch pitch** is 4x4, not 4x6.
+- **Supplies:** carters in Hogsmeade carry supplies up to the Great Hall.
+  The kitchens need them to cook meals, and stop when the meal store is full.
+- **Height:** the valley and the grounds are flat (level 0 and 1 draw at the
+  same height). The castle plateau stands 28 px high, and the crag behind it
+  44 px. The castle road climbs a stepped ramp. Only towers, the Grand
+  Staircase and decoration fit on the crag.
+- **Students and teachers walk through castle buildings.** The castle counts
+  as one big building with halls.
+- **Moving staircases:** the Grand Staircase moves for 8 s about every 30 to
+  60 s. Students on it wait. _Finite_ holds it still for 60 s.
+- **The Dark side** is the outlaw side of Thornwick's raid system (side 9),
+  with new looks (Death Eaters, giants, acromantulas). Dementors are moved by
+  `dark.ts`. Steps come about every 0.85 school years after one year of peace.
+- **Victory** shows the end screen with "Teach on in peace".
+- **No saves.** Thornwick has none either.
