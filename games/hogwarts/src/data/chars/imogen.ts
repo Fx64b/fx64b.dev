@@ -435,7 +435,7 @@ const c: CharContent = {
                 await d.say(ID, "Oh. Because you're here. Right. That's why.")
                 const k = await d.choose(['Find her the most sour sweet in the shop.', 'Take her outside for a walk instead.'])
                 if (k === 0) {
-                    await d.narr('She eats an Acid Pop. Her face does something you have never seen. Then she laughs, hard.')
+                    await d.narr('She eats a Sour Thunder Drop. Her face does something you have never seen. Then she laughs, hard.')
                     await d.say(ID, "That was horrible. Get me another one.", 'happy')
                 } else {
                     await d.narr('You walk the high street. Snow falls. She lets her hand bump into yours, and then she keeps it there.')
