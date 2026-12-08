@@ -51,3 +51,7 @@ CLAUDE.md
 # built game (from games/fairway)
 /public/games/fairway.html
 /public/games/fairway/
+
+# built game (from games/hogwarts)
+/public/games/hogwarts.html
+/public/games/hogwarts/
