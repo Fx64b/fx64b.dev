@@ -219,6 +219,10 @@ export function recipeOf(b?) {
 }
 /** The first input that is missing, or ''. */
 function lackOf(b?, rc?) {
+    // Pixies wrecked the place: nothing gets made for a while.
+    if (b.mess > GV.S.t) {
+        return 'mess'
+    }
     // A store that is full enough: stop making more.
     if (rc.cap) {
         for (const r in rc.out) {

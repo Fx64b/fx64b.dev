@@ -28,6 +28,7 @@ import {
 import { refreshOwn } from './land'
 import { livingTick } from './livingworld'
 import { damageB, eUpdate, hitEnemy, ignite, rivalsTick } from './lords'
+import { monsterTick } from './monsters'
 import { computeFlow } from './path'
 import {
     addSoldier,
@@ -121,6 +122,7 @@ export function tick(dt?) {
     }
     ecoTick(dt)
     schoolTick(dt)
+    monsterTick(dt)
     livingTick(dt)
     gwTick(dt)
     if ((GV.trainCd -= dt) <= 0) {
@@ -240,7 +242,9 @@ export function tick(dt?) {
         }
     }
     for (const e of GV.S.en.slice()) {
-        if (e.stun > 0) {
+        if (e.mon) {
+            // Small monsters move in monsters.ts.
+        } else if (e.stun > 0) {
             // Stunned by Stupefy: it stands still.
             e.stun -= dt
             e.moving = false

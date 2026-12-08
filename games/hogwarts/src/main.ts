@@ -21,6 +21,7 @@ import {
     spawnEnemy,
     weakSide,
 } from './lords'
+import { startVisit } from './monsters'
 import { recomputePaths } from './path'
 import {
     UNITS,
@@ -232,6 +233,7 @@ export async function boot() {
         GV.ownDirty = true
     },
     placeErr,
+    startVisit,
     train,
     sendScout,
     warCry,

@@ -744,7 +744,12 @@ function closeSlot() {
 function seatLessons(P?) {
     const free = new Map()
     for (const b of rooms()) {
-        if (SUBJECTS[subjOf(b)].night || !staffed(b)) {
+        if (
+            SUBJECTS[subjOf(b)].night ||
+            !staffed(b) ||
+            b.boggart ||
+            b.mess > GV.S.t
+        ) {
             continue
         }
         free.set(b, DEF[b.t].seats)

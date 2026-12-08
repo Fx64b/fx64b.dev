@@ -1351,6 +1351,9 @@ export function hitEnemy(e?, dmg?, by?) {
     e.hp -= dmg
     if (e.hp <= 0) {
         e.dead = true
+        if (e.mon) {
+            GV.monDown?.(e)
+        }
         if (e.type === 'hero') {
             heroDown(e, by)
         } else if (e.type !== 'scout') {
