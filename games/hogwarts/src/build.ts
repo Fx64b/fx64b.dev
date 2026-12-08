@@ -29,6 +29,7 @@ import {
 import { isTool, placeTool } from './tools'
 import { buildCards } from './ui'
 import { GV } from './vars'
+import { Z_CASTLE, Z_GROUNDS, zone } from './world'
 
 export const UPG = {
     wall: ['palisade'],
@@ -70,10 +71,19 @@ export function placeErr(t?, x?, y?) {
             if (!rg.disc) {
                 return 'That land is unknown. Claim the regions next to it first.'
             }
-            if (t === 'outpost') {
-                if (rg.owner === 0) {
-                    return 'This land is already yours. Raise outposts on the dim land past your border.'
-                }
+            const z = zone[k]
+            if (d.zone === 'castle' && z !== Z_CASTLE) {
+                return 'Castle buildings stand on the castle plateau.'
+            }
+            if (d.zone === 'grounds' && z !== Z_GROUNDS) {
+                return 'This belongs on the school grounds, round the castle.'
+            }
+            if (d.zone !== 'castle' && !FREE[t] && z === Z_CASTLE) {
+                return 'The plateau is for the castle. Build this lower down.'
+            }
+            if (t === 'hut' && rg.owner === 0) {
+                // A hut may stand on your own land too: it claims nothing new.
+            } else if (t === 'outpost' || t === 'hut') {
                 if (rg.owner > 0) {
                     return (
                         'That land belongs to ' +
@@ -91,12 +101,12 @@ export function placeErr(t?, x?, y?) {
                     }
                 }
                 if (!nearOwn) {
-                    return 'Too far from home. Raise the outpost within 3 tiles of your border.'
+                    return 'Too far from your land. Build the hut within 3 tiles of your border.'
                 }
             } else if (rg.owner !== 0) {
                 return rg.owner > 0
                     ? 'That land belongs to ' + rivById(rg.owner).name + '.'
-                    : 'That land is not yours yet. Raise an outpost there to claim it.'
+                    : "That land is not yours yet. Build a gamekeeper's hut there to claim it."
             }
             if (bmap[k]) {
                 const ob = bmap[k]
@@ -112,10 +122,10 @@ export function placeErr(t?, x?, y?) {
             }
             if (d.onWater) {
                 if (tr !== 3) {
-                    return 'A drawbridge needs water under it.'
+                    return 'A bridge needs water under it.'
                 }
             } else if (tr === 3) {
-                return 'That is water. Lay a drawbridge to cross it.'
+                return 'That is water. Lay a bridge to cross it.'
             } else if (tr === 1) {
                 return 'Trees are in the way. Clear them with Remove.'
             } else if (tr === 2) {
@@ -126,12 +136,45 @@ export function placeErr(t?, x?, y?) {
         }
     }
     if (d.water && !adjWater(x, y)) {
-        return "A fisher's hut must touch water."
+        return d.name + ' must touch water.'
+    }
+    if (d.unique && GV.S.b.some((b?) => b.t === t && b.o === 0 && !b.dead)) {
+        return 'There can be only one ' + d.name + '.'
+    }
+    if (d.nextKeep && !touches(x, y, s, GV.keep)) {
+        return d.name + ' must touch the Great Hall.'
     }
     if (d.rock && !rockyAt(x, y)) {
         return 'An iron mine must touch rocks, or stand in hill country.'
     }
     return ''
+}
+/* Buildings that may stand anywhere, the plateau too. */
+const FREE = {
+    gate: 1,
+    banner: 1,
+    brazier: 1,
+    garden: 1,
+    statue: 1,
+    beacon: 1,
+    knight: 1,
+    grove: 1,
+    moat: 1,
+    ward: 1,
+    stairs: 1,
+}
+/** True when the square of size s at (x, y) touches building b. */
+export function touches(x?, y?, s?, b?) {
+    return (
+        x <= b.x + b.s &&
+        x + s >= b.x &&
+        y <= b.y + b.s &&
+        y + s >= b.y &&
+        !(x + s === b.x && y + s === b.y) &&
+        !(x === b.x + b.s && y === b.y + b.s) &&
+        !(x + s === b.x && y === b.y + b.s) &&
+        !(x === b.x + b.s && y + s === b.y)
+    )
 }
 export function removeAt(x?, y?, loud?) {
     if (!inMap(x, y)) {
@@ -150,7 +193,7 @@ export function removeAt(x?, y?, loud?) {
         }
         if (b === GV.keep) {
             if (loud) {
-                toast('The keep cannot be removed.')
+                toast('The Great Hall cannot be removed.')
             }
             return false
         }
@@ -227,8 +270,8 @@ export function tryPlace(t?, x?, y?, loud?) {
     if (d.tier > GV.keep.lvl) {
         if (loud) {
             toast(
-                'Rebuild the keep as a ' +
-                    TIERS[d.tier - 1].toLowerCase() +
+                'Raise the Great Hall to the ' +
+                    TIERS[d.tier - 1] +
                     ' to unlock this.'
             )
         }
@@ -262,15 +305,17 @@ export function tryPlace(t?, x?, y?, loud?) {
         }
         const b = addB(t, x, y)
         puff(b.cx, b.cy, b.s === 2 ? 14 : 7)
-        if (t === 'outpost') {
+        if (t === 'outpost' || t === 'hut') {
             const rg = regAt(x, y)
-            toast(
-                'The ' +
-                    rg.type +
-                    ' lands to the ' +
-                    compass(rg.sx - KX, rg.sy - KY) +
-                    ' are claimed for Thornwick.'
-            )
+            if (rg.owner !== 0) {
+                toast(
+                    'The ' +
+                        (rg.type === 'hills' ? 'mountain' : rg.type) +
+                        ' land to the ' +
+                        compass(rg.sx - KX, rg.sy - KY) +
+                        ' is now part of the school grounds.'
+                )
+            }
         }
     }
     return true

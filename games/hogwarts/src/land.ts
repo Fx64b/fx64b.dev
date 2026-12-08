@@ -23,7 +23,7 @@ export function refreshOwn(quiet?) {
         }
     }
     for (const b of GV.S.b) {
-        if (b.t === 'outpost' && b.o === 0) {
+        if ((b.t === 'outpost' || b.t === 'hut') && b.o === 0) {
             const rg = regAt(b.x, b.y)
             if (rg.owner === -1) {
                 rg.owner = 0

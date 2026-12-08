@@ -4,6 +4,7 @@ import { computeBailey } from './land'
 import { hsh } from './noise'
 import { bmap, flow, inMap, pathMap, terrain } from './state'
 import { GV } from './vars'
+import { VX, VY, Z_CASTLE, Z_GROUNDS, zone } from './world'
 
 export const dist = new Float32Array(NN),
     prev = new Int32Array(NN),
@@ -379,11 +380,16 @@ export function recomputePaths(skipDraw?) {
     if (!bmap[hub] && !terrain[hub]) {
         pathMap[hub] = 1
     }
+    // The road from the village square up to the Great Hall.
+    const vhub = VX + VY * N
+    mark(vhub, hub)
     for (const b of GV.S.b) {
         if (b.o !== 0 || !DEF[b.t].path) {
             continue
         }
-        mark(frontTile(b), hub)
+        const f = frontTile(b),
+            z = zone[f]
+        mark(f, z === Z_CASTLE || z === Z_GROUNDS ? hub : vhub)
         const list =
             b.t === 'lumber' ? GV.myTrees : b.t === 'quarry' ? GV.myRocks : null
         if (list && list.length) {

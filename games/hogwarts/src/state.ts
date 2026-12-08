@@ -20,9 +20,18 @@ import { livingInit } from './livingworld'
 import { rivalPlan, rivalStep } from './lords'
 import { hsh } from './noise'
 import { recomputePaths } from './path'
-import { addSoldier, spawnVillager } from './people'
+import { spawnVillager } from './people'
 import { GV } from './vars'
-import { closeUnopened, genWorld, lordCols, worldInit } from './world'
+import {
+    STX,
+    STY,
+    VX,
+    VY,
+    closeUnopened,
+    genWorld,
+    lordCols,
+    worldInit,
+} from './world'
 
 GV.S = undefined
 GV.keep = undefined
@@ -326,12 +335,30 @@ export function newGame() {
         }
     }
     GV.S.disc[HOME] = 1
+    for (const rg of GV.regs) {
+        if (rg.home) {
+            GV.S.conq[rg.id] = 1
+        }
+    }
     lordCols()
     refreshOwn(true)
+    // Hogsmeade starts with its station and a few cottages.
+    addB('station', STX, STY, true, 0)
+    for (const [dx, dy] of [
+        [-3, -2],
+        [2, -3],
+        [-2, 2],
+    ]) {
+        if (
+            !bmap[VX + dx + (VY + dy) * N] &&
+            !terrain[VX + dx + (VY + dy) * N]
+        ) {
+            addB('house', VX + dx, VY + dy, true, 0)
+        }
+    }
     for (let i = 0; i < 6; i++) {
         spawnVillager(true)
     }
-    addSoldier(GV.keep, KX + 0.5, KY + 2.6, 'captain')
     GV.selected = null
     GV.armed = null
     GV.curSeason = -1

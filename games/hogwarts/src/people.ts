@@ -49,9 +49,10 @@ import {
 import { GV } from './vars'
 import { moveMul, rangeMul } from './weather'
 import { hunterUpdate } from './wildlife'
+import { VX, VY } from './world'
 
 export function spawnVillager(nearKeep?) {
-    const [x, y] = freeNear(KX + 0.5, KY + 2.5, nearKeep ? 2.5 : 5.5)
+    const [x, y] = freeNear(VX, VY, nearKeep ? 2.5 : 5.5)
     GV.S.vill.push({
         x,
         y,
@@ -516,7 +517,7 @@ export function vUpdate(u?, dt?) {
         u.timer -= dt
         if (u.timer <= 0) {
             u.timer = 2 + Math.random() * 5
-            const t = freeNear(KX + 0.5, KY + 3, 3.5)
+            const t = freeNear(VX, VY, 3.5)
             goTo(
                 u,
                 t[0],
