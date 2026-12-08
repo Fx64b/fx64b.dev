@@ -4,14 +4,14 @@ export const $ = (s: string): any => document.querySelector(s)
 /* The world is a grid of GRID x GRID regions, each about CS tiles across. Only the
    middle of it is open when a game begins; the rest opens as the realm is explored
    (see world.ts). N is the largest the world can grow to. */
-export const N = 315,
+export const N = 165,
     NN = N * N,
-    KX = 157,
-    KY = 157,
+    KX = 61,
+    KY = 59,
     STEP = 1 / 30,
-    GRID = 21,
+    GRID = 11,
     CS = N / GRID,
-    HOME = 220,
+    HOME = 48,
     NRIV = 8
 export const OX = N * 16,
     OY = 12,
