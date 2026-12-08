@@ -842,7 +842,7 @@ export function render() {
                 u.x + u.ox + u.y + u.oy + 0.02,
                 3,
                 u,
-                u.type,
+                u.look || u.type,
                 fcol(u.fac),
             ])
         }

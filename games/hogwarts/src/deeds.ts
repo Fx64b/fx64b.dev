@@ -1,13 +1,11 @@
 /*
- * Deeds: a chain of goals that leads from the first fields to the crown.
- * They fill the gap between "survive the next attack" and "take every keep",
- * and they point at the trades the Great keep needs (tools, cloth, 40 people).
- * Any deed counts as soon as it is done, in any order. The tracker shows the
- * first one still open; the Realm sheet lists them all.
+ * Deeds: a chain of goals from the first house tower to the end of the Dark
+ * years. Any deed counts as soon as it is done, in any order. The tracker
+ * shows the first one still open; the school sheet lists them all.
  */
 import { $, ICON } from './config'
 import { amountText } from './goods'
-import { pop, puff, toast } from './helpers'
+import { puff, toast } from './helpers'
 import { GV } from './vars'
 
 type Deed = {
@@ -23,119 +21,136 @@ const own = (t: string) =>
     GV.S.b.reduce((n, b) => n + (b.o === 0 && b.t === t && !b.dead ? 1 : 0), 0)
 const has = (t: string) => (own(t) > 0 ? 1 : 0)
 const store = (r: string) => Math.floor(GV.S.res[r] || 0)
-const lands = () => GV.regs.reduce((n, rg) => n + (rg.owner === 0 ? 1 : 0), 0)
-const studied = () => Object.keys(GV.S.tech || {}).length
+const sch = () => GV.S.sch || {}
+const towers = () => has('gryff') + has('huff') + has('raven') + has('slyth')
+const students = () => (sch().roll || []).filter((u) => u.here).length
+const rooms = () =>
+    [
+        'charms',
+        'transfig',
+        'potions',
+        'history',
+        'dada',
+        'astro',
+        'divin',
+    ].reduce((n, t) => n + has(t), 0)
+const dark = () => GV.S.dark || {}
 
 export const DEEDS: Deed[] = [
     {
-        id: 'fields',
-        name: 'First fields',
-        text: 'Build a farm and a lumber camp.',
-        reward: { wood: 40 },
-        prog: () => [has('farm') + has('lumber'), 2],
+        id: 'houses',
+        name: 'Four houses',
+        text: 'Build a tower for each house: Gryffindor, Hufflepuff, Ravenclaw and Slytherin.',
+        reward: { stone: 60 },
+        prog: () => [towers(), 4],
     },
     {
-        id: 'homes',
-        name: 'A growing village',
-        text: 'Have 16 people in Thornwick.',
-        reward: { food: 50 },
-        prog: () => [pop(), 16],
-    },
-    {
-        id: 'hold',
-        name: 'Hold the keep',
-        text: 'Beat back an attack.',
+        id: 'letters',
+        name: 'Letters by owl',
+        text: 'Build an owlery and a wand maker in Hogsmeade, so first-years can come.',
         reward: { gold: 40 },
-        prog: () => [GV.S.wave, 1],
+        prog: () => [has('owlery') + has('wandmaker'), 2],
     },
     {
-        id: 'stone',
-        name: 'Walls of stone',
-        text: 'Rebuild the keep in stone.',
-        reward: { stone: 80 },
+        id: 'lessons',
+        name: 'Lessons begin',
+        text: 'Build 4 classrooms, and a staff room for their teachers.',
+        reward: { gold: 60 },
+        prog: () => [Math.min(4, rooms()) + Math.min(1, has('staff')), 5],
+    },
+    {
+        id: 'feast',
+        name: 'The welcome feast',
+        text: 'Build kitchens next to the Great Hall, and a carter in Hogsmeade to bring supplies.',
+        reward: { food: 80 },
+        prog: () => [has('kitchens') + has('carter'), 2],
+    },
+    {
+        id: 'year1',
+        name: 'The first year',
+        text: 'Finish a school year with exams.',
+        reward: { gold: 80 },
+        prog: () => [(sch().hist || []).length, 1],
+    },
+    {
+        id: 'village',
+        name: 'A busy village',
+        text: 'Build the Three Broomsticks and Honeydukes for the Hogsmeade weekends.',
+        reward: { gold: 60 },
+        prog: () => [has('tavern') + has('honeydukes'), 2],
+    },
+    {
+        id: 'quidditch',
+        name: 'Quidditch',
+        text: 'Build the Quidditch pitch on the grounds.',
+        reward: { gold: 80 },
+        prog: () => [has('pitch'), 1],
+    },
+    {
+        id: 'castle',
+        name: 'A real castle',
+        text: 'Raise the Great Hall to the Castle: 60 students and a library.',
+        reward: { stone: 120, gold: 80 },
         prog: () => [GV.keep.lvl >= 2 ? 1 : 0, 1],
     },
     {
-        id: 'border',
-        name: 'Beyond the border',
-        text: 'Hold 3 lands. Raise outposts on the dim land past your border.',
-        reward: { gold: 60 },
-        prog: () => [lands(), 3],
+        id: 'crowd',
+        name: 'A full school',
+        text: 'Have 100 students at Hogwarts.',
+        reward: { gold: 120 },
+        prog: () => [students(), 100],
     },
     {
-        id: 'iron',
-        name: 'Iron and hammer',
-        text: 'Have 10 tools in store. An iron mine digs ore and a blacksmith forges it.',
-        reward: { gold: 60 },
-        prog: () => [store('tools'), 10],
-    },
-    {
-        id: 'ale',
-        name: 'Ale and prayer',
-        text: 'Build a tavern and a chapel.',
-        reward: { gold: 60 },
-        prog: () => [has('tavern') + has('chapel'), 2],
-    },
-    {
-        id: 'loom',
-        name: 'Wool and loom',
-        text: 'Have 15 cloth in store. A sheep farm shears wool and a weaver makes cloth.',
+        id: 'pests',
+        name: 'Pest control',
+        text: 'Beat 10 small monsters: pixies, nifflers, boggarts and worse.',
         reward: { gold: 80 },
-        prog: () => [store('cloth'), 15],
+        prog: () => [(GV.S.mon && GV.S.mon.beat) || 0, 10],
     },
     {
-        id: 'learn',
-        name: 'Learned men',
-        text: 'Finish 2 studies at a scriptorium.',
-        reward: { gold: 80 },
-        prog: () => [studied(), 2],
+        id: 'stars',
+        name: 'Under the stars',
+        text: 'Build the Astronomy Tower on the high crag, and the Grand Staircase to reach it.',
+        reward: { gold: 100 },
+        prog: () => [has('astro') + has('grand'), 2],
     },
     {
-        id: 'town',
-        name: 'A town',
-        text: 'Have 40 people in Thornwick. The Great keep needs them.',
-        reward: { wood: 120, stone: 120 },
-        prog: () => [pop(), 40],
+        id: 'cup',
+        name: 'The House Cup',
+        text: 'Give out the House Cup 3 times.',
+        reward: { gold: 120 },
+        prog: () => [(sch().hist || []).length, 3],
     },
     {
         id: 'great',
-        name: 'The Great keep',
-        text: 'Rebuild the keep as a Great keep.',
-        reward: { gold: 150, weapons: 20 },
+        name: 'The Great Castle',
+        text: 'Raise the Great Hall to the Great Castle. Then the Dark years begin.',
+        reward: { gold: 150 },
         prog: () => [GV.keep.lvl >= 3 ? 1 : 0, 1],
     },
     {
-        id: 'stone1',
-        name: 'The first stone',
-        text: 'Lay the footings of the great cathedral.',
-        reward: { gold: 100 },
+        id: 'ward',
+        name: 'The ward',
+        text: 'Lay 30 ward stones round the grounds, and a Patronus beacon.',
+        reward: { stone: 150 },
         prog: () => [
-            GV.S.b.some((b) => b.o === 0 && b.t === 'cathedral' && !b.dead)
-                ? 1
-                : 0,
-            1,
+            Math.min(30, own('ward')) + Math.min(1, has('beacon')),
+            31,
         ],
     },
     {
-        id: 'six',
-        name: 'Unbroken',
-        text: 'Beat back 6 attacks.',
+        id: 'held',
+        name: 'Hogwarts holds',
+        text: 'Beat back 2 attacks of the Dark side.',
         reward: { gold: 150 },
-        prog: () => [GV.S.wave, 6],
+        prog: () => [Math.min(2, dark().step || 0), 2],
     },
     {
-        id: 'siege',
-        name: 'Lay low a lord',
-        text: 'Take the keep of a rival lord.',
-        reward: { gold: 200 },
-        prog: () => [GV.S.taken || 0, 1],
-    },
-    {
-        id: 'crown',
-        name: 'The crown',
-        text: 'Take every rival keep once the realm has reached its full size, or finish the great cathedral.',
+        id: 'victory',
+        name: 'Victory',
+        text: 'Hold the castle through the final battle.',
         reward: {},
-        prog: () => [GV.S.won ? 1 : 0, 1],
+        prog: () => [dark().won ? 1 : 0, 1],
     },
 ]
 
@@ -187,8 +202,8 @@ export function checkDeeds() {
         toast(
             'Deed done: ' +
                 d.name +
-                '. Your renown grows' +
-                (rw ? ', and the realm sends ' + rw : '') +
+                '. The school is better known' +
+                (rw ? ', and the Ministry sends ' + rw : '') +
                 '.'
         )
     }
@@ -248,7 +263,7 @@ export function deedsHTML() {
         n +
         ' of ' +
         DEEDS.length +
-        ' deeds done. Each one brings a gift from the realm.</p><ol class="deeds">' +
+        ' deeds done. Each one brings a gift from the Ministry.</p><ol class="deeds">' +
         DEEDS.map((d) => {
             const ok = !!done[d.id],
                 [a, b] = d.prog(),

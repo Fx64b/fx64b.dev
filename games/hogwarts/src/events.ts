@@ -1,9 +1,8 @@
-import { HOME, KX, KY, N } from './config'
-import { afford, cap, compass, flam, pay, pop, toast } from './helpers'
-import { lookAt } from './input'
-import { ignite, setTerr } from './lords'
+import { KX, KY } from './config'
+import { afford, cap, flam, pay, pop, toast } from './helpers'
+import { ignite } from './lords'
 import { addSoldier, spawnVillager } from './people'
-import { addB, bmap, reg, season, terrain } from './state'
+import { season } from './state'
 import { TALES } from './tales'
 import { GV } from './vars'
 
@@ -11,23 +10,27 @@ export const EVENTS = {
     merchant() {
         const want = GV.S.res.stone < GV.S.res.wood ? 'stone' : 'wood'
         return {
-            title: 'A travelling merchant',
-            text: 'A trader has pulled his cart up to the gate and lays out his goods.',
+            title: 'A peddler from Diagon Alley',
+            text: 'A witch with a bottomless trunk has set up by the Great Hall and lays out her goods.',
             opts: [
                 {
                     label: 'Buy 60 ' + want,
                     cost: { gold: 40 },
                     act() {
                         GV.S.res[want] += 60
-                        toast('The merchant unloads 60 ' + want + '.')
+                        toast(
+                            'The peddler unpacks 60 ' +
+                                want +
+                                ' from her trunk.'
+                        )
                     },
                 },
                 {
-                    label: 'Buy 10 weapons',
-                    cost: { gold: 45 },
+                    label: 'Buy 12 books',
+                    cost: { gold: 35 },
                     act() {
-                        GV.S.res.weapons += 10
-                        toast('The merchant unloads 10 weapons.')
+                        GV.S.res.books += 12
+                        toast('Twelve books go to the library.')
                     },
                 },
                 {
@@ -35,35 +38,37 @@ export const EVENTS = {
                     cost: { food: 80 },
                     act() {
                         GV.S.res.gold += 35
-                        toast('The merchant pays 35 gold for the food.')
+                        toast('The peddler pays 35 Galleons for the food.')
                     },
                 },
-                { label: 'Send him on' },
+                { label: 'Send her on' },
             ],
         }
     },
-    mercs() {
-        const g = 70 + 8 * GV.S.wave
+    aurors() {
+        if (!(GV.S.dark && GV.S.dark.on) || GV.S.dark.won) {
+            return null
+        }
         return {
-            title: 'Swords for hire',
-            text: 'Three hard-eyed swordsmen offer to fight under your banner.',
+            title: 'Aurors on leave',
+            text: 'Three Aurors offer to guard the castle while the Dark years last.',
             opts: [
                 {
-                    label: 'Hire them',
-                    cost: { gold: g },
+                    label: 'Take them in',
+                    cost: { gold: 90 },
                     act() {
                         for (let i = 0; i < 3; i++) {
                             addSoldier(
                                 GV.keep,
                                 KX + 0.5 + i * 0.3,
                                 KY + 2.6,
-                                'sword'
+                                'order'
                             )
                         }
-                        toast('Three mercenaries join your garrison.')
+                        toast('Three Aurors join the defenders of Hogwarts.')
                     },
                 },
-                { label: 'Turn them away' },
+                { label: 'Thank them, no' },
             ],
         }
     },
@@ -71,14 +76,9 @@ export const EVENTS = {
         if (GV.S.vill.length < 8) {
             return null
         }
-        if (
-            GV.S.b.some((b?) => b.t === 'chapel' && b.o === 0) ||
-            GV.S.tech.herbal
-        ) {
+        if (GV.S.b.some((b?) => b.t === 'hospital' && b.o === 0)) {
             toast(
-                'Fever is going round the valley, but the care of your ' +
-                    (GV.S.tech.herbal ? 'herbalists' : 'chapel') +
-                    ' spares the village.'
+                'Dragon pox is going round the valley, but the Hospital Wing sends potions and spares the village.'
             )
             return null
         }
@@ -86,105 +86,79 @@ export const EVENTS = {
             for (let i = 0; i < 2 && GV.S.vill.length > 2; i++) {
                 GV.S.vill.pop()
             }
-            toast('The fever takes two villagers before it passes.')
+            toast(
+                'Two villagers leave Hogsmeade to recover at St Mungo\u2019s.'
+            )
         }
         return {
-            title: 'Fever in the village',
-            text: 'Several villagers have taken ill. A healer is passing through and names her price.',
+            title: 'Dragon pox in Hogsmeade',
+            text: 'Several villagers are covered in green spots. A healer from St Mungo\u2019s names her price.',
             expire: lose,
             opts: [
                 {
                     label: 'Pay the healer',
                     cost: { gold: 30 },
                     act() {
-                        toast('The healer tends the sick and the fever breaks.')
+                        toast('The healer brews a cure and the spots fade.')
                     },
                 },
                 { label: 'Let it pass', act: lose },
             ],
         }
     },
-    bandits() {
-        const cand = GV.regs.filter(
-            (rg?) => rg.disc && rg.owner <= 0 && rg.id !== HOME
-        )
-        if (!cand.length || GV.S.b.some((b?) => b.t === 'camp')) {
+    inspector() {
+        if (!GV.S.sch || GV.S.sch.year < 1) {
             return null
         }
-        const rg = cand[(Math.random() * cand.length) | 0]
-        for (let k = 0; k < 30; k++) {
-            const x = Math.round(rg.sx + (Math.random() - 0.5) * 8),
-                y = Math.round(rg.sy + (Math.random() - 0.5) * 8)
-            if (
-                x < 2 ||
-                y < 2 ||
-                x > N - 3 ||
-                y > N - 3 ||
-                reg[x + y * N] !== rg.id ||
-                bmap[x + y * N] ||
-                terrain[x + y * N] >= 3 ||
-                Math.hypot(x - KX, y - KY) < 9
-            ) {
-                continue
-            }
-            if (terrain[x + y * N]) {
-                setTerr(x, y, 0, true)
-            }
-            const b = addB('camp', x, y, false, 9)
-            b.cd = 25
-            return {
-                title: 'Bandits in the wild',
-                text:
-                    'Outlaws have pitched a camp to the ' +
-                    compass(x - KX, y - KY) +
-                    '. They will raid your village until the camp is burned out.',
-                opts: [
-                    {
-                        label: 'Show me',
-                        act() {
-                            lookAt(x, y)
-                        },
-                    },
-                    { label: 'Noted' },
-                ],
-            }
-        }
-        return null
-    },
-    truce() {
-        const rv = GV.S.riv.filter(
-            (r?) => r.awake && !r.dead && r.truce <= 0 && !r.out
-        )[0]
-        if (!rv) {
-            return null
-        }
-        const g = 40 + 25 * rv.tier
         return {
-            title: 'An envoy from ' + rv.name,
-            text: '"Pay tribute, and my lord will stay his hand for a season."',
+            title: 'A Ministry inspector',
+            text: 'A small woman in pink arrives with a clipboard. She wants to see the accounts.',
             expire() {
-                rv.atkIn = Math.min(rv.atkIn, 40)
+                GV.S.sch.rep = Math.max(0, GV.S.sch.rep - 4)
             },
             opts: [
                 {
-                    label: 'Pay tribute',
-                    cost: { gold: g },
+                    label: 'Show her the books',
+                    cost: { gold: 40 },
                     act() {
-                        rv.truce = 240
-                        toast(rv.name + ' agrees to four minutes of peace.')
-                    },
-                },
-                {
-                    label: 'Refuse',
-                    act() {
-                        rv.atkIn = Math.min(rv.atkIn, 40)
+                        GV.S.sch.rep = Math.min(100, GV.S.sch.rep + 5)
                         toast(
-                            'The envoy leaves in anger. ' +
-                                rv.name +
-                                ' will come sooner.'
+                            'The inspector leaves, almost pleased. The school is better known.'
                         )
                     },
                 },
+                {
+                    label: 'Show her the door',
+                    act() {
+                        GV.S.sch.rep = Math.max(0, GV.S.sch.rep - 4)
+                        toast(
+                            'Her report is not kind. Fewer families trust the school.'
+                        )
+                    },
+                },
+            ],
+        }
+    },
+    feast() {
+        const s = GV.S.sch
+        if (!s || !s.roll.some((u?) => u.here) || GV.S.res.food < 60) {
+            return null
+        }
+        return {
+            title: 'A feast night',
+            text: 'The house-elves offer to cook a great feast in the Great Hall.',
+            opts: [
+                {
+                    label: 'Hold the feast',
+                    cost: { food: 60 },
+                    act() {
+                        s.joy = Math.min(1, s.joy + 0.35)
+                        toast(
+                            'Pumpkin pasties, treacle tart and floating candles. The students are delighted.'
+                        )
+                    },
+                },
+                { label: 'Not tonight' },
             ],
         }
     },
@@ -196,7 +170,7 @@ export const EVENTS = {
             spawnVillager(false)
         }
         toast(
-            'A family of settlers has heard of Hogsmeade and joins the village.'
+            'A family of witches and wizards has heard of Hogsmeade and moves into the village.'
         )
         return null
     },
@@ -215,31 +189,30 @@ export const EVENTS = {
     harvest() {
         if (
             season() !== 2 ||
-            !GV.S.b.some((b?) => b.t === 'farm' && b.o === 0)
+            !GV.S.b.some(
+                (b?) => (b.t === 'farm' || b.t === 'pumpkin') && b.o === 0
+            )
         ) {
             return null
         }
         GV.S.res.food += 50
-        toast('A fine harvest. The barns take in 50 extra food.')
+        toast('A fine pumpkin harvest. The stores take in 50 extra food.')
         return null
     },
 }
 export function startEvent() {
-    const base = [
+    const ids = [
         'merchant',
         'merchant',
-        'mercs',
+        'aurors',
         'plague',
-        'bandits',
-        'truce',
+        'inspector',
+        'feast',
+        'feast',
         'settlers',
         'lightning',
         'harvest',
     ]
-    // The living world adds its own tales, and tells the lightning story as a storm.
-    const ids = base.concat(
-        Object.keys(TALES).filter((k?) => !base.includes(k))
-    )
     for (let k = 0; k < 4; k++) {
         const id = ids[(Math.random() * ids.length) | 0],
             ev = (TALES[id] || EVENTS[id])()

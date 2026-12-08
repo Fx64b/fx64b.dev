@@ -44,6 +44,24 @@ export function rockyAt(x?, y?) {
     }
     return false
 }
+/* What may stand on the high crag. */
+const CRAG_OK = {
+    astro: 1,
+    divin: 1,
+    owlery: 1,
+    tower: 1,
+    wall: 1,
+    gate: 1,
+    grand: 1,
+    stairs: 1,
+    banner: 1,
+    brazier: 1,
+    statue: 1,
+    garden: 1,
+    knight: 1,
+    beacon: 1,
+    ward: 1,
+}
 /* The rules of height: level ground, the dungeons and the crag, stairs where
    two levels meet, and the viaduct at castle height. */
 function levelErr(t?, x?, y?, s?) {
@@ -59,6 +77,9 @@ function levelErr(t?, x?, y?, s?) {
                 return 'The castle road climbs here. Keep it clear.'
             }
         }
+    }
+    if (h0 === 3 && !CRAG_OK[t]) {
+        return 'Only towers fit on the high crag: the Astronomy Tower, Divination, owleries and plain towers, with the Grand Staircase up to them.'
     }
     if (d.high && h0 !== 3) {
         return d.name + ' must stand on the high crag behind the castle.'

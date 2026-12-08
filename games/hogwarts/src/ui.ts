@@ -338,6 +338,26 @@ $('#placingDone').addEventListener('click', () => {
     setCursor()
     hud()
 })
+/* Names and notes of the monsters and the Dark side's people. */
+const MNAME = {
+    pixie: 'Cornish pixie',
+    niffler: 'Niffler',
+    grindylow: 'Grindylow',
+    boggart: 'Boggart',
+    spider: 'Acromantula',
+    troll: 'Mountain troll',
+    dementor: 'Dementor',
+    deatheater: 'Death Eater',
+    giant: 'Giant',
+}
+const DARKTXT = {
+    deatheater:
+        'A Dark wizard. Towers, knight statues, duellists and the Order fight them.',
+    giant: 'A giant. Slow and very strong: it breaks ward stones and walls.',
+    spider: 'An acromantula, sent by the Dark side.',
+    dementor:
+        'It drains the joy from students near it. Patronus beacons keep it out; Expecto Patronum drives it off.',
+}
 export function placingText() {
     const st = spellText()
     if (st) {
@@ -568,8 +588,8 @@ export function armyHTML(close?) {
     h +=
         '<p class="note">' +
         (GV.S.stance === 'charge'
-            ? 'Soldiers in no squad ride out to meet raiders anywhere on your land.'
-            : 'Soldiers in no squad stay close to their barracks and let raiders come to them.') +
+            ? 'Soldiers in no squad ride out to meet attackers anywhere on your land.'
+            : 'Soldiers in no squad stay close to their barracks and let attackers come to them.') +
         ' Archers man the stone walls.</p>'
     const cs =
         GV.S.cry > 0
@@ -600,7 +620,7 @@ export function armyHTML(close?) {
         fs +
         '</span></div>'
     h +=
-        '<p class="note">War cry: harder, faster blows and fresh courage for 15 seconds. Fire arrows: towers and archers set raiders and rival thatch alight.</p>'
+        '<p class="note">War cry: harder, faster blows and fresh courage for 15 seconds. Fire arrows: towers and archers set attackers and rival thatch alight.</p>'
     return h
 }
 /* Longer "how it works" text for the inspect panel, with live numbers where they help. */
@@ -619,12 +639,12 @@ export function howHTML(b?) {
     switch (b.t) {
         case 'keep': {
             P.push(
-                'Every 8 seconds each person, soldiers too, eats 1 food (bread first, for up to half), and every 10 villagers pay ' +
-                    (b.lvl >= 3 ? '2 gold' : '1 gold') +
-                    ' in tax. A new villager arrives here every 6 seconds while homes have room and there are 20 food and bread in store.'
+                'Every 8 seconds each villager and defender eats 1 food (bread first, for up to half), and every 10 villagers pay ' +
+                    (b.lvl >= 3 ? '2 Galleons' : '1 Galleon') +
+                    ' in tax. A new villager comes to Hogsmeade every 6 seconds while cottages have room and there are 20 food and bread in store.'
             )
             P.push(
-                'It shoots the nearest raider within ' +
+                'Its wards strike the nearest attacker within ' +
                     (b.lvl >= 3 ? '5.5' : '4.5') +
                     ' tiles for ' +
                     KEEP_DMG[b.lvl - 1] +
@@ -649,7 +669,7 @@ export function howHTML(b?) {
             P.push(
                 'Homes set how many people the village can hold. Soldiers need a place too. While there is room and at least 20 food in store, a new villager arrives every 6 seconds: slower in winter, faster with a chapel and content villagers.'
             )
-            P.push('Upgrade the keep for more room in the keep itself.')
+
             now.push(
                 'The village has ' + pop() + ' of ' + cap() + ' places in use.'
             )
@@ -781,7 +801,7 @@ export function howHTML(b?) {
                 'Claims the whole region it stands in: its trees and rocks become yours to gather, the map around it is revealed, and any ruins, gold mine, standing stones or hamlet there give their reward.'
             )
             P.push(
-                'It shoots raiders within 4 tiles. Some rivals send raiders after outposts, so guard the ones that matter.'
+                'It shoots attackers within 4 tiles. Some rivals send attackers after outposts, so guard the ones that matter.'
             )
             now.push(
                 'The next outpost costs ' +
@@ -795,17 +815,17 @@ export function howHTML(b?) {
         case 'tower': {
             if (b.t === 'gate') {
                 P.push(
-                    'Your people and soldiers walk through. Raiders must break it down. When two raiders or a ram are at the door, it pours boiling oil for 45 damage and pushes ladders off the walls nearby, then needs 25 seconds to heat again.'
+                    'Your people and soldiers walk through. Attackers must break it down. When two attackers or a ram are at the door, it pours boiling oil for 45 damage and pushes ladders off the walls nearby, then needs 25 seconds to heat again.'
                 )
             }
             if (b.t === 'tower') {
                 P.push(
-                    'Shoots the nearest raider within 5.5 tiles every second for 12 damage. At night its reach drops by a quarter, unless a brazier is within 4 tiles.'
+                    'Shoots the nearest attacker within 5.5 tiles every second for 12 damage. At night its reach drops by a quarter, unless a brazier is within 4 tiles.'
                 )
             }
             if (b.t === 'palisade') {
                 P.push(
-                    'Raiders must break it or bring ladders to get over. It is cheap but weak, and it burns.'
+                    'Attackers must break it or bring ladders to get over. It is cheap but weak, and it burns.'
                 )
             }
             if (b.t === 'wall') {
@@ -820,25 +840,25 @@ export function howHTML(b?) {
         }
         case 'watch':
             P.push(
-                'Shoots the nearest raider within 4 tiles every second for 7 damage. At night its reach drops by a quarter, unless a brazier is within 4 tiles. Made of timber, so it can burn.'
+                'Shoots the nearest attacker within 4 tiles every second for 7 damage. At night its reach drops by a quarter, unless a brazier is within 4 tiles. Made of timber, so it can burn.'
             )
             break
         case 'mangonel':
             P.push(
-                'Throws a stone every 3.2 seconds at raiders up to 8 tiles away. The stone hits every raider within about a tile of where it lands, for 22 damage each, so it is best against groups.'
+                'Throws a stone every 3.2 seconds at attackers up to 8 tiles away. The stone hits every attacker within about a tile of where it lands, for 22 damage each, so it is best against groups.'
             )
             P.push(
-                'It cannot hit raiders closer than 2.5 tiles. Protect it with walls or soldiers.'
+                'It cannot hit attackers closer than 2.5 tiles. Protect it with walls or soldiers.'
             )
             break
         case 'bridge':
             P.push(
-                'Lets your people cross water. When raiders come within 7 tiles it lifts by itself, so they must wade through the water at a third of their speed.'
+                'Lets your people cross water. When attackers come within 7 tiles it lifts by itself, so they must wade through the water at a third of their speed.'
             )
             break
         case 'stakes':
             P.push(
-                'Raiders who cross them move at half speed and take 9 damage a second. The stakes wear down while raiders stand on them and do not repair, so replace them after a fight.'
+                'Attackers who cross them move at half speed and take 9 damage a second. The stakes wear down while attackers stand on them and do not repair, so replace them after a fight.'
             )
             break
         case 'barracks':
@@ -987,7 +1007,11 @@ export function inspectHTML(sel?) {
         return (
             close +
             '<h2>' +
-            (u.type === 'hero' && rv ? rv.prof.hero : ENAME[u.type]) +
+            (u.dark || u.mon
+                ? MNAME[u.look || u.type] || ENAME[u.type]
+                : u.type === 'hero' && rv
+                  ? rv.prof.hero
+                  : ENAME[u.type]) +
             '</h2>' +
             hpBarH(u.hp / u.max) +
             '<p>' +
@@ -1008,17 +1032,21 @@ export function inspectHTML(sel?) {
                               : '') +
                           '</div><p class="note">Sends your 4 nearest soldiers after him, knights first.'
                         : '')
-                  : u.fac === 9
-                    ? 'An outlaw from the bandit camp.'
-                    : 'Fights for ' +
-                      (rv ? rv.name : 'a rival lord') +
-                      (u.mode === 'guard'
-                          ? ', guarding their castle.'
-                          : u.mode === 'war' && rivById(u.foe)
-                            ? ', marching on ' + rivById(u.foe).name + '.'
-                            : u.mode === 'flee'
-                              ? ', falling back.'
-                              : '.')) +
+                  : u.dark
+                    ? DARKTXT[u.look] || 'Fights for the Dark side.'
+                    : u.mon
+                      ? 'A magical creature. Stun it with Stupefy, or let the towers and teachers deal with it.'
+                      : u.fac === 9
+                        ? 'An outlaw from the bandit camp.'
+                        : 'Fights for ' +
+                          (rv ? rv.name : 'a rival lord') +
+                          (u.mode === 'guard'
+                              ? ', guarding their castle.'
+                              : u.mode === 'war' && rivById(u.foe)
+                                ? ', marching on ' + rivById(u.foe).name + '.'
+                                : u.mode === 'flee'
+                                  ? ', falling back.'
+                                  : '.')) +
             (mor ? ' ' + mor : '') +
             '</p>' +
             (BIG[u.type]
@@ -1157,7 +1185,7 @@ export function inspectHTML(sel?) {
             (b.oil > 0 ? 'Oil heating' : 'Oil ready') +
             '</span></div><label><input type="checkbox" data-act="auto"' +
             (b.auto ? ' checked' : '') +
-            '> Close by itself when raiders are near</label>'
+            '> Close by itself when attackers are near</label>'
     }
     if (b.t === 'bridge') {
         h +=
@@ -1165,7 +1193,7 @@ export function inspectHTML(sel?) {
             (b.up ? 'Lower the bridge' : 'Raise the bridge') +
             '</button></div><label><input type="checkbox" data-act="auto"' +
             (b.auto ? ' checked' : '') +
-            '> Lift by itself when raiders are near</label>'
+            '> Lift by itself when attackers are near</label>'
     }
     if (b.t === 'palisade' || b.t === 'house') {
         const to = b.t === 'palisade' ? 'wall' : 'shouse',
@@ -1353,6 +1381,11 @@ $('#inspect').addEventListener('click', (e?) => {
     }
     if (act === 'school') {
         GV.openSchool?.()
+        return
+    }
+    if (act === 'ror') {
+        GV.rorEvac?.()
+        hud()
         return
     }
     if (act.startsWith('stance:')) {

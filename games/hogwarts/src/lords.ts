@@ -2288,39 +2288,40 @@ export function endScreen(won?) {
     if (!won) {
         GV.S.over = true
     }
-    $('#overTitle').textContent =
-        won === 'wonder'
-            ? 'The great work is done'
-            : won
-              ? 'The realm is yours'
-              : 'The keep has fallen'
-    $('#overText').textContent =
-        won === 'wonder'
-            ? 'The bells of the great cathedral ring over Thornwick, and the lords of the realm come to kneel before it. You broke ' +
-              GV.S.wave +
-              ' attacks along the way. You may rule on in peace, or begin again.'
-            : won
-              ? 'Every rival keep has fallen and all the land flies the banner of Thornwick. You broke ' +
-                GV.S.wave +
-                ' attacks along the way. You may rule on in peace, or begin again.'
-              : GV.S.wave === 0
-                ? 'The first host broke through. Next time, raise a palisade and a watchtower, or train soldiers, before the pennant runs out.'
-                : 'Thornwick broke ' +
-                  GV.S.wave +
-                  (GV.S.wave === 1 ? ' attack' : ' attacks') +
-                  ' and sheltered ' +
-                  pop() +
-                  ' people at the end.'
+    const sc = GV.S.sch || {},
+        yrs = sc.year || 0,
+        cups = (sc.hist || []).length,
+        step = (GV.S.dark && GV.S.dark.step) || 0
+    $('#overTitle').textContent = won
+        ? 'Hogwarts stands'
+        : 'The Great Hall has fallen'
+    $('#overText').textContent = won
+        ? 'The castle held through the final battle and the Dark side is broken. Over ' +
+          yrs +
+          (yrs === 1 ? ' school year' : ' school years') +
+          ' you gave out the House Cup ' +
+          cups +
+          (cups === 1 ? ' time' : ' times') +
+          '. You may teach on in peace, or found a new school.'
+        : GV.S.dark && GV.S.dark.on
+          ? 'The Dark side broke into the Great Hall' +
+            (step
+                ? ' after the school beat back ' +
+                  step +
+                  (step === 1 ? ' attack' : ' attacks')
+                : '') +
+            '. Next time, raise the ward early, build knight statues and towers, and train duellists in the Defence classroom.'
+          : 'The Great Hall fell after ' +
+            yrs +
+            (yrs === 1 ? ' school year.' : ' school years.')
     $('#overKeep').hidden = !won
     if (won) {
         GV.S.won = true
     }
     GV.chron?.(
-        won === 'wonder'
-            ? 'The great cathedral was finished, and the realm knelt.'
-            : won
-              ? 'The last rival keep fell. The realm was won.'
-              : 'The keep of Thornwick fell.'
+        won
+            ? 'Hogwarts held, and the Dark side was broken.'
+            : 'The Great Hall fell.'
     )
     GV.renderChronicle?.()
     $('#over').hidden = false

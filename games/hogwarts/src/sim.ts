@@ -1,6 +1,7 @@
 import { assignSquads, nearOwnBanner } from './army'
 import { buildGrid, highAt, inWood, moraleTick } from './combat'
 import { DEF, KEEP_DMG, KX, KY } from './config'
+import { darkTick } from './dark'
 import {
     eat,
     ecoTick,
@@ -123,6 +124,7 @@ export function tick(dt?) {
     ecoTick(dt)
     schoolTick(dt)
     monsterTick(dt)
+    darkTick(dt)
     livingTick(dt)
     gwTick(dt)
     if ((GV.trainCd -= dt) <= 0) {

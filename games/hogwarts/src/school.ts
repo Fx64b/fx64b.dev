@@ -1263,6 +1263,10 @@ export function schoolPennant() {
     if (c.year === 0) {
         return ['Before the first year', t, 'until 1 September']
     }
+    const dp = GV.darkPennant?.()
+    if (dp) {
+        return dp
+    }
     const s = sch()
     if (c.part === 2 && left <= EXAMS) {
         return ['Year ' + c.year, 'Exams', t + ' left']
@@ -1391,6 +1395,13 @@ export function schoolInspect(b?) {
             ' teachers live in the castle. ' +
             rooms().filter((r?) => !staffed(r)).length +
             ' classrooms have no teacher.</p>'
+    }
+    if (b.t === 'ror') {
+        h +=
+            '<p class="note">In an attack, send the students in years 1 to 4 through the secret way to the Hog\u2019s Head. They come back when it is over.</p>' +
+            '<div class="row"><button class="btn primary" data-act="ror"' +
+            (GV.S.dark && GV.S.dark.att ? '' : ' disabled') +
+            '>Send the young students away</button></div>'
     }
     return h
 }

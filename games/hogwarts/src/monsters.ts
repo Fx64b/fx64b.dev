@@ -422,6 +422,9 @@ function nifflerStep(e?, dt?) {
     }
 }
 GV.monDown = (e?) => {
+    if (GV.S.mon && !e.dark) {
+        GV.S.mon.beat = (GV.S.mon.beat || 0) + 1
+    }
     // A niffler that falls drops what it took; a boggart leaves its room.
     if (e.loot) {
         gain('gold', e.loot, e.x, e.y)

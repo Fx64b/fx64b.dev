@@ -1,5 +1,6 @@
 /* The school panel: the year, the houses, the subjects and the results. */
 import { $, DEF, KEEP_UP, TIERS } from './config'
+import { darkInfo } from './dark'
 import { openRealm } from './ecoui'
 import {
     HOUSES,
@@ -35,6 +36,10 @@ function body() {
             ? 'Year ' + c.year + ', ' + PARTS[c.part].name
             : 'Before the first year') +
         '</h2>'
+    const dk = darkInfo()
+    if (dk) {
+        h += '<p class="note"><b>' + dk + '</b></p>'
+    }
     h +=
         '<p class="lead">The name of the school is <b>' +
         repWord(s.rep).toLowerCase() +
