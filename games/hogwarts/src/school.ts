@@ -812,7 +812,7 @@ function freeTime(P?) {
         }
     }
     // Free time with things to do lifts the mood.
-    sch().joy = Math.min(1, sch().joy + (pitch ? 0.03 : 0.01))
+    sch().joy = Math.min(1, sch().joy + (pitch ? 0.06 : 0.02))
 }
 /* A Hogsmeade weekend: third-years and older go down to the village. */
 function hogsmeade(P?) {
@@ -985,7 +985,7 @@ function moodTick() {
         return
     }
     const sw = GV.S.res.sweets >= 1 ? 0.05 : 0
-    s.joy = Math.max(0, s.joy - 0.004)
+    s.joy = Math.max(0, s.joy - 0.0012)
     const bedOk = [0, 1, 2, 3].map((h?) => {
         const n = P.filter((u?) => u.house === h).length
         return n <= bedsFor(h) ? 1 : bedsFor(h) / n
@@ -1133,6 +1133,7 @@ function teacherStep(t?, dt?) {
 }
 
 /* ---------- hooks for other modules ---------- */
+GV.studentCount = studentCount
 GV.hurt = () => present().filter((u?) => u.hurt > 0).length
 GV.healOne = () => {
     const u = present()

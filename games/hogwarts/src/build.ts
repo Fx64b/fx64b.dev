@@ -6,6 +6,7 @@ import { adjWater, afford, compass, gain, pay, puff, toast } from './helpers'
 import { costOf } from './land'
 import { removeB, setTerr } from './lords'
 import { hallNeeds } from './school'
+import { castAt, isSpell } from './spells'
 import {
     addB,
     baseTerr,
@@ -257,6 +258,9 @@ export function tryPlace(t?, x?, y?, loud?) {
     }
     if (t === 'remove') {
         return removeAt(x, y, loud)
+    }
+    if (isSpell(t)) {
+        return castAt(t.slice(6), x, y, loud)
     }
     const d = DEF[t]
     if (d.tier > GV.keep.lvl) {

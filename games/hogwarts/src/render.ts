@@ -1102,6 +1102,7 @@ export function render() {
     if (
         ghostT &&
         !drawToolGhost(c, ghostT) &&
+        !GV.spellGhost?.(c, ghostT) &&
         GV.hover &&
         inMap(GV.hover[0], GV.hover[1])
     ) {

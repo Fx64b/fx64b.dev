@@ -136,7 +136,9 @@ export function workMul(u?) {
         1 +
         0.25 * GV.S.need.sat +
         (TOOL_JOB[u.role] && GV.S.tech.tools2 ? toolBonus() : 0) +
-        (HELP_JOB[u.role] ? GV.hufflepuffHelp || 0 : 0)
+        (HELP_JOB[u.role] ? GV.hufflepuffHelp || 0 : 0) +
+        // Herbivicus: the farm or greenhouse works twice as fast.
+        (u.job && u.job.boost > GV.S.t ? 1 : 0)
     )
 }
 /** Spare food the miller and brewer may use: they leave this much for the people. */
@@ -197,7 +199,12 @@ export function recipeOf(b?) {
         case 'paddock':
             return { inp: {}, out: { cores: 1 } }
         case 'kitchens':
-            return { inp: { food: 4, sup: 1 }, out: { meals: 6 }, keep: 1 }
+            return {
+                inp: { food: 4, sup: 1 },
+                out: { meals: 6 },
+                keep: 1,
+                cap: 30 + (GV.studentCount?.() || 0) * 2,
+            }
         case 'hospital':
             return GV.hurt && GV.hurt() > 0
                 ? { inp: { potions: 1 }, out: {}, heal: 1 }
@@ -212,6 +219,14 @@ export function recipeOf(b?) {
 }
 /** The first input that is missing, or ''. */
 function lackOf(b?, rc?) {
+    // A store that is full enough: stop making more.
+    if (rc.cap) {
+        for (const r in rc.out) {
+            if (GV.S.res[r] >= rc.cap) {
+                return 'full'
+            }
+        }
+    }
     for (const [r, n] of Object.entries<any>(rc.inp)) {
         const have = GV.S.res[r] - (rc.keep && r === 'food' ? foodReserve() : 0)
         if (have < n) {

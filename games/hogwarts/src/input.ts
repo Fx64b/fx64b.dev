@@ -419,6 +419,7 @@ export function ptrEnd(e?) {
                     was === GV.armed &&
                     was !== 'flag' &&
                     !PAINT(was) &&
+                    !GV.lift &&
                     !e.shiftKey
                 ) {
                     GV.armed = null

@@ -1422,6 +1422,10 @@ export function damageB(b?, dmg?, raw?, by?) {
             dmg *= 0.7
         }
         dmg *= wallDmgMul(b)
+        // Protego: a shielded building takes no damage.
+        if (b.shield > GV.S.t) {
+            dmg = 0
+        }
     }
     b.hp -= dmg
     if (!raw) {

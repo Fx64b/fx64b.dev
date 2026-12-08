@@ -89,6 +89,7 @@ import {
     schoolPennant,
     studentCount,
 } from './school'
+import { spellHud, spellText } from './spells'
 import { propSprite, sprite } from './sprites'
 import {
     addB,
@@ -338,6 +339,10 @@ $('#placingDone').addEventListener('click', () => {
     hud()
 })
 export function placingText() {
+    const st = spellText()
+    if (st) {
+        return st
+    }
     const tt = toolText()
     if (tt) {
         return tt
@@ -1541,6 +1546,7 @@ function portrait(box?, sel?) {
     }
 }
 export function hud() {
+    spellHud()
     if (!GV.S) {
         return
     }
@@ -1894,3 +1900,5 @@ export function restart() {
     hud()
     showBoons()
 }
+
+GV.hudNow = hud

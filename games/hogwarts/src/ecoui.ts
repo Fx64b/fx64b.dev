@@ -152,16 +152,18 @@ export function ecoInspect(b?) {
                     ? 'Choose something to study below.'
                     : lk === 'none'
                       ? 'Nobody is hurt. The healer waits.'
-                      : lk === 'sup'
-                        ? 'Waiting for supplies. Carters bring them up from Hogsmeade.'
-                        : lk === 'food' &&
-                            (b.t === 'mill' ||
-                                b.t === 'brewery' ||
-                                b.t === 'kitchens')
-                          ? 'Waiting for spare food: it leaves ' +
-                            foodReserve() +
-                            ' food in store for the people.'
-                          : 'Waiting for ' + lower(lk) + '.') +
+                      : lk === 'full'
+                        ? 'The store is full. Work starts again when it runs low.'
+                        : lk === 'sup'
+                          ? 'Waiting for supplies. Carters bring them up from Hogsmeade.'
+                          : lk === 'food' &&
+                              (b.t === 'mill' ||
+                                  b.t === 'brewery' ||
+                                  b.t === 'kitchens')
+                            ? 'Waiting for spare food: it leaves ' +
+                              foodReserve() +
+                              ' food in store for the people.'
+                            : 'Waiting for ' + lower(lk) + '.') +
             '</p>'
     }
     if (b.t === 'smith') {

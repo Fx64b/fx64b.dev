@@ -622,6 +622,33 @@ button.pill:hover {
     width: 16px;
     height: 16px;
 }
+#spells {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+}
+#spells .spell {
+    position: relative;
+    min-height: 26px;
+    padding: 2px 8px;
+    font-size: 12.5px;
+    font-style: italic;
+    white-space: nowrap;
+}
+#spells .spell.cooling {
+    opacity: 0.6;
+}
+#spells .spell .cd {
+    margin-left: 4px;
+    font-style: normal;
+    font-size: 11px;
+    opacity: 0.8;
+}
+#spells .spell[aria-pressed='true'] {
+    box-shadow: 0 0 0 2px #9cc8ff inset;
+}
 #cards {
     flex: 1;
     min-height: 0;

@@ -240,7 +240,11 @@ export function tick(dt?) {
         }
     }
     for (const e of GV.S.en.slice()) {
-        if (!e.dead) {
+        if (e.stun > 0) {
+            // Stunned by Stupefy: it stands still.
+            e.stun -= dt
+            e.moving = false
+        } else if (!e.dead) {
             moraleTick(e, dt)
             eUpdate(e, dt)
         }
