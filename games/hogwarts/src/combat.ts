@@ -4,8 +4,9 @@
  */
 import { DEF, N } from './config'
 import { toast } from './helpers'
-import { bAt, clampN, inMap, ownedT, reg, terrain } from './state'
+import { bAt, clampN, inMap, ownedT, terrain } from './state'
 import { GV } from './vars'
+import { hgt } from './world'
 
 /* Fighting units in buckets of 4 by 4 tiles, rebuilt once a tick, so a unit can ask
    who is near without looking at every unit on the map. */
@@ -142,17 +143,8 @@ export function shock(x?, y?, side?, fac?, amt?, r?) {
 export function highAt(x?, y?) {
     const tx = clampN(x),
         ty = clampN(y)
-    if (GV.regs[reg[tx + ty * N]].type === 'hills') {
-        return true
-    }
-    for (let j = -1; j <= 1; j++) {
-        for (let i = -1; i <= 1; i++) {
-            if (inMap(tx + i, ty + j) && terrain[tx + i + (ty + j) * N] === 2) {
-                return true
-            }
-        }
-    }
-    return false
+    // The castle plateau and the crag stand above the grounds.
+    return hgt[tx + ty * N] >= 2
 }
 export const inWood = (x?, y?) => terrain[clampN(x) + clampN(y) * N] === 1
 /* Every half second: look around, gain or lose heart, and break when it runs out. */

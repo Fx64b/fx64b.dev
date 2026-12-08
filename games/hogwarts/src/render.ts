@@ -43,10 +43,12 @@ import {
     tileI,
     wx,
     wy,
+    wy0,
 } from './state'
 import { drawReach, drawToolGhost } from './tools'
 import { GV } from './vars'
 import { drawWeather, fogHides } from './weather'
+import { ezAt, gez, hgt } from './world'
 
 GV.W = 0
 GV.H = 0
@@ -80,7 +82,12 @@ export function bParams(b?) {
         b.t === 'banner' ||
         b.t === 'outpost' ||
         b.t === 'camp' ||
-        b.t === 'brazier'
+        b.t === 'brazier' ||
+        b.t === 'gryff' ||
+        b.t === 'raven' ||
+        b.t === 'dada' ||
+        b.t === 'hospital' ||
+        b.t === 'beacon'
     ) {
         o.f = fr
     }
@@ -115,6 +122,19 @@ export function bParams(b?) {
                 : 0
         o.up = b.up ? 1 : 0
     }
+    if (b.t === 'viaduct') {
+        const vd = (x?, y?) =>
+            inMap(x, y) &&
+            ((bmap[x + y * N] && bmap[x + y * N].t === 'viaduct') ||
+                hgt[x + y * N] === 2)
+                ? 1
+                : 0
+        o.sw =
+            vd(b.x, b.y + 1) + vd(b.x, b.y - 1) >
+            vd(b.x + 1, b.y) + vd(b.x - 1, b.y)
+                ? 1
+                : 0
+    }
     return o
 }
 export function hpBar(c?, x?, y?, f?, w?) {
@@ -124,11 +144,13 @@ export function hpBar(c?, x?, y?, f?, w?) {
     c.fillRect(x - (w >> 1), y, Math.max(1, Math.round(w * Math.max(0, f))), 2)
 }
 export function diamondPath(c?, x?, y?, s?) {
+    // One height for the whole shape: that of its top tile.
+    const e = ezAt(x, y)
     c.beginPath()
-    c.moveTo(wx(x, y), wy(x, y) - 8)
-    c.lineTo(wx(x + s - 1, y) + 16, wy(x + s - 1, y))
-    c.lineTo(wx(x + s - 1, y + s - 1), wy(x + s - 1, y + s - 1) + 8)
-    c.lineTo(wx(x, y + s - 1) - 16, wy(x, y + s - 1))
+    c.moveTo(wx(x, y), wy0(x, y) - 8 - e)
+    c.lineTo(wx(x + s - 1, y) + 16, wy0(x + s - 1, y) - e)
+    c.lineTo(wx(x + s - 1, y + s - 1), wy0(x + s - 1, y + s - 1) + 8 - e)
+    c.lineTo(wx(x, y + s - 1) - 16, wy0(x, y + s - 1) - e)
     c.closePath()
 }
 export function ring(c?, gx?, gy?, r?) {
@@ -219,6 +241,40 @@ export function drawSiegeWork(c?, b?) {
     }
 }
 export const TOPH = {
+    gryff: 75,
+    raven: 80,
+    astro: 85,
+    owlery: 50,
+    divin: 36,
+    library: 40,
+    dada: 30,
+    hospital: 30,
+    kitchens: 22,
+    staff: 24,
+    charms: 22,
+    transfig: 22,
+    history: 22,
+    potions: 14,
+    grand: 30,
+    ror: 18,
+    station: 22,
+    scriv: 28,
+    wandmaker: 26,
+    honeydukes: 26,
+    hogshead: 26,
+    carter: 14,
+    huff: 14,
+    slyth: 20,
+    greenhouse: 14,
+    hut: 18,
+    boathouse: 16,
+    pitch: 30,
+    knight: 22,
+    willow: 24,
+    beacon: 16,
+    ward: 12,
+    viaduct: 14,
+    stairs: 10,
     keep: 70,
     house: 26,
     shouse: 26,
@@ -647,10 +703,10 @@ export function render() {
         c.lineWidth = 1 / GV.K
         c.beginPath()
         for (let i = 0; i <= N; i++) {
-            c.moveTo(wx(i, 0), wy(i, 0) - 8)
-            c.lineTo(wx(i, N), wy(i, N) - 8)
-            c.moveTo(wx(0, i), wy(0, i) - 8)
-            c.lineTo(wx(N, i), wy(N, i) - 8)
+            c.moveTo(wx(i, 0), wy0(i, 0) - 8)
+            c.lineTo(wx(i, N), wy0(i, N) - 8)
+            c.moveTo(wx(0, i), wy0(0, i) - 8)
+            c.lineTo(wx(N, i), wy0(N, i) - 8)
         }
         c.stroke()
     }
@@ -864,11 +920,28 @@ export function render() {
             if (b.hit > 0) {
                 c.globalAlpha = 0.6
             }
+            if (b.t === 'viaduct' && part === sp.parts[0]) {
+                // A stone pier from the deck down to the ground below.
+                const px = wx(b.x, b.y),
+                    top = wy(b.x, b.y) + 6,
+                    bot = wy0(b.x, b.y) - gez[b.x + b.y * N] + 5
+                if (bot > top) {
+                    c.fillStyle = '#8f8b82'
+                    c.fillRect(px - 5, top, 5, bot - top)
+                    c.fillStyle = '#6c6962'
+                    c.fillRect(px, top, 5, bot - top)
+                    c.fillStyle = '#4c4a45'
+                    c.fillRect(px - 5, bot - 1.5, 10, 1.5)
+                }
+            }
             blit(
                 c,
                 part.cv,
                 wx(b.x, b.y) - sp.ox / R,
-                wy(b.x, b.y) - sp.oy / R - Math.round(b.drop * b.drop * 36) / 2
+                wy(b.x, b.y) -
+                    sp.oy / R -
+                    Math.round(b.drop * b.drop * 36) / 2 +
+                    (b.t === 'viaduct' ? 11 : 0)
             )
             c.globalAlpha = 1
             if (b.stw > 0 || b.dig > 0) {

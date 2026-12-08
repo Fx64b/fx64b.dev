@@ -2,8 +2,9 @@ import { DEF, FCOL, GH, GW, N, OX, OY } from './config'
 import { paintGround as paintPure, setPaintData } from './groundpaint'
 import { vnoise } from './noise'
 import { R, toCanvas } from './sprites'
-import { bmap, fcol, inMap, pathMap, reg, terrain, wx, wy } from './state'
+import { bmap, fcol, inMap, pathMap, reg, terrain, wx, wy, wy0 } from './state'
 import { GV } from './vars'
+import { gez } from './world'
 
 /* The ground and the fog are cached in square chunks that are painted when they
    first come into view, so a large map does not need one huge canvas. */
@@ -39,6 +40,7 @@ function liveData() {
         pathMap,
         link: (i?) => pathLink(i % N, (i / N) | 0),
         moat: (i?) => GV.S.tmod[i] === 3,
+        ez: gez,
     }
 }
 /* Paint one rectangle of ground pixels on the main thread, tinted. */
@@ -128,6 +130,7 @@ function snapshot() {
         pathMap: pathMap.slice(),
         link,
         moat,
+        ez: gez.slice(),
     }
 }
 function jobDone(m?) {
@@ -292,8 +295,8 @@ export function staleGround(x0?, y0?, x1?, y1?) {
     }
     const px0 = (wx(x0, y1) - 40) * R,
         px1 = (wx(x1, y0) + 40) * R,
-        py0 = (wy(x0, y0) - 24) * R,
-        py1 = (wy(x1, y1) + 24) * R
+        py0 = (wy0(x0, y0) - 24 - 56) * R,
+        py1 = (wy0(x1, y1) + 24) * R
     stamp(px0, py0, px1, py1, true)
     for (const [k, ch] of GV.gcv) {
         const i = k % CW,
@@ -365,10 +368,11 @@ export function groundTileChanged(x?, y?) {
     if (!GV.gcv) {
         return
     }
+    // The tile may be raised, with a face below it: repaint down to level 0.
     const x0 = Math.floor(wx(x, y) * R - 36),
         y0 = Math.floor(wy(x, y) * R - 20),
         w = 72,
-        h = 40
+        h = 40 + 56 * R
     // A half-painted chunk here starts over, so it shows the change.
     dropPend(x0, y0, x0 + w, y0 + h)
     stamp(x0, y0, x0 + w, y0 + h)

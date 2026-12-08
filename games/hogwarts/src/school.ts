@@ -11,9 +11,9 @@ import { DAYLEN, DEF, N } from './config'
 import { freeNear, gain, puff, toast } from './helpers'
 import { door, frontTile, walkCost } from './path'
 import { follow, goTo, spawnVillager } from './people'
-import { terrain } from './state'
+import { bAt, bmap, terrain } from './state'
 import { GV } from './vars'
-import { STX, STY } from './world'
+import { STX, STY, Z_CASTLE, zone } from './world'
 
 /* ---------- the houses ---------- */
 export const HOUSES = [
@@ -198,8 +198,18 @@ function newStudent(house?, yr?) {
         robes: true,
     }
 }
+/* Students and teachers walk through the castle's halls: a castle building
+   of yours is a way through for them, not a wall. */
+const hallCost = (i?) => {
+    const b = bmap[i]
+    if (b && b.o === 0 && zone[i] === Z_CASTLE) {
+        return 1.3
+    }
+    return walkCost(i)
+}
 /* The tile in front of a building, and the point at its door. */
 function walkTo(u?, b?, cost?) {
+    cost = cost || hallCost
     if (!b || b.dead) {
         return false
     }
@@ -220,7 +230,7 @@ function walkTo(u?, b?, cost?) {
     return true
 }
 /* Boats: first-years cross the lake. Water costs no more than grass. */
-const boatCost = (i?) => (terrain[i] === 3 ? 1 : walkCost(i))
+const boatCost = (i?) => (terrain[i] === 3 ? 1 : hallCost(i))
 /* A spot to stand near a building or point when there is nothing to do. */
 function strollTo(u?, x?, y?, r?) {
     const t = freeNear(x, y, r || 3)
@@ -229,7 +239,8 @@ function strollTo(u?, x?, y?, r?) {
         t[0],
         t[1],
         t[0] + (Math.random() - 0.5) * 0.6,
-        t[1] + (Math.random() - 0.5) * 0.6
+        t[1] + (Math.random() - 0.5) * 0.6,
+        hallCost
     )
 }
 /** Send someone to a building after a short wait, so not all leave at once. */
@@ -954,6 +965,7 @@ export function schoolTick(dt?) {
         newSlot(SLOTS[k][1], k)
     }
     houseHelp()
+    stairsTick()
     // Happiness drifts towards what the school gives.
     if ((s.hapCd = (s.hapCd || 0) - dt) <= 0) {
         s.hapCd = 2
@@ -974,6 +986,36 @@ export function schoolTick(dt?) {
         s.tCd = 5
         if (c.part < 3) {
             assignTeachers()
+        }
+    }
+}
+/* The Grand Staircase moves now and then. Finite holds it still for a minute. */
+function stairsTick() {
+    const t = GV.S.t
+    for (const b of GV.S.b) {
+        if (b.t !== 'grand' || b.o !== 0 || b.dead) {
+            continue
+        }
+        if (b.still > t) {
+            b.moving = false
+            continue
+        }
+        if (!b.nextMove) {
+            b.nextMove = t + 30 + Math.random() * 30
+        }
+        if (b.moving && t > b.moveEnd) {
+            b.moving = false
+            b.nextMove = t + 35 + Math.random() * 30
+        } else if (!b.moving && t > b.nextMove) {
+            b.moving = true
+            b.moveEnd = t + 8
+            puff(b.cx, b.cy, 6, '#b8b2a4')
+            if (!sch().stairsTold) {
+                sch().stairsTold = true
+                toast(
+                    'The staircases are moving. Students on them wait and come late. Tap the staircase with Finite to hold it still.'
+                )
+            }
         }
     }
 }
@@ -1013,6 +1055,13 @@ function studentStep(u?, dt?) {
         }
     }
     if (u.path) {
+        // On a Grand Staircase that is moving: wait until it stops.
+        const st = bAt(Math.round(u.x), Math.round(u.y))
+        if (st && st.t === 'grand' && st.moving) {
+            u.moving = false
+            u.stuck = (u.stuck || 0) + dt
+            return
+        }
         follow(u, dt, u.task === 'arrive' && !u.boat ? 2.2 : 1.7)
         return
     }

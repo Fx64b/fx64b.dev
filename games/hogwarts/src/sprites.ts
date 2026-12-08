@@ -1,6 +1,7 @@
 import { DEF, FCOL } from './config'
 import { C, grade, hsh, tw, vnoise } from './noise'
 import { ecoRecipe } from './sprites-eco'
+import { hpRecipe, hpUnit } from './sprites-hp'
 import { GV } from './vars'
 
 export const R = 2,
@@ -9,26 +10,46 @@ export const LL = 0.95,
     LR = 0.72,
     LT = 1.12
 GV.cur = null
-export function Sp(size?) {
-    const w = (size === 2 ? 76 : 40) * R,
-        h = (size === 2 ? 112 : 72) * R
+/* Sprite canvases. size is the footprint in tiles (1, 2 or 4). tall adds
+   headroom above for towers whose spires rise past the usual canvas; the
+   origin moves down with it, so the sprite still lines up with its tile. */
+export const TALL = 40
+export function Sp(size?, tall?) {
+    const T = tall ? TALL : 0,
+        w = (size === 4 ? 140 : size === 2 ? 76 : 40) * R,
+        h = (size === 4 ? 124 : size === 2 ? 112 : 72) * R + T * R
     return (GV.cur = {
         w,
         h,
         ox: w / 2,
-        oy: (size === 2 ? 74 : 58) * R,
+        oy: (size === 4 ? 54 : size === 2 ? 74 : 58) * R + T * R,
         size,
         swap: false,
         snow: false,
+        // Lean: each point moves by its height times (lx, ly), for crooked
+        // Hogsmeade houses. Set by a recipe and cleared when it is done.
+        lx: 0,
+        ly: 0,
         px: new Uint8ClampedArray(w * h * 4),
         zb: new Float32Array(w * h).fill(-1e9),
         fl: new Uint8Array(w * h),
         tid: new Uint8Array(w * h),
     })
 }
+/* Which tile of a big footprint a point belongs to: column + row * size. */
+export function tileOf(X?, Y?) {
+    const n = GV.cur.size,
+        tx = Math.min(n - 1, Math.max(0, Math.floor((X + 8) / 16))),
+        ty = Math.min(n - 1, Math.max(0, Math.floor((Y + 8) / 16)))
+    return tx + ty * n
+}
 export function plot(X?, Y?, Z?, c?, l?, bias?) {
     if (c < 0 || Z < -0.05) {
         return
+    }
+    if (GV.cur.lx || GV.cur.ly) {
+        X += Z * GV.cur.lx
+        Y += Z * GV.cur.ly
     }
     if (GV.cur.swap) {
         const t = X
@@ -81,8 +102,8 @@ export function plot(X?, Y?, Z?, c?, l?, bias?) {
     GV.cur.px[j + 3] = 255
     GV.cur.fl[i] =
         GV.cur.size === 1 && (Math.abs(X) > 7.4 || Math.abs(Y) > 7.4) ? 1 : 0
-    if (GV.cur.size === 2) {
-        GV.cur.tid[i] = (X >= 8 ? 1 : 0) + (Y >= 8 ? 2 : 0)
+    if (GV.cur.size > 1) {
+        GV.cur.tid[i] = tileOf(X, Y)
     }
 }
 export function surf(p?, du?, dv?, nu?, nv?, tex?, light?, bias?) {
@@ -565,8 +586,8 @@ export function shadow(x0?, y0?, x1?, y1?) {
             GV.cur.px[i * 4 + 1] = 18
             GV.cur.px[i * 4 + 2] = 26
             GV.cur.px[i * 4 + 3] = edge ? 50 : 88
-            if (GV.cur.size === 2) {
-                GV.cur.tid[i] = (X >= 8 ? 1 : 0) + (Y >= 8 ? 2 : 0)
+            if (GV.cur.size > 1) {
+                GV.cur.tid[i] = tileOf(X, Y)
             }
         }
     }
@@ -684,8 +705,9 @@ export function finish() {
             parts: [{ cv: toCanvas(w, h, px), dx: 0, dy: 0 }],
         }
     }
-    const parts = []
-    for (let k = 0; k < 4; k++) {
+    const parts = [],
+        n = s.size
+    for (let k = 0; k < n * n; k++) {
         const p = new Uint8ClampedArray(w * h * 4)
         let any = false
         for (let i = 0; i < w * h; i++) {
@@ -698,7 +720,7 @@ export function finish() {
             }
         }
         if (any) {
-            parts.push({ cv: toCanvas(w, h, p), dx: k & 1, dy: k >> 1 })
+            parts.push({ cv: toCanvas(w, h, p), dx: k % n, dy: (k / n) | 0 })
         }
     }
     return { ox: s.ox, oy: s.oy, parts, full: toCanvas(w, h, px) }
@@ -962,104 +984,12 @@ export function recipe(t?, o?) {
     const f = o.f || 0,
         m = o.m || 0,
         FC = FCOL[o.c || 0]
+    // The Hogwarts kit draws its own buildings, and the castle look of the
+    // Great Hall ('keep'), wings ('wall'), towers and archways ('gate').
+    if (hpRecipe(t, o)) {
+        return
+    }
     switch (t) {
-        case 'keep': {
-            const tier = o.tier || 1
-            shadow(-7, -7, 23, 23)
-            if (tier === 1) {
-                const b = box(-5, -5, 21, 21, 0, 9, logs)
-                b.L(10, 0, 6, 7, TX.door(6, 7))
-                b.L(3, 4, 3, 3, TX.win(1))
-                b.L(20, 4, 3, 3, TX.win(1))
-                b.R(5, 4, 3, 3, TX.win(1))
-                b.R(17, 4, 3, 3, TX.win(1))
-                gable(
-                    -6.5,
-                    -6.5,
-                    22.5,
-                    22.5,
-                    8.5,
-                    11,
-                    TX.thatch(C.thatch, 6),
-                    TX.plank(C.woodD, 7),
-                    'x',
-                    1.5
-                )
-                box(12, -4, 18, 2, 9, 24, plank)
-                pyramid(11, -5, 19, 3, 24, 6, TX.thatch(C.thatch, 8))
-                flag(15, -1, 30, 9, FC, f, C.gold)
-            } else {
-                const H = tier === 2 ? 16 : 19,
-                    TH = tier === 2 ? 14 : 20,
-                    TR = tier === 2 ? 21 : 26
-                const b = box(-6, -6, 22, 22, 0, H, st, stTop)
-                b.L(11, 0, 6, 9, TX.door(6, 9))
-                b.L(4, 7, 1, 4, TX.flat(C.dark))
-                b.L(23, 7, 1, 4, TX.flat(C.dark))
-                b.R(5, 7, 1, 4, TX.flat(C.dark))
-                b.R(22, 7, 1, 4, TX.flat(C.dark))
-                b.L(18.5, 6, 3, 7, (u?, v?) =>
-                    v === 0 && u !== 1
-                        ? -1
-                        : u === 1 && v > 2 && v < 5
-                          ? C.gold
-                          : FC
-                )
-                b.R(12, 6, 3, 7, (u?, v?) =>
-                    v === 0 && u !== 1
-                        ? -1
-                        : u === 1 && v > 2 && v < 5
-                          ? C.gold
-                          : FC
-                )
-                crenRect(-6, -6, 22, 22, H, st)
-                for (const [cx, cy] of [
-                    [-5, -5],
-                    [21, -5],
-                    [-5, 21],
-                    [21, 21],
-                ]) {
-                    cyl(cx, cy, 3.6, 0, TR, st, stTop)
-                    cyl(cx, cy, 4.3, TR, TR + 2, st2, stTop)
-                    if (tier === 3) {
-                        cone(cx, cy, 4.8, TR + 2, 8, TX.shingle(FC, 9))
-                    } else {
-                        for (let k = 0; k < 6; k++) {
-                            const a = k * 1.047
-                            box(
-                                cx + 3.4 * Math.cos(a) - 0.8,
-                                cy + 3.4 * Math.sin(a) - 0.8,
-                                cx + 3.4 * Math.cos(a) + 0.8,
-                                cy + 3.4 * Math.sin(a) + 0.8,
-                                TR + 2,
-                                TR + 4,
-                                st
-                            )
-                        }
-                    }
-                }
-                const tb = box(1.5, 1.5, 14.5, 14.5, H, H + TH, st, stTop)
-                tb.L(3, 4, 3, 4, TX.win(1))
-                tb.L(8, 4, 3, 4, TX.win(1))
-                tb.R(5, 4, 3, 4, TX.win(1))
-                if (tier === 3) {
-                    tb.L(5.5, 12, 3, 4, TX.win(1))
-                    tb.R(5, 12, 3, 4, TX.win(1))
-                }
-                box(0.5, 0.5, 15.5, 15.5, H + TH, H + TH + 2, st2, stTop)
-                pyramid(
-                    1,
-                    1,
-                    15,
-                    15,
-                    H + TH + 2,
-                    tier === 2 ? 9 : 12,
-                    TX.shingle(FC, 10)
-                )
-                flag(8, 8, H + TH + 2 + (tier === 2 ? 9 : 12), 9, FC, f, C.gold)
-            }
-            break
-        }
         case 'shouse':
         case 'house': {
             const v = t === 'shouse' ? 2 : (o.v || 0) % 2
@@ -1657,48 +1587,6 @@ export function recipe(t?, o?) {
             }
             break
         }
-        case 'wall': {
-            const H = 12
-            if (!m) {
-                box(-4, -4, 4, 4, 0, H, st, stTop)
-                crenRect(-4, -4, 4, 4, H, st)
-                break
-            }
-            const a = wallArms(m, H, st, stTop, 3)
-            box(-3, -3, 3, 3, 0, H, st, stTop)
-            if (!(m & 8)) {
-                a.mx(-3, 3, -3)
-            }
-            if (!(m & 4)) {
-                a.mx(-3, 3, 1.8)
-            }
-            if (!(m & 2)) {
-                a.my(-3, 3, -3)
-            }
-            if (!(m & 1)) {
-                a.my(-3, 3, 1.8)
-            }
-            break
-        }
-        case 'tower': {
-            shadow(-6, -6, 6, 6)
-            wallArms(m, 12, st, stTop, 4.5)
-            cyl(0, 0, 5.6, 0, 19, st, stTop)
-            cyl(0, 0, 6.5, 19, 21, st2, stTop)
-            for (let k = 0; k < 8; k++) {
-                const a = k * 0.7854 + 0.39,
-                    x = 5.5 * Math.cos(a),
-                    y = 5.5 * Math.sin(a)
-                box(x - 0.9, y - 0.9, x + 0.9, y + 0.9, 21, 23.5, st)
-            }
-            for (let z = 9; z < 13; z += SS) {
-                plot(0, 5.7, z, C.dark, 1, 0.5)
-                plot(5.7, 0, z, C.dark, 1, 0.5)
-                plot(4, 4, z + 5, C.dark, 1, 0.5)
-            }
-            flag(0, 0, 21, 10, FC, f, C.gold)
-            break
-        }
         case 'watch': {
             shadow(-5, -5, 5, 5)
             const leg = TX.flat(C.woodD)
@@ -1737,59 +1625,6 @@ export function recipe(t?, o?) {
                 box(x - 0.4, y - 0.4, x + 0.4, y + 0.4, 17, 21, leg)
             }
             pyramid(-6.5, -6.5, 6.5, 6.5, 21, 6, TX.thatch(C.thatch, 49))
-            break
-        }
-        case 'gate': {
-            GV.cur.swap = !!o.sw
-            shadow(-8, -4, 8, 4)
-            surf(
-                [-3, -4, 0],
-                [1, 0, 0],
-                [0, 1, 0],
-                6,
-                8,
-                TX.speck(0xa98f62, 50),
-                0.8
-            )
-            box(-8, -4.5, -3, 4.5, 0, 16, st, stTop)
-            box(3, -4.5, 8, 4.5, 0, 16, st, stTop)
-            box(-3, -4.5, 3, 4.5, 10, 16, st, stTop)
-            surf(
-                [-3, 3.2, 0],
-                [1, 0, 0],
-                [0, 0, 1],
-                6,
-                10,
-                o.op
-                    ? (u?, v?) =>
-                          v === 9 && (u === 0 || u === 5)
-                              ? tw(C.stone, 0.7)
-                              : v >= 8
-                                ? u % 2
-                                    ? 0x3a3f45
-                                    : 0x565c66
-                                : 0x16141c
-                    : (u?, v?) =>
-                          v === 9 && (u === 0 || u === 5)
-                              ? tw(C.stone, 0.7)
-                              : v === 3 || v === 7
-                                ? 0x3a3f45
-                                : tw(C.woodD, u % 2 ? 1 : 0.78),
-                LL,
-                0.2
-            )
-            surf(
-                [-1, 4.55, 11.5],
-                [1, 0, 0],
-                [0, 0, 1],
-                2,
-                3,
-                (u?, v?) => (v === 0 ? C.gold : FC),
-                LL,
-                0.5
-            )
-            crenRect(-8, -4.5, 8, 4.5, 16, st)
-            GV.cur.swap = false
             break
         }
         case 'bridge': {
@@ -2591,7 +2426,7 @@ export function sprite(t?, o?) {
         (o.c || 0)
     let s = sprCache.get(key)
     if (!s) {
-        Sp((DEF[t] && DEF[t].size) || 1)
+        Sp((DEF[t] && DEF[t].size) || 1, DEF[t] && DEF[t].tall)
         GV.cur.snow = !!o.sn
         recipe(t, o)
         s = finish()
@@ -2645,12 +2480,47 @@ export const UP = {
     hunter: { tunic: 0x4e5e32, legs: 0x3e3a2c, hat: 0x3a4a26 },
     pilgrim: { tunic: 0x7a6a56, legs: 0x4a4036, hat: 0x5e5040 },
     minstrel: { tunic: 0xb0402e, legs: 0x3a5a7a, hat: 0x2e5a3a },
+    // Hogwarts. Students and duellists wear black robes; their house colour
+    // (vr % 4: 0 scarlet, 1 yellow, 2 blue, 3 green) shows on the scarf and tie.
+    student: { tunic: 0x27262e, legs: 0x2a2a30, hat: 0x27262e },
+    duellist: { tunic: 0x27262e, legs: 0x2a2a30, hat: 0x27262e },
+    teacher: { tunic: 0x3a2c4c, legs: 0x2a2232, hat: 0x302642 },
+    elf: { tunic: 0xd8d0bc, legs: 0xb4bea0, hat: 0xd8d0bc },
+    gamekeeper: { tunic: 0x5e4630, legs: 0x3e3226, hat: 0x2a1e16 },
+    carter: { tunic: 0x7a5a3a, legs: 0x4a3e30, hat: 0x4a3a2a },
+    scribe: { tunic: 0x4a3a5a, legs: 0x2e2e40, hat: 0x3a2e4a },
+    wandwright: { tunic: 0x6a6070, legs: 0x3a3440, hat: 0xc8c4bc },
+    confectioner: { tunic: 0xd86a9a, legs: 0x4a3a44, hat: 0xf6eef0 },
+    potioneer: { tunic: 0x2e3e34, legs: 0x22281f, hat: 0x26302a },
+    healer: { tunic: 0xe6e2d8, legs: 0x5a5a62, hat: 0xf4f2ec },
+    gardener: { tunic: 0x6a7a3a, legs: 0x4a3e30, hat: 0x8a6a3a },
+    keeper: { tunic: 0x6a5032, legs: 0x3e3226, hat: 0x5a4a30 },
+    order: { tunic: 0x6e6e74, legs: 0x3a3a40, hat: 0x7a7a82 },
+    deatheater: { tunic: 0x1c1a20, legs: 0x141218, hat: 0x1c1a20 },
 }
 /* New people wear the headgear and carry the tools of an existing look. */
 export const ALIAS = {
     hunter: 'archer',
     pilgrim: 'shepherd',
     minstrel: 'merchant',
+    scribe: 'scholar',
+    gardener: 'farmer',
+    keeper: 'shepherd',
+    duellist: 'student',
+}
+/* House colours for students: main and second. */
+const HSE = [0xa8261e, 0xe2b02a, 0x2a4c96, 0x24704a],
+    HSE2 = [0xe0b440, 0x24201c, 0xb4793a, 0xc4ccd4]
+/* Roles in long robes: the robe hangs down over the legs. */
+const ROBE = {
+    student: 1,
+    duellist: 1,
+    teacher: 1,
+    order: 1,
+    deatheater: 1,
+    potioneer: 1,
+    healer: 1,
+    wandwright: 1,
 }
 export const HAIR = [0x2a1e16, 0x5a3a22, 0x8a4a26, 0xa88a52, 0x6e6a64],
     SKIN = [0xd6aa82, 0xc4946a, 0x9c6e4a, 0xe0b894, 0xb88460]
@@ -2662,11 +2532,18 @@ export function unitSprite(role?, frame?, flip?, fac?, vr?) {
     if (cv) {
         return cv
     }
+    const cr = hpUnit(role, frame, vr)
+    if (cr) {
+        cv = unitFinish(cr.px, cr.w, cr.h, flip)
+        unitCache.set(key, cv)
+        return cv
+    }
     const mounted = role === 'knight' || role === 'scout',
-        big = role === 'brute' || role === 'hero'
+        big = role === 'brute' || role === 'hero' || role === 'gamekeeper',
+        small = role === 'elf'
     const w = mounted ? 40 : big ? 30 : 24,
         h = mounted ? 38 : big ? 37 : 31,
-        P0 = UP[role]
+        P0 = UP[role] || UP.idle
     const civ = !(
         role in
         {
@@ -2688,24 +2565,28 @@ export function unitSprite(role?, frame?, flip?, fac?, vr?) {
     )
     const P = civ
         ? Object.assign({}, P0, {
-              tunic: tw(P0.tunic, [1, 0.9, 1.08, 0.95, 1.03][vr]),
+              tunic: tw(P0.tunic, [1, 0.9, 1.08, 0.95, 1.03][vr % 5]),
           })
         : P0
-    const trim = fac
-        ? FCOL[fac]
-        : role in
-            {
-                sword: 1,
-                pike: 1,
-                archer: 1,
-                captain: 1,
-                knight: 1,
-                shield: 1,
-                xbow: 1,
-                eng: 1,
-            }
-          ? FCOL[0]
-          : tw(P.tunic, 0.7)
+    const house = vr % 4,
+        student = role === 'student' || role === 'duellist'
+    const trim = student
+        ? HSE[house]
+        : fac
+          ? FCOL[fac]
+          : role in
+              {
+                  sword: 1,
+                  pike: 1,
+                  archer: 1,
+                  captain: 1,
+                  knight: 1,
+                  shield: 1,
+                  xbow: 1,
+                  eng: 1,
+              }
+            ? FCOL[0]
+            : tw(P.tunic, 0.7)
     const px = new Uint8ClampedArray(w * h * 4)
     const set = (x?, y?, c?) => {
         if (x < 0 || y < 0 || x >= w || y >= h || c < 0) {
@@ -2734,7 +2615,7 @@ export function unitSprite(role?, frame?, flip?, fac?, vr?) {
             )
         }
     }
-    const skin = SKIN[vr % 5],
+    const skin = small ? 0xb4c0a0 : SKIN[vr % 5],
         skinD = tw(skin, 0.82),
         skinL = tw(skin, 1.1),
         hair = HAIR[(vr * 3 + role.length) % 5],
@@ -2853,11 +2734,11 @@ export function unitSprite(role?, frame?, flip?, fac?, vr?) {
         cx = 18
         fy = by0 + 4
     }
-    const tW = big ? 10 : 7,
-        tH = big ? 11 : 9,
-        lH = mounted ? 0 : big ? 7 : 6,
-        hS = big ? 7 : 5,
-        aW = big ? 3 : 2
+    const tW = big ? 10 : small ? 6 : 7,
+        tH = big ? 11 : small ? 6 : 9,
+        lH = mounted ? 0 : big ? 7 : small ? 4 : 6,
+        hS = big ? 7 : small ? 6 : 5,
+        aW = big ? 3 : small ? 1 : 2
     const ty1 = fy - lH,
         ty0 = ty1 - tH,
         tx0 = cx - (tW >> 1),
@@ -2918,6 +2799,29 @@ export function unitSprite(role?, frame?, flip?, fac?, vr?) {
     } else {
         R(tx0 + 1, ty1, 2, 4, P.legs)
         R(tx0 + 1, ty1 + 3, 3, 2, boot)
+    }
+    if (ROBE[role] && !mounted) {
+        // The robe falls to the ankles and swings with the step.
+        for (let y = ty1 + 1; y < fy - 2; y++) {
+            const sp = ((y - ty1) / 3) | 0
+            for (
+                let x = tx0 - sp + (frame ? 1 : 0);
+                x <= tx1 + sp - (frame ? 0 : 1);
+                x++
+            ) {
+                set(
+                    x,
+                    y,
+                    x >= tx1 + sp - 2
+                        ? tw(P.tunic, 0.72)
+                        : x === tx0 - sp
+                          ? tw(P.tunic, 1.1)
+                          : (x + y) % 5 === 0
+                            ? tw(P.tunic, 0.86)
+                            : P.tunic
+                )
+            }
+        }
     }
     const mail = role in { sword: 1, captain: 1, knight: 1, shield: 1, hero: 1 }
     for (let y = ty0; y <= ty1; y++) {
@@ -3402,7 +3306,186 @@ export function unitSprite(role?, frame?, flip?, fac?, vr?) {
             }
             break
         }
+        case 'student': {
+            hairTop(hair)
+            // A striped scarf and a tie in the house colours.
+            const t2 = HSE2[house]
+            for (let x = tx0 - 1; x <= tx1 + 1; x++) {
+                set(x, ty0, x & 1 ? trim : t2)
+            }
+            set(tx0 - 1, ty0 + 1, trim)
+            set(tx0 - 1, ty0 + 2, t2)
+            R(cx - 1, ty0 + 1, 1, by - ty0 - 1, trim)
+            set(cx - 1, ty0 + 2, t2)
+            R(tx0, ty1 - 1, tW, 2, P.tunic)
+            set(tx0 + 1, ty0 + 2, trim)
+            if (role === 'duellist') {
+                // A wand raised, with a spark at its tip.
+                line(rx - 1, hy, rx + 3, hy0 - 1, 0x5a3a22)
+                const sc = frame ? 0xfff0a0 : 0xa0e0ff
+                set(rx + 4, hy0 - 2, 0xffffff)
+                set(rx + 5, hy0 - 2, sc)
+                set(rx + 4, hy0 - 3, sc)
+                set(rx + 3, hy0 - 2, sc)
+                set(rx + 4, hy0 - 1, sc)
+            } else {
+                R(tx0 - 3, by - 1, 3, 4, [0x7a2a24, 0x2a4a6a, 0x3a5a2a][vr % 3])
+                R(tx0 - 3, by - 1, 3, 1, 0xe8dcc0)
+            }
+            break
+        }
+        case 'teacher': {
+            if (vr % 2) {
+                // A long grey beard.
+                R(hx0 + 1, hy0 + 3, hS - 1, 3, 0xb8b4ac)
+                R(hx0 + 2, hy0 + 6, hS - 2, 3, 0xa8a49c)
+            }
+            hairTop(vr % 2 ? 0x9a968e : hair)
+            R(hx0 - 2, hy0 - 1, hS + 4, 1, tw(P.hat, 0.8))
+            for (let k = 0; k < 6; k++) {
+                R(
+                    hx0 + (k >> 1),
+                    hy0 - 2 - k,
+                    Math.max(1, hS - k),
+                    1,
+                    tw(P.hat, 1 + k * 0.03)
+                )
+            }
+            set(hx0 + 4, hy0 - 8, P.hat)
+            set(hx0 + 5, hy0 - 8, tw(P.hat, 0.8))
+            R(hx0, hy0 - 2, hS, 1, C.gold)
+            R(tx0, ty1 - 1, tW, 2, P.tunic)
+            line(rx - 1, hy, rx + 2, hy - 4, 0x4a3020)
+            set(rx + 3, hy - 5, 0xe8e0c8)
+            break
+        }
+        case 'elf': {
+            // Bald, with big bat ears and big green eyes; a tea-towel tied
+            // over one shoulder.
+            for (let x = hx0; x < hx0 + hS; x++) {
+                set(x, hy0 - 1, x === hx0 + hS - 1 ? skinD : skin)
+            }
+            line(hx0 - 1, hy0 + 1, hx0 - 3, hy0 - 1, skin)
+            set(hx0 - 2, hy0 + 1, skinD)
+            line(hx0 + hS, hy0 + 1, hx0 + hS + 2, hy0 - 1, skinD)
+            set(hx0 + hS + 1, hy0 + 1, skinD)
+            R(hx0 + hS - 4, hy0 + 2, 2, 2, 0xe8f0e0)
+            set(hx0 + hS - 3, hy0 + 2, 0x2a6a3a)
+            R(hx0 + hS - 2, hy0 + 2, 1, 2, 0xe8f0e0)
+            set(hx0 + hS - 1, hy0 + 3, 0x2a6a3a)
+            line(tx0, ty0, tx1, ty1, tw(P.tunic, 0.8))
+            for (let y = ty0; y <= ty1; y += 2) {
+                set(tx0 + 1, y, 0xb8402e)
+            }
+            R(tx0, ty1, tW, 1, tw(P.tunic, 0.75))
+            break
+        }
+        case 'gamekeeper': {
+            // A huge man: wild dark hair, a beard down to his chest, a long
+            // moleskin coat and a pink umbrella.
+            const hc = 0x2a1e16,
+                bd = 0x3a2a1e
+            R(hx0 - 2, hy0 - 3, hS + 3, 3, hc)
+            for (let x = hx0 - 2; x < hx0 + hS + 1; x += 2) {
+                set(x, hy0 - 4, hc)
+            }
+            R(hx0 - 2, hy0, 3, hS + 2, hc)
+            set(hx0 + 1, hy0, hc)
+            // The face shows between the hair and the beard.
+            R(hx0 + 1, hy0 + 4, hS, 3, bd)
+            R(hx0 + 2, ty0, hS - 1, 4, bd)
+            set(hx0 + hS, hy0 + 4, tw(bd, 0.8))
+            for (let x = hx0 + 2; x < hx0 + hS + 1; x += 2) {
+                set(x, hy0 + 5, tw(bd, 1.25))
+            }
+            set(hx0 + hS - 3, hy0 + 2, 0x101010)
+            set(hx0 + hS - 1, hy0 + 2, 0x101010)
+            R(hx0 + hS - 4, hy0 + 1, 4, 1, hc)
+            R(tx0 - 1, ty1 - 1, tW + 2, 3, P.tunic)
+            R(tx0 + 1, by + 2, 2, 2, tw(P.tunic, 0.8))
+            R(tx1 - 3, by + 2, 2, 2, tw(P.tunic, 0.8))
+            line(rx, hy + 1, rx, hy0 - 2, 0xd86a9a)
+            R(rx - 2, hy0 - 3, 5, 1, 0xe88aaa)
+            break
+        }
+        case 'carter': {
+            hairTop(hair)
+            R(hx0 - 1, hy0 - 1, hS + 2, 2, P.hat)
+            R(hx0 + hS - 1, hy0, 3, 1, tw(P.hat, 0.8))
+            line(rx, hy + 1, rx + 3, hy0 - 5, 0x5a3e24)
+            line(rx + 3, hy0 - 5, rx + 6, hy0 - 2, 0x2a2420)
+            break
+        }
+        case 'wandwright': {
+            hairTop(P.hat)
+            R(hx0 - 1, hy0 + 1, 1, 3, P.hat)
+            R(tx0, ty1 - 1, tW, 2, P.tunic)
+            line(rx - 1, hy, rx + 3, hy - 3, 0x6a4a2a)
+            set(rx + 4, hy - 4, 0xe8d8a0)
+            R(tx0 - 4, by - 1, 4, 2, 0x3a2a24)
+            R(tx0 - 4, by - 1, 4, 1, 0x6a4a3a)
+            break
+        }
+        case 'confectioner': {
+            hairTop(hair)
+            R(hx0, hy0 - 3, hS, 3, P.hat)
+            R(hx0 - 1, hy0 - 3, hS + 2, 1, tw(P.hat, 1.05))
+            R(tx0 + 1, by + 1, tW - 2, ty1 - by - 1, 0xf6eef0)
+            for (let y = by + 1; y < ty1; y += 2) {
+                set(tx0 + 2, y, 0xe85a9a)
+            }
+            line(rx, hy, rx, hy - 5, 0xf4f0e8)
+            R(rx - 1, hy - 8, 3, 3, 0xf04a8a)
+            set(rx, hy - 7, 0xfaf4f8)
+            break
+        }
+        case 'potioneer': {
+            hood(P.hat)
+            R(tx0, ty1 - 1, tW, 2, P.tunic)
+            R(rx - 1, hy - 3, 3, 3, 0x6fe08a)
+            R(rx, hy - 5, 1, 2, 0xc8d8d0)
+            set(rx - 1, hy - 3, 0xb8ffc8)
+            break
+        }
+        case 'healer': {
+            hairTop(hair)
+            R(hx0 - 1, hy0 - 2, hS + 2, 2, P.hat)
+            R(hx0, hy0 - 3, hS, 1, tw(P.hat, 0.92))
+            R(tx0 + 1, ty0 + 1, tW - 2, ty1 - ty0 - 1, 0xfaf8f2)
+            R(tx0, ty1 - 1, tW, 2, P.tunic)
+            R(rx - 1, hy - 3, 2, 3, 0x8a5aa8)
+            set(rx - 1, hy - 4, 0xe8e0d0)
+            break
+        }
+        case 'order':
+        case 'deatheater': {
+            const cl = role === 'order' ? 0x5e5e66 : 0x141218
+            // A cloak behind, a hood, and a wand held out.
+            R(tx0 - 1, ty0 + 1, tW + 2, tH + 4, tw(cl, 0.85))
+            for (let y = ty0 + 3; y < ty0 + tH + 4; y += 2) {
+                set(tx0 - 1, y, tw(cl, 0.7))
+            }
+            hood(role === 'order' ? P.hat : cl)
+            R(tx0, ty1 - 1, tW, 2, P.tunic)
+            if (role === 'deatheater') {
+                R(hx0, hy0 + 1, hS, hS - 1, 0xe8e4dc)
+                set(hx0 + hS - 3, hy0 + 2, 0x101014)
+                set(hx0 + hS - 1, hy0 + 2, 0x101014)
+                R(hx0 + 1, hy0 + hS - 1, hS - 1, 1, 0xb8b4ac)
+                set(hx0 + 2, hy0 + 1, 0xb8b4ac)
+            }
+            line(rx - 1, hy, rx + 4, hy - 2, 0x3a2a1c)
+            set(rx + 5, hy - 3, role === 'order' ? 0xc8e8ff : 0x7aff8a)
+            break
+        }
     }
+    cv = unitFinish(px, w, h, flip)
+    unitCache.set(key, cv)
+    return cv
+}
+/* Grade the colours, draw the dark outline and flip if asked. */
+export function unitFinish(px?, w?, h?, flip?) {
+    let cv
     const out = new Uint8ClampedArray(px)
     for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
@@ -3438,6 +3521,5 @@ export function unitSprite(role?, frame?, flip?, fac?, vr?) {
         g.drawImage(cv, 0, 0)
         cv = c2
     }
-    unitCache.set(key, cv)
     return cv
 }

@@ -10,10 +10,10 @@
  * the start. The forest and the mountains are claimed with a gamekeeper's hut.
  * The deep forest stays hidden until a hut stands next to it.
  */
-import { CS, GRID, HOME, KX, KY, N, NN } from './config'
+import { CS, DEF, GRID, HOME, KX, KY, N, NN } from './config'
 import { buildVeil, staleGround } from './ground'
 import { hsh, mulberry, vnoise } from './noise'
-import { baseTerr, rebuildProps, reg, terrain } from './state'
+import { baseTerr, bmap, rebuildProps, reg, terrain } from './state'
 import { GV } from './vars'
 
 /** Terrain of land that has not opened yet. Nothing can enter it. */
@@ -28,6 +28,51 @@ export const Z_VALLEY = 0,
 export const zone = new Uint8Array(NN)
 /** Terrain height of each tile, in levels 0 to 3. */
 export const hgt = new Uint8Array(NN)
+/** 1 on the ramp where the castle road climbs onto the plateau. */
+export const ramp = new Uint8Array(NN)
+/** How high the ground of each tile is drawn, in world pixels. */
+export const gez = new Uint8Array(NN)
+/** Pixels of height for one level. */
+export const LH = 8
+/* How high each level is drawn: the valley and the grounds are flat, the
+   castle stands on a tall rock, and the crag higher still. */
+export const LPX = [0, 0, 28, 44]
+/** The most pixels any ground is raised. */
+export const MAXEZ = 48
+/** The level a walker on tile i stands at. A viaduct is at castle height. */
+export function lvl(i?) {
+    const b = bmap[i]
+    return b && b.t === 'viaduct' ? 2 : hgt[i]
+}
+/* A tile that joins two levels: the castle road's ramp, stairs, the Grand
+   Staircase and the viaduct. */
+export function linkT(i?) {
+    if (ramp[i]) {
+        return true
+    }
+    const b = bmap[i]
+    return !!(b && (DEF[b.t].stairs || b.t === 'viaduct'))
+}
+/** Can a walker step from tile m to the tile n next to it? */
+export function canStep(m?, n?) {
+    const a = lvl(m),
+        b = lvl(n)
+    if (a === b || (a <= 1 && b <= 1)) {
+        return true
+    }
+    return Math.abs(a - b) === 1 && (linkT(m) || linkT(n))
+}
+/** The height in world pixels at which things on a point are drawn. */
+export function ezAt(x?, y?) {
+    const tx = Math.round(x),
+        ty = Math.round(y)
+    if (tx < 0 || ty < 0 || tx >= N || ty >= N) {
+        return 0
+    }
+    const i = tx + ty * N,
+        b = bmap[i]
+    return b && b.t === 'viaduct' ? LPX[2] : gez[i]
+}
 /* The fixed points of the plan, in tiles. */
 export const CX = KX + 1,
     CY = KY + 1
@@ -175,6 +220,7 @@ export function genWorld(seed?) {
             hgt[i] = z === Z_CASTLE ? 2 : z === Z_GROUNDS ? 1 : 0
         }
     }
+    levels(sd)
     // Terrain: 0 grass, 1 tree, 2 rock, 3 water.
     baseTerr.fill(0)
     for (let y = 1; y < N - 1; y++) {
@@ -243,6 +289,76 @@ export function genWorld(seed?) {
     }
     frameEdge()
     computeAdj()
+}
+/* The high crag at the back of the plateau (level 3, for the Astronomy
+   Tower), and the ramp where the castle road climbs from the grounds. */
+export const CRAG_X = CX - 5,
+    CRAG_Y = CY - 6
+function levels(sd?) {
+    ramp.fill(0)
+    for (let y = CRAG_Y - 5; y <= CRAG_Y + 5; y++) {
+        for (let x = CRAG_X - 5; x <= CRAG_X + 5; x++) {
+            const i = x + y * N
+            if (
+                zone[i] === Z_CASTLE &&
+                Math.hypot(x - CRAG_X, y - CRAG_Y) +
+                    (vnoise(x * 0.5, y * 0.5, sd + 31) - 0.5) * 1.5 <
+                    3.4
+            ) {
+                hgt[i] = 3
+            }
+        }
+    }
+    // Walk from the Great Hall towards the village: where the plateau ends,
+    // the road needs a ramp two tiles wide.
+    const dx = VX - CX,
+        dy = VY - CY,
+        d = Math.hypot(dx, dy)
+    let px = CX,
+        py = CY
+    for (let k = 0; k < 40; k++) {
+        const x = Math.round(CX + (dx / d) * k),
+            y = Math.round(CY + (dy / d) * k)
+        if (hgt[x + y * N] < 2) {
+            break
+        }
+        px = x
+        py = y
+    }
+    for (let i = 0; i < NN; i++) {
+        gez[i] = LPX[hgt[i]]
+    }
+    // The ramp: a slope two tiles wide that runs down from the edge, step by
+    // step, in the direction of the village.
+    let x = px,
+        y = py,
+        ex = 0
+    const sx = Math.sign(dx),
+        sy = Math.sign(dy),
+        RL = 6
+    for (let k = 0; k <= RL; k++) {
+        for (const [ox, oy] of [
+            [0, 0],
+            [sy === 0 ? 0 : 1, sy === 0 ? 1 : 0],
+        ]) {
+            const i = x + ox + (y + oy) * N
+            if (zone[i] === Z_LAKE) {
+                continue
+            }
+            ramp[i] = 1
+            hgt[i] = 2
+            gez[i] = Math.round(LPX[2] * (1 - k / (RL + 1)))
+        }
+        // A four-way step along the line, as a road would go.
+        ex += Math.abs(dy) / d
+        if (ex >= 0.5) {
+            y += sy
+            ex -= 1
+        } else {
+            x += sx
+        }
+    }
+    GV.rampAt = [px, py]
 }
 function clearRound(cx?, cy?, rad?) {
     for (let y = Math.floor(cy - rad); y <= cy + rad; y++) {

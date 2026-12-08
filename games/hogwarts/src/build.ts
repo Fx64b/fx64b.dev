@@ -22,7 +22,7 @@ import {
 import { isTool, placeTool } from './tools'
 import { buildCards } from './ui'
 import { GV } from './vars'
-import { Z_CASTLE, Z_GROUNDS, zone } from './world'
+import { Z_CASTLE, Z_GROUNDS, hgt, ramp, zone } from './world'
 
 export const UPG = {
     wall: ['palisade'],
@@ -43,6 +43,80 @@ export function rockyAt(x?, y?) {
         }
     }
     return false
+}
+/* The rules of height: level ground, the dungeons and the crag, stairs where
+   two levels meet, and the viaduct at castle height. */
+function levelErr(t?, x?, y?, s?) {
+    const d = DEF[t],
+        h0 = hgt[x + y * N]
+    for (let j = 0; j < s; j++) {
+        for (let i = 0; i < s; i++) {
+            const k = x + i + (y + j) * N
+            if (hgt[k] !== h0 && t !== 'viaduct') {
+                return 'The ground is not level there. Build on one level.'
+            }
+            if (ramp[k] && t !== 'stairs') {
+                return 'The castle road climbs here. Keep it clear.'
+            }
+        }
+    }
+    if (d.high && h0 !== 3) {
+        return d.name + ' must stand on the high crag behind the castle.'
+    }
+    if (d.low && h0 !== 2) {
+        return d.name + ' must stand on the main castle level, not the crag.'
+    }
+    const nb = (f?) =>
+        [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+        ].some(([a, b]) => f(x + a, y + b))
+    if (t === 'stairs') {
+        const meet = nb(
+            (X?, Y?) =>
+                inMap(X, Y) &&
+                Math.abs(hgt[X + Y * N] - h0) === 1 &&
+                Math.max(hgt[X + Y * N], h0) >= 2
+        )
+        if (!meet) {
+            return 'Stairs go where a cliff meets the ground one level below.'
+        }
+    }
+    if (t === 'grand') {
+        let lo = false,
+            hi = false
+        for (let j = -1; j <= s; j++) {
+            for (let i = -1; i <= s; i++) {
+                const X = x + i,
+                    Y = y + j
+                if (inMap(X, Y) && (i < 0 || j < 0 || i >= s || j >= s)) {
+                    const h = hgt[X + Y * N]
+                    lo = lo || h === 2
+                    hi = hi || h === 3
+                }
+            }
+        }
+        if (!(lo && (hi || h0 === 3))) {
+            return 'The Grand Staircase must stand where the castle meets the crag.'
+        }
+    }
+    if (t === 'viaduct') {
+        const high = nb(
+            (X?, Y?) =>
+                inMap(X, Y) &&
+                (hgt[X + Y * N] === 2 ||
+                    (bmap[X + Y * N] && bmap[X + Y * N].t === 'viaduct'))
+        )
+        if (!high) {
+            return 'A viaduct starts at the edge of the castle plateau, or at another piece of viaduct.'
+        }
+        if (h0 >= 2) {
+            return 'The viaduct runs out from the plateau, over lower land.'
+        }
+    }
+    return ''
 }
 export function placeErr(t?, x?, y?) {
     const ue = gwPlaceErr(t)
@@ -117,7 +191,7 @@ export function placeErr(t?, x?, y?) {
                 if (tr !== 3) {
                     return 'A bridge needs water under it.'
                 }
-            } else if (tr === 3) {
+            } else if (tr === 3 && !d.span) {
                 return 'That is water. Lay a bridge to cross it.'
             } else if (tr === 1) {
                 return 'Trees are in the way. Clear them with Remove.'
@@ -127,6 +201,10 @@ export function placeErr(t?, x?, y?) {
                 return 'Old ruins stand here.'
             }
         }
+    }
+    const le = levelErr(t, x, y, s)
+    if (le) {
+        return le
     }
     if (d.water && !adjWater(x, y)) {
         return d.name + ' must touch water.'
@@ -144,6 +222,8 @@ export function placeErr(t?, x?, y?) {
 }
 /* Buildings that may stand anywhere, the plateau too. */
 const FREE = {
+    stairs: 1,
+    viaduct: 1,
     gate: 1,
     banner: 1,
     brazier: 1,
@@ -154,7 +234,6 @@ const FREE = {
     grove: 1,
     moat: 1,
     ward: 1,
-    stairs: 1,
 }
 /** True when the square of size s at (x, y) touches building b. */
 export function touches(x?, y?, s?, b?) {

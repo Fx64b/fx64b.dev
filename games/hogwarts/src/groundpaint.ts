@@ -21,6 +21,7 @@ export type PaintData = {
     pathMap: Uint8Array
     link: Uint8Array | ((i: number) => boolean)
     moat: Uint8Array | ((i: number) => boolean)
+    ez?: Uint8Array
 }
 let P: any = null,
     N = 0,
@@ -49,6 +50,7 @@ export function setPaintData(d?: PaintData) {
         pathMap: d.pathMap,
         link: typeof link === 'function' ? link : (i?) => link[i] === 1,
         moat: typeof moat === 'function' ? moat : (i?) => moat[i] === 1,
+        ez: d.ez || new Uint8Array(N * N),
     }
 }
 const wx = (x?, y?) => OX + (x - y) * 16,
@@ -128,11 +130,12 @@ export function paintGround(x0?, y0?, w?, h?) {
     gbw = w
     gbh = h
     gpainted = 0
+    // Raised tiles are drawn higher up, so tiles further down reach in too.
     eachTileIn(
         (x0 - 36) / R,
         (y0 - 20) / R,
         (x0 + w + 36) / R,
-        (y0 + h + 20) / R,
+        (y0 + h + 20) / R + 56,
         drawGroundTile
     )
     const Lx = (wx(0, N - 1) - 16) * R,
@@ -197,10 +200,53 @@ export function gput(px?, py?, c?) {
     gbuf[j + 3] = 255
     gpainted = 1
 }
+const ezT = (x?, y?) => (inMap(x, y) ? P.ez[x + y * N] : 0)
+/* The face of the step down in front of a raised tile: rock under a cliff,
+   earth and grass under a low bank. side 0 faces down-left, 1 down-right. */
+function face(cx?, cy?, x?, y?, e?, d?, side?) {
+    const D = d * R,
+        cliff = d > 8
+    for (let k = 0; k < 16 * R; k++) {
+        const px = side ? cx + k : cx - 1 - k,
+            yt = cy + 8 * R - Math.floor(k / 2)
+        for (let r = 0; r < D; r++) {
+            const py = yt + r,
+                hh = hsh(px, py, 41),
+                band = vnoise(px / 9, (py - r) / 7 + r / 5, 42)
+            let c
+            if (r < 2) {
+                c = r === 0 ? 0x3d6a2e : 0x2f5224
+            } else if (!cliff) {
+                c =
+                    r < 4 + hsh(px, 3, 43) * 3
+                        ? 0x4a6a2c
+                        : band > 0.55
+                          ? 0x6f5636
+                          : 0x5e472c
+            } else {
+                // Rock: grey bands with dark cracks, and moss near the top.
+                c = band > 0.62 ? 0x8a8780 : band > 0.4 ? 0x77746c : 0x67645d
+                if (hsh(px >> 1, py >> 2, 44) < 0.06) {
+                    c = 0x4a4842
+                } else if (r < 6 + hsh(px, 5, 45) * 6 && hh < 0.35) {
+                    c = 0x4f6a34
+                }
+            }
+            c = tw(
+                c,
+                (side ? 0.74 : 1) *
+                    (hh < 0.15 ? 0.88 : hh > 0.94 ? 1.1 : 1) *
+                    (1 - (r / D) * 0.18)
+            )
+            gput(px, py, c)
+        }
+    }
+}
 export function drawGroundTile(x?, y?) {
-    const cx = wx(x, y) * R,
-        cy = wy(x, y) * R,
-        i = x + y * N,
+    const i = x + y * N,
+        e = P.ez[i],
+        cx = wx(x, y) * R,
+        cy = (wy(x, y) - e) * R,
         t = P.terrain[i]
     const isP = P.pathMap[i] === 1 && t !== 3
     const lk = isP
@@ -409,6 +455,16 @@ export function drawGroundTile(x?, y?) {
                 }
             }
             gput(px, py, c)
+        }
+    }
+    if (e > 0) {
+        const eL = ezT(x, y + 1),
+            eR = ezT(x + 1, y)
+        if (eL < e) {
+            face(cx, cy, x, y, e, e - eL, 0)
+        }
+        if (eR < e) {
+            face(cx, cy, x, y, e, e - eR, 1)
         }
     }
     if (t !== 3 && !isP && !wN[0] && !wN[1] && !wN[2] && !wN[3]) {

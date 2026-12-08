@@ -4,7 +4,7 @@ import { computeBailey } from './land'
 import { hsh } from './noise'
 import { bmap, flow, inMap, pathMap, terrain } from './state'
 import { GV } from './vars'
-import { VX, VY, Z_CASTLE, Z_GROUNDS, zone } from './world'
+import { VX, VY, Z_CASTLE, Z_GROUNDS, canStep, zone } from './world'
 
 export const dist = new Float32Array(NN),
     prev = new Int32Array(NN),
@@ -102,7 +102,7 @@ export function search(srcs?, tgt?, enter?, rev?, hw?, cap?) {
             }
             const n = nx + ny * N,
                 c = dTop + (rev ? em : n === tgt ? 1 : enter(n))
-            if (c < dist[n]) {
+            if (c < dist[n] && canStep(m, n)) {
                 dist[n] = c
                 prev[n] = m
                 if (hn < hC.length) {
@@ -181,19 +181,19 @@ function flood(srcs?, enter?, w?, push?, popMin?, size?) {
             const c = dist[m] + em,
                 x = m % N,
                 y = (m / N) | 0
-            if (x > 0 && c < dist[m - 1]) {
+            if (x > 0 && c < dist[m - 1] && canStep(m, m - 1)) {
                 dist[m - 1] = c
                 put(m - 1)
             }
-            if (x < N - 1 && c < dist[m + 1]) {
+            if (x < N - 1 && c < dist[m + 1] && canStep(m, m + 1)) {
                 dist[m + 1] = c
                 put(m + 1)
             }
-            if (y > 0 && c < dist[m - N]) {
+            if (y > 0 && c < dist[m - N] && canStep(m, m - N)) {
                 dist[m - N] = c
                 put(m - N)
             }
-            if (y < N - 1 && c < dist[m + N]) {
+            if (y < N - 1 && c < dist[m + N] && canStep(m, m + N)) {
                 dist[m + N] = c
                 put(m + N)
             }
@@ -242,7 +242,7 @@ function aStar(srcs?, tgt?, enter?, hw?, cap?, push?, popMin?, size?) {
             }
             const n = nx + ny * N,
                 c = g + (n === tgt ? 1 : enter(n))
-            if (c === Infinity) {
+            if (c === Infinity || !canStep(m, n)) {
                 continue
             }
             if (mark[n] !== gen || c < dist[n]) {

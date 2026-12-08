@@ -15,6 +15,7 @@ import {
     VX,
     VY,
     closeUnopened,
+    ezAt,
     genWorld,
     lordCols,
     worldInit,
@@ -67,7 +68,10 @@ export const reduceMotion =
 export const inMap = (x?, y?) => x >= 0 && y >= 0 && x < N && y < N
 export const bAt = (x?, y?) => (inMap(x, y) ? bmap[x + y * N] : null)
 export const wx = (x?, y?) => OX + (x - y) * 16,
-    wy = (x?, y?) => OY + (x + y) * 8
+    /** Screen y of a point, raised by the height of the ground there. */
+    wy = (x?, y?) => OY + (x + y) * 8 - ezAt(x, y),
+    /** Screen y of a point on flat ground at level 0. */
+    wy0 = (x?, y?) => OY + (x + y) * 8
 export const clampN = (v?) => Math.max(0, Math.min(N - 1, Math.round(v)))
 export const tileI = (x?, y?) => clampN(x) + clampN(y) * N
 export const regAt = (x?, y?) => GV.regs[reg[tileI(x, y)]]

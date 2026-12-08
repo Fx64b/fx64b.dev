@@ -159,14 +159,15 @@ export function castAt(k?, x?, y?, loud = true) {
             ok = b
             break
         case 'finite':
-            if (!b || !(b.mess > 0 || b.moving)) {
+            if (!b || !(b.mess > 0 || b.t === 'grand')) {
                 return no(
                     'Tap a moving staircase, or a building that pixies have wrecked.'
                 )
             }
             b.mess = 0
-            if (b.moving) {
+            if (b.moving || b.t === 'grand') {
                 b.still = t() + 60
+                b.moving = false
             }
             ok = b
             break

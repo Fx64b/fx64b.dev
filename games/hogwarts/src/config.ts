@@ -352,6 +352,26 @@ export const LORDS = [
 ]
 export const WALLISH = { wall: 1, palisade: 1, gate: 1, tower: 1 }
 export const LIT = {
+    gryff: 1,
+    raven: 1,
+    slyth: 1,
+    charms: 1,
+    transfig: 1,
+    history: 1,
+    potions: 1,
+    divin: 1,
+    dada: 1,
+    library: 1,
+    kitchens: 1,
+    owlery: 1,
+    staff: 1,
+    station: 1,
+    scriv: 1,
+    wandmaker: 1,
+    honeydukes: 1,
+    hogshead: 1,
+    hut: 1,
+    boathouse: 1,
     house: 1,
     shouse: 1,
     tavern: 1,
@@ -677,6 +697,7 @@ export const DEF = {
     },
     tower: {
         name: 'Tower',
+        tall: 1,
         tab: 1,
         tier: 1,
         cost: { wood: 20, stone: 50 },
@@ -690,6 +711,7 @@ export const DEF = {
     },
     gryff: {
         name: 'Gryffindor Tower',
+        tall: 1,
         tab: 1,
         tier: 1,
         size: 2,
@@ -718,6 +740,7 @@ export const DEF = {
     },
     raven: {
         name: 'Ravenclaw Tower',
+        tall: 1,
         tab: 1,
         tier: 1,
         size: 2,
@@ -825,6 +848,7 @@ export const DEF = {
     },
     astro: {
         name: 'Astronomy Tower',
+        tall: 1,
         tab: 1,
         tier: 2,
         cost: { wood: 30, stone: 90 },
@@ -883,6 +907,7 @@ export const DEF = {
     },
     owlery: {
         name: 'Owlery',
+        tall: 1,
         tab: 1,
         tier: 1,
         cost: { wood: 30, stone: 30 },
@@ -1031,9 +1056,9 @@ export const DEF = {
         soft: 1,
         walk: 1,
         path: 1,
-        onWater: 1,
+        span: 1,
         paint: 1,
-        tip: 'Drag a stone bridge across water or a ravine.',
+        tip: 'Drag a stone bridge out from the castle plateau, at castle height, over water or low land. Its far end needs stairs or a slope to come down.',
     },
     bridge: {
         name: 'Wooden bridge',

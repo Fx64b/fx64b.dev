@@ -9,6 +9,7 @@ import { isRow, rowEnd, rowMove, rowStart } from './tools'
 import { hud } from './ui'
 import { GV } from './vars'
 import { fogHides } from './weather'
+import { MAXEZ, ezAt } from './world'
 
 /* The middle of the view stays over the open land (with a little of the mist round it). */
 export function clampCam() {
@@ -63,6 +64,16 @@ export function tileAt(clientX?, clientY?) {
         z = Z()
     const X = (clientX - r.left - cam.x) / z - OX,
         Y = (clientY - r.top - cam.y) / z - OY
+    // Raised tiles are drawn higher: test from the top level down, and take
+    // the first tile whose diamond, at its own height, holds the point.
+    for (let e = MAXEZ; e > 0; e -= 2) {
+        const Ye = Y + e,
+            tx = Math.round((X / 16 + Ye / 8) / 2),
+            ty = Math.round((Ye / 8 - X / 16) / 2)
+        if (Math.abs(ezAt(tx, ty) - e) < 1.5) {
+            return [tx, ty]
+        }
+    }
     return [Math.round((X / 16 + Y / 8) / 2), Math.round((Y / 8 - X / 16) / 2)]
 }
 export function anchor(t?, tile?) {

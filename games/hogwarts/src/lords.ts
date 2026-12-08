@@ -38,7 +38,7 @@ import {
 import { GV } from './vars'
 import { moveMul } from './weather'
 import { wolfUpdate } from './wildlife'
-import { VOID, worldDone } from './world'
+import { VOID, canStep, worldDone } from './world'
 
 export function rivalPlan(rv?) {
     const P = [],
@@ -1494,7 +1494,7 @@ export function flowNext(cx?, cy?) {
     for (let k = 0; k < 4; k++) {
         const nx = cx + +(k === 0) - +(k === 1),
             ny = cy + +(k === 2) - +(k === 3)
-        if (!inMap(nx, ny)) {
+        if (!inMap(nx, ny) || !canStep(cx + cy * N, nx + ny * N)) {
             continue
         }
         const d = flow[nx + ny * N]
