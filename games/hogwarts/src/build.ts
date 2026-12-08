@@ -1,19 +1,11 @@
 import { plantBanner } from './army'
-import { DEF, KEEP_POP, KEEP_UP, KX, KY, N, TIERS } from './config'
+import { DEF, KEEP3_PERKS, KEEP_UP, KX, KY, N, TIERS } from './config'
 import { resetSite } from './eco'
 import { gwPlaceErr } from './greatwork'
-import {
-    adjWater,
-    afford,
-    compass,
-    gain,
-    pay,
-    pop,
-    puff,
-    toast,
-} from './helpers'
+import { adjWater, afford, compass, gain, pay, puff, toast } from './helpers'
 import { costOf } from './land'
 import { removeB, setTerr } from './lords'
+import { hallNeeds } from './school'
 import {
     addB,
     baseTerr,
@@ -325,15 +317,17 @@ export function upgradeKeep() {
         return
     }
     const c = KEEP_UP[GV.keep.lvl - 1],
-        need = KEEP_POP[GV.keep.lvl - 1]
-    if (pop() < need) {
+        miss = hallNeeds(GV.keep.lvl).filter((n?) => !n[0])
+    if (miss.length) {
         toast(
-            'The keep can only be rebuilt when ' + need + ' people live here.'
+            'The Great Hall still needs ' +
+                miss.map((n?) => n[1]).join(' and ') +
+                '.'
         )
         return
     }
     if (!afford(c)) {
-        toast('Not enough stores to rebuild the keep.')
+        toast('Not enough stores to raise the Great Hall.')
         return
     }
     pay(c)
@@ -345,19 +339,16 @@ export function upgradeKeep() {
     GV.keep.drop = 1
     puff(GV.keep.cx, GV.keep.cy, 20)
     toast(
-        'The keep is now a ' +
-            TIERS[GV.keep.lvl - 1].toLowerCase() +
+        'The Great Hall is now the ' +
+            TIERS[GV.keep.lvl - 1] +
             '. New buildings are open.' +
-            (GV.keep.lvl === 3
-                ? ' The royal court sits at Thornwick, and the tax is doubled.'
-                : '')
+            (GV.keep.lvl === 3 ? ' ' + KEEP3_PERKS : '')
     )
     buildCards()
-    GV.chron?.(
-        'The keep was rebuilt as a ' +
-            TIERS[GV.keep.lvl - 1].toLowerCase() +
-            '.'
-    )
+    GV.chron?.('The school became the ' + TIERS[GV.keep.lvl - 1] + '.')
+    if (GV.keep.lvl === 3) {
+        GV.darkStart?.()
+    }
 }
 export function demolish(b?) {
     if (b === GV.keep || b.o !== 0) {

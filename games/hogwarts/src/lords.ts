@@ -1473,7 +1473,8 @@ export function removeB(b?) {
     }
     GV.S.b.splice(GV.S.b.indexOf(b), 1)
     GV.flowDirty = GV.pathsDirty = true
-    if (b.t === 'outpost') {
+    GV.buildingGone?.(b)
+    if (b.t === 'outpost' || b.t === 'hut') {
         GV.ownDirty = true
     }
     if (b.arch) {

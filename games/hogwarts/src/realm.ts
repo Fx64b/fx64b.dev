@@ -81,14 +81,14 @@ export function chronTick() {
     for (const m of POP_MARKS) {
         if (p >= m && !S.marks['p' + m]) {
             S.marks['p' + m] = 1
-            chron(m + ' people now lived in Thornwick.')
+            chron(m + ' people now lived at Hogwarts and in Hogsmeade.')
         }
     }
     const lands = GV.regs.reduce((n, rg) => n + (rg.owner === 0 ? 1 : 0), 0)
     for (const m of LAND_MARKS) {
         if (lands >= m && !S.marks['l' + m]) {
             S.marks['l' + m] = 1
-            chron('The banner of Thornwick flew over ' + m + ' lands.')
+            chron('The banner of Hogwarts flew over ' + m + ' lands.')
         }
     }
 }
@@ -176,7 +176,7 @@ GV.renderChronicle = () => {
     const el = $('#overChron')
     if (el) {
         el.innerHTML =
-            '<h3>The chronicle of Thornwick</h3>' + chronicleHTML(true)
+            '<h3>The chronicle of Hogwarts</h3>' + chronicleHTML(true)
     }
 }
 
@@ -224,7 +224,7 @@ export function applyBoon(id: string) {
         S.res.stone += 100
         S.res.wood += 100
     }
-    chron('Thornwick was founded, blessed with ' + b.name.toLowerCase() + '.')
+    chron('Hogwarts was founded, blessed with ' + b.name.toLowerCase() + '.')
     puff(KX + 0.5, KY + 0.5, 12, '#e0b23a')
     GV.boonOpen = false
     $('#boon').hidden = true

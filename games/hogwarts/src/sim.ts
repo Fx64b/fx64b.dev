@@ -38,6 +38,7 @@ import {
     train,
     vUpdate,
 } from './people'
+import { schoolTick } from './school'
 import { bAt, clampN, isNight, regAt, season, wx, wy } from './state'
 import { GV } from './vars'
 import { rangeMul } from './weather'
@@ -47,16 +48,6 @@ export function tick(dt?) {
     GV.S.t += dt
     const se = season()
     if (se !== GV.curSeason) {
-        if (GV.curSeason >= 0) {
-            toast(
-                [
-                    'Spring returns. The fields are sown again.',
-                    'Summer. The roads are dry and armies march in strength.',
-                    'Autumn. The harvest is rich, so fill the stores before the snow.',
-                    'Winter has come. Farms lie fallow until spring.',
-                ][se]
-            )
-        }
         GV.curSeason = se
         if (GV.gcv) {
             tintAll()
@@ -129,6 +120,7 @@ export function tick(dt?) {
         tavernTick()
     }
     ecoTick(dt)
+    schoolTick(dt)
     livingTick(dt)
     gwTick(dt)
     if ((GV.trainCd -= dt) <= 0) {
@@ -145,7 +137,7 @@ export function tick(dt?) {
     GV.S.burnCd = Math.max(0, GV.S.burnCd - dt)
     if (!GV.capU && GV.S.capDown > 0 && (GV.S.capDown -= dt) <= 0) {
         addSoldier(GV.keep, KX + 0.5, KY + 2.6, 'captain')
-        toast('A new captain takes up the banner of Thornwick.')
+        toast('A new captain takes up the banner of Hogwarts.')
     }
     if (GV.S.ev) {
         if ((GV.S.ev.ttl -= dt) <= 0) {

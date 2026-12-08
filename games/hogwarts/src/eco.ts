@@ -2,8 +2,7 @@
    trade with other lords, the history behind the charts, and trees and rocks
    that run out. Other modules call in through a few small hooks. */
 import { DEF, N, WALLISH } from './config'
-import { GOOD, GOODS, amountText } from './goods'
-import { gwChapel } from './greatwork'
+import { GOOD, GOODS, OLD_GOODS, amountText } from './goods'
 import { groundTileChanged } from './ground'
 import { afford, gain, pay, pop, puff, toast } from './helpers'
 import { moodBonus } from './livingworld'
@@ -18,10 +17,14 @@ import { harvestMul } from './weather'
 /* ---------- state ---------- */
 /** Adds the economy's fields to a fresh game state. */
 export function ecoInit(s?) {
-    for (const g of GOODS) {
+    for (const g of [...GOODS, ...OLD_GOODS]) {
         s.res[g] = 0
     }
     s.res.weapons = 20
+    s.res.books = 10
+    s.res.wands = 12
+    s.res.cloth = 10
+    s.res.sup = 20
     s.tech = {}
     s.rs = null
     s.trade = []
@@ -29,6 +32,7 @@ export function ecoInit(s?) {
     s.amt = {}
     s.acc = { cloth: 0, tools: 0 }
     s.need = { food: 0, ale: 0, cloth: 0, chapel: 0, sat: 0 }
+    s.sweetCov = 0
     s.ateBread = false
     s.aleCov = 0
     s.clothCov = 0
@@ -123,13 +127,16 @@ const TOOL_JOB = {
     miner: 1,
     shepherd: 1,
 }
-export const toolBonus = () => (GV.S.tech.tools2 ? 0.35 : 0.2)
+export const toolBonus = () => 0.2
+/* Jobs that Hufflepuffs help with: they work faster with more Hufflepuffs. */
+const HELP_JOB = { elf: 1, gardener: 1, farmer: 1 }
 /** How fast a worker works: content people and good tools both help. */
 export function workMul(u?) {
     return (
         1 +
         0.25 * GV.S.need.sat +
-        (TOOL_JOB[u.role] && GV.S.res.tools >= 1 ? toolBonus() : 0)
+        (TOOL_JOB[u.role] && GV.S.tech.tools2 ? toolBonus() : 0) +
+        (HELP_JOB[u.role] ? GV.hufflepuffHelp || 0 : 0)
     )
 }
 /** Spare food the miller and brewer may use: they leave this much for the people. */
@@ -144,6 +151,14 @@ export const CRAFT = {
     brewer: 10,
     smith: 10,
     scholar: 1,
+    scribe: 10,
+    wandwright: 12,
+    confectioner: 10,
+    potioneer: 12,
+    gardener: 10,
+    keeper: 20,
+    elf: 6,
+    healer: 4,
 }
 export const mineYield = (b?) =>
     (regAt(b.x, b.y).type === 'hills' ? 3 : 2) +
@@ -164,6 +179,29 @@ export function recipeOf(b?) {
             return { inp: { flour: 4, wood: 1 }, out: { bread: 8 } }
         case 'brewery':
             return { inp: { food: 4 }, out: { ale: 4 }, keep: 1 }
+        case 'scriv':
+            return {
+                inp: { wood: 2 },
+                out: { books: GV.S.tech.quills ? 3 : 2 },
+            }
+        case 'wandmaker':
+            return GV.S.res.cores >= 1
+                ? { inp: { wood: 2, cores: 1 }, out: { wands: 2 } }
+                : { inp: { wood: 3 }, out: { wands: 1 } }
+        case 'honeydukes':
+            return { inp: { flour: 3 }, out: { sweets: 4 } }
+        case 'potions':
+            return { inp: { herbs: 2, sup: 1 }, out: { potions: 1 } }
+        case 'greenhouse':
+            return { inp: {}, out: { herbs: 2 } }
+        case 'paddock':
+            return { inp: {}, out: { cores: 1 } }
+        case 'kitchens':
+            return { inp: { food: 4, sup: 1 }, out: { meals: 6 }, keep: 1 }
+        case 'hospital':
+            return GV.hurt && GV.hurt() > 0
+                ? { inp: { potions: 1 }, out: {}, heal: 1 }
+                : { inp: { none: 1 }, out: {} }
         case 'smith': {
             const mk = b.mk || 'both',
                 g = mk === 'both' ? (b.alt ? 'tools' : 'weapons') : mk
@@ -216,6 +254,7 @@ export function craftUpdate(u?, dt?) {
             }
             pay(rc.inp)
             u.make = rc.out
+            u.heal = rc.heal || 0
             u.state = 'work'
             u.timer = CRAFT[u.role]
             return
@@ -240,6 +279,10 @@ export function craftUpdate(u?, dt?) {
             }
             for (const [r, n] of Object.entries<any>(u.make || {})) {
                 gain(r, n, b.cx, b.cy)
+            }
+            if (u.heal) {
+                u.heal = 0
+                GV.healOne?.()
             }
             if (b.t === 'smith' && (b.mk || 'both') === 'both') {
                 b.alt = !b.alt
@@ -346,18 +389,8 @@ export function needsTick() {
     )
     n.ale = S.aleCov
     n.cloth = S.clothCov
-    const hs = homes(),
-        ch = S.b.filter((b?) => b.o === 0 && b.t === 'chapel')
-    // From the roof on, the great cathedral serves every home.
-    n.chapel = gwChapel()
-        ? 1
-        : hs.length
-          ? hs.filter((h?) =>
-                ch.some(
-                    (c?) => Math.hypot(c.cx - h.cx, c.cy - h.cy) <= CHAPEL_R
-                )
-            ).length / hs.length
-          : 0
+    // The fourth need is sweets from Honeydukes.
+    n.chapel = S.sweetCov || 0
     n.sat = S.vill.length
         ? Math.max(
               0,
@@ -392,59 +425,73 @@ export const moodWord = (s?) =>
 export const RESEARCH = [
     {
         id: 'crop',
-        name: 'Crop rotation',
-        cost: { gold: 60, food: 60 },
+        name: 'Growth charms',
+        cost: { gold: 60, books: 5 },
         time: 90,
-        eff: 'Farms harvest a quarter more.',
+        eff: 'Farms and pumpkin patches harvest a quarter more.',
     },
     {
         id: 'tools2',
-        name: 'Better tools',
-        cost: { gold: 60, iron: 20 },
+        name: 'Workhorse charms',
+        cost: { gold: 60, books: 8 },
         time: 100,
-        eff: 'Tools make workers 35% faster instead of 20%, and wear out half as fast.',
+        eff: 'Farmers, fishers, woodcutters and masons work 20% faster.',
     },
     {
         id: 'plough',
-        name: 'Heavy plough',
-        cost: { gold: 80, tools: 10 },
+        name: 'Warming charms',
+        cost: { gold: 80, books: 10 },
         time: 120,
         eff: 'Farms keep working in winter, at a third of their harvest.',
     },
     {
         id: 'deep',
-        name: 'Deep mining',
-        cost: { gold: 80, tools: 10 },
+        name: 'Blasting charms',
+        cost: { gold: 80, books: 10 },
         time: 120,
-        eff: 'Iron mines dig 1 more iron each trip, and masons cut 1 more stone.',
+        eff: 'Masons cut 1 more stone each trip.',
+    },
+    {
+        id: 'study',
+        name: 'Study charms',
+        cost: { gold: 100, books: 15 },
+        time: 120,
+        eff: 'Exam results are a tenth better.',
+    },
+    {
+        id: 'quills',
+        name: 'Self-inking quills',
+        cost: { gold: 70, books: 5 },
+        time: 90,
+        eff: "Scrivenshaft's makes 3 books from each batch instead of 2.",
     },
     {
         id: 'masonry',
-        name: 'Masonry',
+        name: 'Strengthening charms',
         cost: { gold: 100, stone: 120 },
         time: 120,
-        eff: 'Stone walls, towers and gatehouses take a quarter less damage.',
+        eff: 'Castle wings, towers, archways and ward stones take a quarter less damage.',
     },
     {
         id: 'longbows',
-        name: 'Longbows',
-        cost: { gold: 100, wood: 60, weapons: 10 },
+        name: 'Far-reaching hexes',
+        cost: { gold: 100, books: 12 },
         time: 120,
-        eff: 'Archers, watchtowers, towers and outposts shoot 1 tile further.',
+        eff: 'Towers, huts and duellists cast 1 tile further.',
     },
     {
         id: 'herbal',
-        name: 'Herbal lore',
-        cost: { gold: 70, cloth: 10 },
+        name: 'Water-making charms',
+        cost: { gold: 70, potions: 5 },
         time: 90,
-        eff: 'Fires burn out twice as fast, and fever no longer strikes the village.',
+        eff: 'Fires burn out twice as fast.',
     },
     {
         id: 'charter',
-        name: 'Trade charters',
-        cost: { gold: 120, cloth: 10 },
+        name: 'Owl post routes',
+        cost: { gold: 120, books: 10 },
         time: 150,
-        eff: 'Caravans carry half as much again and get better prices.',
+        eff: 'The owl post office earns a third more.',
     },
 ]
 export const RES_BY = Object.fromEntries(RESEARCH.map((r?) => [r.id, r]))
@@ -833,6 +880,13 @@ export function ecoTick(dt?) {
         } else {
             S.clothCov = S.res.cloth >= 1 ? 1 : 0
         }
+    }
+    if ((T.sweets = (T.sweets || 10) - dt) <= 0) {
+        T.sweets = 10
+        const want = Math.ceil(S.vill.length / 15)
+        const used = Math.min(want, Math.floor(S.res.sweets || 0))
+        S.res.sweets -= used
+        S.sweetCov = want ? used / want : 0
     }
     if ((T.tools -= dt) <= 0) {
         T.tools = 10

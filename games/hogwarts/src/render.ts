@@ -27,6 +27,7 @@ import {
     livingDrawList,
 } from './livingworld'
 import { hsh } from './noise'
+import { schoolDrawList } from './school'
 import { R, propSprite, sprite, unitSprite } from './sprites'
 import {
     bAt,
@@ -774,6 +775,7 @@ export function render() {
             list.push([u.x + u.y + (u.onWall ? 0.5 : 0.02), 2, u, u.kind, 0])
         }
     }
+    schoolDrawList(list, vis)
     for (const u of GV.S.en) {
         if (vis(u.x, u.y) && !fogHides(u)) {
             if (u.type === 'wolf') {
@@ -987,7 +989,9 @@ export function render() {
                           ? '#a9a79c'
                           : u.carry === 'meat'
                             ? '#b8503e'
-                            : '#d4a537'
+                            : u.carry === 'sup'
+                              ? '#b08a5a'
+                              : '#d4a537'
                 c.fillRect(bx + 0.5, by + 0.5, 4, 3.5)
                 c.fillStyle = 'rgba(255,255,255,.25)'
                 c.fillRect(bx + 0.5, by + 0.5, 4, 0.5)

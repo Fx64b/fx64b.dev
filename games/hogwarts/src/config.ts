@@ -26,7 +26,7 @@ export const FIRST_RAID = 210,
 export const DIFFS = [
     {
         name: 'Gentle',
-        note: 'Small raids that come rarely. Good for learning the game or for building in peace.',
+        note: 'Few monsters, and weak Dark wizards. Good for building in peace.',
         first: 1.5,
         atk: 1.6,
         pow: 0.5,
@@ -39,7 +39,7 @@ export const DIFFS = [
     },
     {
         name: 'Easy',
-        note: 'Smaller raids with more time between them.',
+        note: 'Fewer monster visits, and more time between attacks.',
         first: 1.25,
         atk: 1.3,
         pow: 0.75,
@@ -65,7 +65,7 @@ export const DIFFS = [
     },
     {
         name: 'Hard',
-        note: 'Bigger, tougher raids that come more often. Rivals build faster.',
+        note: 'More monsters, and stronger attacks in the Dark years.',
         first: 0.85,
         atk: 0.82,
         pow: 1.3,
@@ -78,7 +78,7 @@ export const DIFFS = [
     },
     {
         name: 'Brutal',
-        note: 'Large hosts, little rest between attacks and rivals that grow quickly. Walls first, or fall.',
+        note: 'Many monsters, and the Dark side gives little rest. Raise the ward early.',
         first: 0.72,
         atk: 0.68,
         pow: 1.6,
@@ -110,7 +110,7 @@ GV.nextDiff = (() => {
         return 2
     }
 })()
-export const DAYLEN = 200,
+export const DAYLEN = 120,
     SEASONLEN = 150,
     SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter']
 export const RES = ['food', 'wood', 'stone', 'gold']
@@ -118,15 +118,14 @@ export const TIERS = ["Founders' Hall", 'Castle', 'Great Castle']
 export const KEEP_CAP = [8, 12, 24],
     KEEP_DMG = [8, 12, 20],
     KEEP_UP = [
-        { wood: 150, stone: 120, gold: 60 },
-        // The Great keep is a milestone: it needs the iron and cloth trades.
-        { wood: 450, stone: 500, gold: 400, tools: 20, cloth: 15 },
+        { wood: 200, stone: 300, gold: 200, books: 20 },
+        // The Great Castle is a milestone: it starts the Dark years.
+        { wood: 400, stone: 800, gold: 700, books: 60, potions: 20 },
     ],
-    // People the village must hold before the keep can be rebuilt.
-    KEEP_POP = [0, 40],
-    // What the Great keep gives besides the buildings it opens.
+    // Kept for old code: the Great Hall needs students, see hallNeeds().
+    KEEP_POP = [0, 0],
     KEEP3_PERKS =
-        'Room for 24 people at the keep. Its arrows hit harder and reach 1 tile further. The royal court doubles the tax. The siege workshop can build rams and catapults.'
+        'A castle this great draws eyes from the dark. Once it stands, you can raise the protective enchantments round the grounds, but after one school year of peace the Dark side will come for the school.'
 /* Banner colours. 0 is Thornwick, 1 to 8 the first lords, 10 the bandits and
    11 on the lords who come later (each lord's `col`). */
 export const FCOL = [
@@ -1292,6 +1291,7 @@ export const ICON = {
     stone: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 13l1.6-6.4L8 3l5.4 3.2 1.1 6.8z" fill="#a3a399" stroke="#63696a"/><path d="M3.1 6.6l5.2 2.2L13.4 6.2M8.3 8.8V13" stroke="#63696a" fill="none"/></svg>',
     gold: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="#e0b23a" stroke="#9a6f0c"/><circle cx="8" cy="8" r="3.4" fill="none" stroke="#9a6f0c"/></svg>',
     people: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="4.6" r="3" fill="currentColor"/><path d="M2.4 15c0-4 2.4-6 5.6-6s5.6 2 5.6 6z" fill="currentColor"/></svg>',
+    hat: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2l3.2 9.6H4.8z" fill="currentColor"/><path d="M1.5 12.4c2-1.8 11-1.8 13 0-1.4 1.4-11.6 1.4-13 0z" fill="currentColor"/></svg>',
     shield: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l6 2v4.6c0 3.6-2.6 6.2-6 7.4-3.4-1.2-6-3.8-6-7.4V3z" fill="currentColor"/></svg>',
 }
 document

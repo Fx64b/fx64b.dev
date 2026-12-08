@@ -21,14 +21,11 @@ import {
     FIRST_RAID,
     ICON,
     KEEP3_PERKS,
-    KEEP_CAP,
     KEEP_DMG,
-    KEEP_POP,
     KEEP_UP,
     KX,
     KY,
     RES,
-    SEASONS,
     TIERS,
     cv,
 } from './config'
@@ -83,6 +80,15 @@ import {
     warCry,
 } from './people'
 import { chronTick, showBoons } from './realm'
+import {
+    PARTS,
+    TOWER_UP,
+    allBeds,
+    clock,
+    hallNeeds,
+    schoolPennant,
+    studentCount,
+} from './school'
 import { propSprite, sprite } from './sprites'
 import {
     addB,
@@ -97,6 +103,7 @@ import {
 import { toolText } from './tools'
 import { GV } from './vars'
 
+GV.costHTML = (c?) => costHTML(c)
 export function costHTML(cost?) {
     return Object.entries<any>(cost)
         .map(
@@ -291,7 +298,7 @@ export function arm(t?) {
         }
         if (t !== 'remove' && t !== 'flag' && DEF[t].tier > GV.keep.lvl) {
             toast(
-                'Rebuild the keep as a ' +
+                'Raise the Great Hall to the ' +
                     TIERS[DEF[t].tier - 1].toLowerCase() +
                     ' to unlock this.'
             )
@@ -510,7 +517,7 @@ export function armyHTML(close?) {
         B = GV.S.banners
     let h =
         close +
-        '<h2>Army of Thornwick</h2><p>' +
+        '<h2>Defenders of Hogwarts</h2><p>' +
         (parts.length
             ? parts.join(', ') + '. '
             : 'No soldiers yet. Build a barracks to train them. ') +
@@ -918,7 +925,7 @@ export function inspectHTML(sel?) {
     if (sel.kind === 'fog' && !sel.rg.gen) {
         return (
             close +
-            '<h2>Beyond the mist</h2><p>No one knows what lies out there. The mist draws back when your scouts or outposts reach the edge of the known land, and other lords may push it back too.</p>'
+            '<h2>Beyond the mist</h2><p>No one knows what lies out there. The mist draws back when your scouts or outposts reach the edge of the known land, and huts reach the edge of the known land.</p>'
         )
     }
     if (sel.kind === 'fog') {
@@ -929,7 +936,7 @@ export function inspectHTML(sel?) {
             )
         return (
             close +
-            '<h2>Unknown land</h2><p>No one from Thornwick has been there. It lies to the ' +
+            '<h2>Unknown land</h2><p>No one from Hogwarts has been there. It lies to the ' +
             compass(rg.sx - KX, rg.sy - KY) +
             '.</p>' +
             (going
@@ -1067,10 +1074,7 @@ export function inspectHTML(sel?) {
     let info = d.tip || ''
     if (b === GV.keep) {
         info =
-            'Shelters ' +
-            KEEP_CAP[b.lvl - 1] +
-            ' people and looses arrows at raiders. If it falls, the kingdom is lost.' +
-            (b.lvl === 1 ? ' A wooden hall can burn.' : '')
+            'The heart of the school. Students eat here, the first-years are sorted here, and the carters bring their supplies here. If it falls, the school is lost.'
     } else if (d.role) {
         info =
             (b.w || 0) +
@@ -1104,7 +1108,7 @@ export function inspectHTML(sel?) {
         info =
             'Holds the ' +
             regAt(b.x, b.y).type +
-            ' lands around it for Thornwick. If it falls, the claim is lost.'
+            ' lands around it for Hogwarts. If it falls, the claim is lost.'
     } else if (d.range) {
         info =
             d.tip +
@@ -1137,6 +1141,7 @@ export function inspectHTML(sel?) {
             '</p>'
     }
     h += ecoInspect(b)
+    h += GV.schoolInspect ? GV.schoolInspect(b) : ''
     h += gwInspect(b, costHTML)
     h += livingInspectB(b)
     if (b.t === 'gate') {
@@ -1162,7 +1167,7 @@ export function inspectHTML(sel?) {
             tier = DEF[to].tier
         if (GV.keep.lvl < tier) {
             h +=
-                '<p class="note">A stone keep lets you rebuild this in stone.</p>'
+                '<p class="note">Raise the Great Hall to rebuild this in stone.</p>'
         } else {
             h +=
                 '<div class="row"><button class="btn primary" data-act="stone1">Rebuild in stone</button><span class="costs">' +
@@ -1210,28 +1215,27 @@ export function inspectHTML(sel?) {
     }
     if (b === GV.keep) {
         h +=
-            '<div class="row"><button class="btn" data-act="army">Army and orders</button><span class="note" style="margin:0">Difficulty: ' +
+            '<div class="row"><button class="btn" data-act="school">The school</button><span class="note" style="margin:0">Difficulty: ' +
             DF().name +
             '</span></div>'
         if (b.lvl < 3) {
             const uc = KEEP_UP[b.lvl - 1],
-                need = KEEP_POP[b.lvl - 1],
-                popOk = pop() >= need
-            if (need) {
+                needs = hallNeeds(b.lvl),
+                popOk = needs.every((n?) => n[0])
+            for (const [ok, text] of needs) {
                 h +=
                     '<p class="note' +
-                    (popOk ? '' : ' lackn') +
-                    '">Needs ' +
-                    need +
-                    ' people in the village (now ' +
-                    pop() +
-                    ').</p>'
+                    (ok ? '' : ' lackn') +
+                    '">' +
+                    (ok ? 'Done: ' : 'Needs ') +
+                    text +
+                    '.</p>'
             }
             h +=
                 '<div class="row"><button class="btn primary" data-act="up"' +
                 (afford(uc) && popOk ? '' : ' disabled') +
-                '>Rebuild as ' +
-                TIERS[b.lvl].toLowerCase() +
+                '>Raise the ' +
+                TIERS[b.lvl] +
                 '</button><span class="costs">' +
                 costHTML(uc) +
                 '</span></div>' +
@@ -1243,7 +1247,7 @@ export function inspectHTML(sel?) {
                 (b.lvl === 2 ? ' ' + KEEP3_PERKS : '') +
                 '</p>'
         } else {
-            h += '<p class="note">The greatest keep in the land.</p>'
+            h += '<p class="note">The greatest castle of its kind.</p>'
         }
     } else {
         h +=
@@ -1274,7 +1278,7 @@ export function palLine(b?) {
 export function rebuildStone(b?, all?) {
     const to = b.t === 'palisade' ? 'wall' : 'shouse'
     if (GV.keep.lvl < DEF[to].tier) {
-        toast('Rebuild the keep in stone first.')
+        toast('Raise the Great Hall first.')
         return
     }
     const list = all ? palLine(b) : [b],
@@ -1328,6 +1332,22 @@ $('#inspect').addEventListener('click', (e?) => {
         b.trainKind = k
         train(b, false, k)
         hud()
+        return
+    }
+    if (act === 'towerup') {
+        if (afford(TOWER_UP)) {
+            pay(TOWER_UP)
+            b.lvl = 2
+            b.drop = 1
+            toast(DEF[b.t].name + ' has a new floor of dormitories.')
+        } else {
+            toast('Not enough stores for a new floor.')
+        }
+        hud()
+        return
+    }
+    if (act === 'school') {
+        GV.openSchool?.()
         return
     }
     if (act.startsWith('stance:')) {
@@ -1530,11 +1550,12 @@ export function hud() {
     $('#r-pop').textContent = pop() + '/' + cap()
     $('#r-popf').style.width =
         Math.round(Math.min(1, pop() / Math.max(1, cap())) * 100) + '%'
-    $('#r-sold').textContent = GV.S.sold.filter(
-        (x?) => x.kind !== 'scout'
-    ).length
+    $('#r-sold').textContent = studentCount() + '/' + allBeds()
     $('#r-clock').textContent =
-        SEASONS[season()] + ', ' + (isNight() ? 'night' : 'day') + livingClock()
+        PARTS[clock().part].name +
+        ', ' +
+        (isNight() ? 'night' : 'day') +
+        livingClock()
     $('#clock').title = weatherTip()
     const live = GV.S.riv.filter((r?) => r.awake && !r.dead),
         atk = live.filter((r?) => r.out && r.foe === 0)
@@ -1551,7 +1572,7 @@ export function hud() {
             ) + atk.reduce((n?, r?) => n + r.q.length, 0)
         p1 = atk[0].name
         p2 = 'Attack'
-        p3 = left + (left === 1 ? ' raider left' : ' raiders left')
+        p3 = left + (left === 1 ? ' attacker left' : ' attackers left')
         soon = true
     } else {
         const next = live
@@ -1575,13 +1596,11 @@ export function hud() {
             )
             p3 = 'peace holds'
         } else if (live.length) {
-            p1 = 'Thornwick'
+            p1 = 'Hogwarts'
             p2 = 'Calm'
-            p3 = 'the lords look elsewhere'
+            p3 = 'all is quiet'
         } else {
-            p1 = 'Thornwick'
-            p2 = 'Peace'
-            p3 = GV.S.won ? 'the realm is yours' : 'no rival in sight'
+            ;[p1, p2, p3] = schoolPennant()
         }
     }
     $('#p1').textContent = p1
@@ -1818,7 +1837,7 @@ export function showHelp(on?) {
         $('#helpDiffNow').textContent =
             'Difficulty: ' +
             DF().name +
-            '. You can choose another when you found a new kingdom.'
+            '. You can choose another when you found a new school.'
     }
     $('#helpGo').focus()
 }

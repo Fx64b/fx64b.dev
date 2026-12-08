@@ -58,6 +58,14 @@ const MAKER = {
     wool: 'sheep',
     cloth: 'weaver',
     meat: 'lodge',
+    sweets: 'honeydukes',
+    herbs: 'greenhouse',
+    potions: 'potions',
+    books: 'scriv',
+    wands: 'wandmaker',
+    cores: 'paddock',
+    meals: 'kitchens',
+    sup: 'carter',
 }
 GV.goodsEls = null
 function goodsRow() {
@@ -89,7 +97,7 @@ export function ecoHud() {
     }
     for (const [g, el, li] of GV.goodsEls) {
         const n = Math.floor(S.res[g])
-        const show = n > 0 || !!have[MAKER[g]] || g === 'weapons'
+        const show = n > 0 || !!have[MAKER[g]]
         if (li.hidden === show) {
             li.hidden = !show
         }
@@ -116,6 +124,15 @@ const PRODUCER = {
     brewery: 1,
     smith: 1,
     scriptorium: 1,
+    scriv: 1,
+    wandmaker: 1,
+    honeydukes: 1,
+    potions: 1,
+    greenhouse: 1,
+    paddock: 1,
+    kitchens: 1,
+    hospital: 1,
+    library: 1,
 }
 export function ecoInspect(b?) {
     const d = DEF[b.t]
@@ -133,11 +150,18 @@ export function ecoInspect(b?) {
                   ? 'At work.'
                   : lk === 'plan'
                     ? 'Choose something to study below.'
-                    : lk === 'food' && (b.t === 'mill' || b.t === 'brewery')
-                      ? 'Waiting for spare food: it leaves ' +
-                        foodReserve() +
-                        ' food in store for the people.'
-                      : 'Waiting for ' + lower(lk) + '.') +
+                    : lk === 'none'
+                      ? 'Nobody is hurt. The healer waits.'
+                      : lk === 'sup'
+                        ? 'Waiting for supplies. Carters bring them up from Hogsmeade.'
+                        : lk === 'food' &&
+                            (b.t === 'mill' ||
+                                b.t === 'brewery' ||
+                                b.t === 'kitchens')
+                          ? 'Waiting for spare food: it leaves ' +
+                            foodReserve() +
+                            ' food in store for the people.'
+                          : 'Waiting for ' + lower(lk) + '.') +
             '</p>'
     }
     if (b.t === 'smith') {
@@ -162,10 +186,10 @@ export function ecoInspect(b?) {
                 .join('') +
             '</div></div>'
     }
-    if (b.t === 'scriptorium') {
+    if (b.t === 'scriptorium' || b.t === 'library') {
         h += researchHTML()
     }
-    if (b.t === 'market') {
+    if (b.t === 'market' && GV.S.riv.length) {
         h +=
             '<div class="row"><button class="btn primary" data-act="trade">Trade routes</button><span class="note" style="margin:0">' +
             GV.S.trade.length +
@@ -456,7 +480,7 @@ function overHTML() {
     let h =
         '<table class="tbl"><thead><tr><th>Lord</th><th>Regions</th><th>Strength</th><th>Standing</th></tr></thead><tbody>'
     h +=
-        '<tr class="me"><td>Thornwick (you)</td><td>' +
+        '<tr class="me"><td>Hogwarts (you)</td><td>' +
         land +
         '</td><td>' +
         power(0).toFixed(1) +

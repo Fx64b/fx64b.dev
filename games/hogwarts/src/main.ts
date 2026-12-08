@@ -32,6 +32,7 @@ import {
     warCry,
 } from './people'
 import { cam, render } from './render'
+import './schoolui'
 import { tick } from './sim'
 import { propSprite, sprite, unitSprite } from './sprites'
 import {

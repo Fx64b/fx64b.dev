@@ -287,11 +287,11 @@ export function placeTool(t?, x?, y?) {
                   ' pieces built.' +
                   (n < pieces.length
                       ? ' Some places were blocked' +
-                        (lock ? ', needed a stone keep' : '') +
+                        (lock ? ', needed a higher Great Hall' : '') +
                         ', or the stores ran short.'
                       : '')
             : lock
-              ? 'Stone walls and towers need a stone keep.'
+              ? 'These need a higher Great Hall.'
               : 'Nothing could be built there.'
     )
     return n > 0

@@ -1,18 +1,4 @@
-import {
-    DAYLEN,
-    DEF,
-    DF,
-    FIRST_RAID,
-    HOME,
-    KX,
-    KY,
-    LORDS,
-    N,
-    NN,
-    OX,
-    OY,
-    SEASONLEN,
-} from './config'
+import { DAYLEN, DEF, HOME, KX, KY, LORDS, N, NN, OX, OY } from './config'
 import { ecoInit } from './eco'
 import { drawGroundAll } from './ground'
 import { refreshOwn } from './land'
@@ -21,6 +7,7 @@ import { rivalPlan, rivalStep } from './lords'
 import { hsh } from './noise'
 import { recomputePaths } from './path'
 import { spawnVillager } from './people'
+import { schoolInit, schoolSeason } from './school'
 import { GV } from './vars'
 import {
     STX,
@@ -89,7 +76,7 @@ export const ownedT = (x?, y?) =>
 export const seenAt = (x?, y?) => regAt(x, y).disc
 export const mine = (b?) => b.o === 0
 export const fcol = (o?) => (o === 9 ? 10 : GV.fcm[o] || o)
-export const season = () => ((GV.S.t / SEASONLEN) | 0) % 4
+export const season = () => schoolSeason()
 export function nightF() {
     const p = (GV.S.t % DAYLEN) / DAYLEN
     return p < 0.62
@@ -159,7 +146,7 @@ export function rebuildSites() {
 export function blank() {
     const s = {
         seed: (Math.random() * 1e9) | 0,
-        res: { food: 90, wood: 130, stone: 40, gold: 30 },
+        res: { food: 160, wood: 320, stone: 320, gold: 220 },
         b: [],
         vill: [],
         sold: [],
@@ -196,6 +183,7 @@ export function blank() {
         rconq: {},
     }
     ecoInit(s)
+    schoolInit(s)
     livingInit(s)
     worldInit(s)
     return s

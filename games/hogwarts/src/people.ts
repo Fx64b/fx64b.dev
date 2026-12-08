@@ -181,6 +181,31 @@ export const UNITS = {
         cd: 0.8,
     },
     scout: { name: 'Scout', plural: 'scouts', hp: 40, dmg: 0, sp: 3.2 },
+    // The defenders of the school in the Dark years.
+    duellist: {
+        name: 'Duellist',
+        plural: 'duellists',
+        cost: { gold: 30, wands: 1 },
+        hp: 60,
+        dmg: 9,
+        sp: 1.9,
+        rng: 3.6,
+        cd: 1.1,
+        ranged: 1,
+        need: 3,
+    },
+    order: {
+        name: 'Order member',
+        plural: 'Order members',
+        cost: { gold: 45, wands: 1 },
+        hp: 110,
+        dmg: 14,
+        sp: 2,
+        rng: 4,
+        cd: 1.2,
+        ranged: 1,
+        need: 3,
+    },
 }
 export const BIG = { brute: 1, ram: 1, catapult: 1 }
 export const costText = (cost?) =>
@@ -567,11 +592,19 @@ export function vUpdate(u?, dt?) {
         }
         return
     }
+    if (u.role === 'carter') {
+        carterUpdate(u, b, dt)
+        return
+    }
     const merchant = u.role === 'merchant'
     switch (u.state) {
         case 'start':
             if (merchant) {
-                goToB(u, GV.keep)
+                // Clerks take the goods to the station, where the owls fly from.
+                const st = GV.S.b.find(
+                    (x?) => x.t === 'station' && x.o === 0 && !x.dead
+                )
+                goToB(u, st || b)
             } else {
                 const s = pickSite(
                     b,
@@ -642,7 +675,9 @@ export function vUpdate(u?, dt?) {
                 }
                 gain(
                     'gold',
-                    GV.S.boon === 'merchants' ? Math.round(g * 1.34) : g,
+                    GV.S.boon === 'merchants' || GV.S.tech.charter
+                        ? Math.round(g * 1.34)
+                        : g,
                     b.x,
                     b.y
                 )
@@ -653,6 +688,40 @@ export function vUpdate(u?, dt?) {
             u.carryN = 0
             u.state = 'start'
             break
+    }
+}
+/* A carter loads supplies in Hogsmeade, walks them up the road to the Great
+   Hall, and comes back for more. */
+export const CART_LOAD = 12
+function carterUpdate(u?, b?, dt?) {
+    switch (u.state) {
+        case 'start':
+            u.state = 'load'
+            u.timer = 3
+            goToB(u, b)
+            break
+        case 'load':
+            if ((u.timer -= dt) <= 0) {
+                u.carry = 'sup'
+                u.carryN = CART_LOAD
+                goToB(u, GV.keep)
+                u.state = 'up'
+            }
+            break
+        case 'up':
+            gain('sup', u.carryN || 0, GV.keep.cx, GV.keep.cy)
+            u.carry = null
+            u.carryN = 0
+            u.state = 'rest'
+            u.timer = 1.5
+            break
+        case 'rest':
+            if ((u.timer -= dt) <= 0) {
+                u.state = 'start'
+            }
+            break
+        default:
+            u.state = 'start'
     }
 }
 export function pickPost(s?) {

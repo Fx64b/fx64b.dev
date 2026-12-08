@@ -145,7 +145,7 @@ export const POI = {
     hamlet: {
         name: 'Abandoned hamlet',
         seen: 'An abandoned hamlet lies empty to the #.',
-        won: 'Families return to the old hamlet and join Thornwick.',
+        won: 'Families return to the old hamlet and join Hogsmeade.',
         info: 'Claim this land and four settlers join you, with room for three more.',
     },
 }

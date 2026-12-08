@@ -196,7 +196,7 @@ export const EVENTS = {
             spawnVillager(false)
         }
         toast(
-            'A family of settlers has heard of Thornwick and joins the village.'
+            'A family of settlers has heard of Hogsmeade and joins the village.'
         )
         return null
     },
