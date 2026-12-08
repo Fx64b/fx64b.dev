@@ -1,0 +1,232 @@
+/* Things you can carry: gifts, sweets, potions, books and quest items. */
+import type { Tag } from './people'
+
+export interface Item {
+    name: string
+    desc: string
+    price: number // Galleons; 0 = not sold
+    tags: Tag[] // who likes it as a gift
+    /** sold by owl order (o), in Hogsmeade shops by id, or nowhere */
+    shop?: ('owl' | 'sweetshop' | 'jokeshop' | 'bookshop' | 'inn')[]
+    energy?: number // eat or drink it for energy
+    focus?: number // a duel item: Focus back
+    xp?: string // a book: XP in this subject when read
+    gift?: boolean // can be given
+    quest?: boolean
+}
+
+export const ITEMS: Record<string, Item> = {
+    frog: {
+        name: 'Chocolate frog',
+        desc: 'It jumps. Each one comes with a wizard card.',
+        price: 2,
+        tags: ['sweets'],
+        shop: ['owl', 'sweetshop'],
+        energy: 10,
+        gift: true,
+    },
+    beans: {
+        name: 'Every-flavour beans',
+        desc: 'Every flavour. Every one.',
+        price: 2,
+        tags: ['sweets', 'pranks'],
+        shop: ['owl', 'sweetshop'],
+        energy: 6,
+        gift: true,
+    },
+    toffee: {
+        name: 'Fizzing toffee',
+        desc: 'You float a little after each piece.',
+        price: 3,
+        tags: ['sweets'],
+        shop: ['sweetshop'],
+        energy: 15,
+        gift: true,
+    },
+    cake: {
+        name: 'Cauldron cake',
+        desc: 'A small, dense chocolate cake. Very filling.',
+        price: 3,
+        tags: ['sweets', 'tea'],
+        shop: ['owl', 'sweetshop'],
+        energy: 20,
+        gift: true,
+    },
+    butterbeer: {
+        name: 'Butterbeer',
+        desc: 'Warm, sweet and foamy. It warms you to your toes.',
+        price: 2,
+        tags: ['sweets'],
+        shop: ['inn'],
+        energy: 25,
+        gift: true,
+    },
+    tea: {
+        name: 'Tin of fine tea',
+        desc: 'Smoky and strong.',
+        price: 4,
+        tags: ['tea'],
+        shop: ['owl', 'inn'],
+        gift: true,
+    },
+    quill: {
+        name: 'Peacock quill',
+        desc: 'A beautiful quill that never blots.',
+        price: 6,
+        tags: ['books', 'art', 'fashion'],
+        shop: ['owl', 'bookshop'],
+        gift: true,
+    },
+    novel: {
+        name: 'Adventure novel',
+        desc: '"The Dragon Tamer of Ystrad". A real page-turner.',
+        price: 5,
+        tags: ['books'],
+        shop: ['owl', 'bookshop'],
+        gift: true,
+    },
+    starchart: {
+        name: 'Star chart',
+        desc: 'A chart of the northern sky. The stars move on it.',
+        price: 6,
+        tags: ['stars', 'books'],
+        shop: ['owl', 'bookshop'],
+        gift: true,
+        xp: 'astronomy',
+    },
+    snapcards: {
+        name: 'Exploding snap cards',
+        desc: 'A card game. Eyebrows not included.',
+        price: 4,
+        tags: ['games', 'pranks'],
+        shop: ['owl', 'jokeshop'],
+        gift: true,
+    },
+    chess: {
+        name: 'Wizard chess set',
+        desc: 'The pieces argue with you.',
+        price: 9,
+        tags: ['games'],
+        shop: ['owl'],
+        gift: true,
+    },
+    dungbomb: {
+        name: 'Dungbomb',
+        desc: 'You know what it does.',
+        price: 2,
+        tags: ['pranks'],
+        shop: ['jokeshop'],
+        gift: true,
+    },
+    teacup: {
+        name: 'Nose-biting teacup',
+        desc: 'A classic.',
+        price: 4,
+        tags: ['pranks', 'tea'],
+        shop: ['jokeshop'],
+        gift: true,
+    },
+    gadget: {
+        name: 'Self-turning screwdriver',
+        desc: 'An enchanted tool. It turns screws, and sometimes other things.',
+        price: 7,
+        tags: ['gadgets'],
+        shop: ['owl'],
+        gift: true,
+    },
+    polish: {
+        name: 'Broom polish kit',
+        desc: 'Fleetwood brand. Your broom will shine.',
+        price: 6,
+        tags: ['quidditch'],
+        shop: ['owl'],
+        gift: true,
+    },
+    scarf: {
+        name: 'Knitted scarf',
+        desc: 'Very soft, very warm.',
+        price: 5,
+        tags: ['fashion'],
+        shop: ['owl'],
+        gift: true,
+    },
+    brooch: {
+        name: 'Silver brooch',
+        desc: 'A small silver snake, or a bird, if you look again.',
+        price: 10,
+        tags: ['fashion'],
+        shop: ['owl'],
+        gift: true,
+    },
+    sketchbook: {
+        name: 'Sketchbook',
+        desc: 'The drawings move a little when you are not looking.',
+        price: 4,
+        tags: ['art'],
+        shop: ['owl', 'bookshop'],
+        gift: true,
+    },
+    musicbox: {
+        name: 'Singing music box',
+        desc: 'It sings a different song each time.',
+        price: 8,
+        tags: ['music'],
+        shop: ['owl'],
+        gift: true,
+    },
+    treats: {
+        name: 'Creature treats',
+        desc: 'Dried beetles. Many creatures love them.',
+        price: 2,
+        tags: ['creatures'],
+        shop: ['owl'],
+        gift: true,
+    },
+    seeds: {
+        name: 'Packet of rare seeds',
+        desc: 'Fanged geranium. Plant with care.',
+        price: 4,
+        tags: ['plants'],
+        shop: ['owl'],
+        gift: true,
+    },
+    duelbook: {
+        name: '"Duelling for the Young Witch and Wizard"',
+        desc: 'A classic book of duelling. Read it for Defence XP.',
+        price: 8,
+        tags: ['duels', 'books'],
+        shop: ['owl', 'bookshop'],
+        gift: true,
+        xp: 'defence',
+    },
+    pepper: {
+        name: 'Pepper-up potion',
+        desc: 'Steam comes out of your ears. Energy back fast.',
+        price: 5,
+        tags: [],
+        shop: ['owl'],
+        energy: 40,
+    },
+    focusdraught: {
+        name: 'Focus draught',
+        desc: 'In a duel: get 4 Focus back.',
+        price: 4,
+        tags: [],
+        shop: ['owl'],
+        focus: 4,
+    },
+    oldkey: {
+        name: 'Small silver key',
+        desc: 'Cold, old and very small. Professor Dimmock lost it.',
+        price: 0,
+        tags: [],
+        quest: true,
+    },
+    weed: {
+        name: 'Water-weed',
+        desc: 'Slimy. For Professor Fernsby.',
+        price: 0,
+        tags: [],
+        quest: true,
+    },
+}

@@ -1,286 +1,104 @@
-import { jump, showLog } from './alerts'
-import { assignSquads, plantBanner, removeBanner } from './army'
-import { placeErr, tryPlace, upgradeKeep } from './build'
-import { $, DEF, N, STEP } from './config'
-import * as ECO from './eco'
-import { closeRealm, openRealm } from './ecoui'
-import { EVENTS, pickEvent, startEvent } from './events'
-import * as GROUND from './ground'
-import { groundInit } from './ground'
-import { initFrame } from './hudui'
-import { lookAt, pick, readTheme, resize } from './input'
-import { refreshOwn } from './land'
-import * as LIVING from './livingworld'
-import {
-    chooseFoe,
-    countRivals,
-    damageB,
-    ignite,
-    launch,
-    power,
-    spawnEnemy,
-    weakSide,
-} from './lords'
-import { startVisit } from './monsters'
-import { recomputePaths } from './path'
-import {
-    UNITS,
-    addSoldier,
-    fireArrows,
-    sendScout,
-    spawnVillager,
-    train,
-    warCry,
-} from './people'
-import { cam, render } from './render'
-import './schoolui'
-import { tick } from './sim'
-import { propSprite, sprite, unitSprite } from './sprites'
-import {
-    addB,
-    bmap,
-    flow,
-    newGame,
-    reg,
-    seenAt,
-    terrain,
-    wx,
-    wy,
-} from './state'
-import { TALES } from './tales'
-import * as TOOLS from './tools'
-import * as TRAVEL from './travel'
-import {
-    buildCards,
-    hud,
-    inspectHTML,
-    palLine,
-    rebuildStone,
-    showHelp,
-} from './ui'
-import { GV } from './vars'
-import * as WEATHER from './weather'
-import * as WILD from './wildlife'
-import * as WORLD from './world'
+/* Start-up: the canvas, the screens and the game modules. */
+import { initBasic } from './acts/basic'
+import { G, saveGame } from './core/state'
+import { goPlace, initFlow, play, refresh } from './flow'
+import { $, ask, closeLayer, el, layer, layerOpen } from './ui/dom'
+import { hooks } from './ui/hooks'
+import { hud, renderHud } from './ui/hud'
+import { titleScreen } from './ui/title'
+import { V, initView } from './ui/view'
+import { modules } from './modules'
+import './acts/social'
+import './acts/learn'
+import './duel/club'
+import './acts/explore'
+import './acts/shop'
+import './data/quests'
+import './data/chars/index'
+import './acts/year'
+import { openJournal } from './ui/journal'
 
-GV.last = 0
-GV.acc = 0
-GV.hudT = 0
-export const SMOKE = {
-    house: [7, -20],
-    shouse: [7, -19],
-    tavern: [0, -24],
-    smith: [7, -20],
-    camp: [-8, -4],
-    bakery: [-3, -26],
-    brewery: [-3, -26],
+// The host page sends its theme with postMessage.
+addEventListener('message', (e) => {
+    if (e.origin !== location.origin || !e.data || e.data.type !== 'hogwarts:theme') {
+        return
+    }
+    const t = e.data.theme
+    if (t === 'light' || t === 'dark') {
+        document.documentElement.dataset.theme = t
+    } else {
+        delete document.documentElement.dataset.theme
+    }
+})
+
+initView($('view') as HTMLCanvasElement)
+initFlow()
+initBasic()
+modules.forEach((m) => m())
+
+const fitPad = () => {
+    const wide = innerWidth > 760
+    V.pad = wide ? { l: 0, r: 330, t: 60, b: 0 } : { l: 0, r: 0, t: 96, b: Math.round(innerHeight * 0.42) }
 }
-export function step(real?) {
-    GV.animT += real
-    if (GV.S && GV.ownDirty) {
-        refreshOwn()
-    }
-    if (GV.S && GV.pathsDirty) {
-        recomputePaths()
-    }
-    const run =
-        GV.S &&
-        !GV.S.over &&
-        GV.speed > 0 &&
-        !GV.helpOpen &&
-        !GV.overOpen &&
-        !GV.newOpen &&
-        !GV.realmOpen &&
-        !GV.boonOpen
-    if (run) {
-        GV.acc += real * GV.speed
-        let n = 0
-        while (GV.acc >= STEP && n++ < 12) {
-            tick(STEP)
-            GV.acc -= STEP
-            if (GV.S.over) {
-                break
-            }
-        }
-        if (GV.acc > STEP * 12) {
-            GV.acc = 0
-        }
-    }
-    if (GV.S) {
-        for (const b of GV.S.b) {
-            if (b.drop > 0) {
-                b.drop = Math.max(0, b.drop - real * 5)
-            }
-            if (!run || !seenAt(b.cx, b.cy)) {
-                continue
-            }
-            if (b.fire > 0) {
-                if (Math.random() < real * 16) {
-                    GV.parts.push({
-                        x: wx(b.cx, b.cy) + (Math.random() - 0.5) * 18 * b.s,
-                        y: wy(b.cx, b.cy) - 4 - Math.random() * 16,
-                        vx: (Math.random() - 0.5) * 6,
-                        vy: -16 - Math.random() * 14,
-                        t: 0,
-                        life: 0.45 + Math.random() * 0.4,
-                        c: ['#ffe06a', '#ff9a2a', '#e0481e'][
-                            (Math.random() * 3) | 0
-                        ],
-                        s: 1,
-                    })
-                }
-                if (Math.random() < real * 4) {
-                    GV.parts.push({
-                        x: wx(b.cx, b.cy) + (Math.random() - 0.5) * 10,
-                        y: wy(b.cx, b.cy) - 20,
-                        vx: 3 + Math.random() * 3,
-                        vy: -9 - Math.random() * 5,
-                        t: 0,
-                        life: 1.6 + Math.random(),
-                        c: '#4a4a50',
-                        s: 1.5,
-                    })
-                }
-            } else if (SMOKE[b.t] && Math.random() < real * 1.6) {
-                const off = SMOKE[b.t]
-                GV.parts.push({
-                    x: wx(b.x, b.y) + off[0],
-                    y: wy(b.x, b.y) + off[1],
-                    vx: 2 + Math.random() * 3,
-                    vy: -7 - Math.random() * 4,
-                    t: 0,
-                    life: 1.6 + Math.random(),
-                    c: b.t === 'smith' ? '#6a6a70' : '#d8d8d2',
-                    s: 1,
-                })
-            }
-        }
-        for (const p of GV.parts) {
-            p.t += real
-            p.x += p.vx * real
-            p.y += p.vy * real
-        }
-        if (GV.parts.length) {
-            GV.parts = GV.parts.filter((p?) => p.t < p.life)
-        }
+fitPad()
+addEventListener('resize', fitPad)
+
+hooks.refresh = () => refresh()
+hooks.start = async (isNew) => {
+    $('app').classList.add('playing')
+    V.mode = 'room'
+    if (isNew) {
+        G.place = 'hall'
+        await goPlace('hall', { quiet: true, force: true })
+        await play(async (d) => {
+            await d.narr('The train, the boats across the black lake, the great doors. And now the Great Hall: four long tables, a thousand floating candles, and a ceiling that is the night sky.')
+            await d.say('wyndgate', 'Welcome! Welcome to a new year at Hogwarts. Before we eat, a few words. And here they are: Pumpernickel! Owl! Wobble! Thank you.', 'happy')
+            await d.say('wyndgate', 'First years: the Forbidden Forest is forbidden. The clue is in the name. Our caretaker, Mr Grubb, asks me to remind you that magic in the corridors is not allowed. Now: eat!', 'calm')
+            await d.narr('The plates fill with food. Around you, your new housemates talk at once. Tomorrow, lessons begin.')
+        })
+        hooks.refresh()
+    } else {
+        await goPlace(G.place, { quiet: true, force: true })
     }
 }
-export function frame(now?) {
-    const real = Math.min(0.1, (now - GV.last) / 1000 || 0)
-    GV.last = now
-    step(real)
-    if ((GV.hudT -= real) <= 0) {
-        GV.hudT = 0.25
-        hud()
+hooks.help = () => {
+    layer(
+        el(
+            'div',
+            { class: 'card help' },
+            el('h2', null, 'How to play'),
+            el('div', { class: 'body', html: ($('help-text') as HTMLTemplateElement).innerHTML }),
+            el('div', { class: 'row end' }, el('button', { class: 'btn primary', onclick: () => closeLayer() }, 'Close'))
+        ),
+        'dim'
+    )
+}
+hud.journal = () => openJournal()
+hud.menu = async () => {
+    const k = await ask('Menu', 'The game saves itself at the end of each part of the day.', ['Back to the game', 'How to play', 'Save and go to the title screen'])
+    if (k === 1) {
+        hooks.help()
+    } else if (k === 2) {
+        saveGame()
+        $('app').classList.remove('playing')
+        V.mode = 'none'
+        $('panel').hidden = true
+        $('top').hidden = true
+        titleScreen()
     }
-    render()
-    requestAnimationFrame(frame)
 }
-export async function boot() {
-    await new Promise((r?) => setTimeout(r, 40))
-    groundInit()
-    readTheme()
-    newGame()
-    showHelp(true)
-    initFrame()
-    buildCards()
-    resize()
-    hud()
-    $('#loading').hidden = true
-    if (window.ResizeObserver) {
-        new ResizeObserver(resize).observe($('#bar'))
+addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && layerOpen() && !$('layer').classList.contains('full')) {
+        closeLayer()
     }
-    requestAnimationFrame(frame)
-}
-;(window as any).__hogwarts = {
-    get S() {
-        return GV.S
-    },
-    tick,
-    damageB,
-    chooseFoe,
-    power,
-    countRivals,
-    step,
-    tryPlace,
-    newGame,
-    render,
-    hud,
-    sprite,
-    propSprite,
-    unitSprite,
-    upgradeKeep,
-    cam,
-    DEF,
-    resize,
-    lookAt,
-    launch,
-    startEvent,
-    pickEvent,
-    ignite,
-    EVENTS,
-    get regs() {
-        return GV.regs
-    },
-    get riv() {
-        return GV.S.riv
-    },
-    setK(k?) {
-        GV.K = k
-    },
-    showHelp,
-    markOwn() {
-        GV.ownDirty = true
-    },
-    placeErr,
-    startVisit,
-    train,
-    sendScout,
-    warCry,
-    fireArrows,
-    rebuildStone,
-    palLine,
-    pick,
-    UNITS,
-    get capU() {
-        return GV.capU
-    },
-    inspectHTML,
-    flowAt(x?, y?) {
-        return flow[x + y * N]
-    },
-    get terrAt() {
-        return (x?, y?) => terrain[x + y * N]
-    },
-    get keep() {
-        return GV.keep
-    },
-    terrain,
-    bmap,
-    reg,
-    eco: ECO,
-    select(b?) {
-        GV.selected = b
-        hud()
-    },
-    openRealm,
-    closeRealm,
-    plantBanner,
-    removeBanner,
-    addSoldier,
-    addB,
-    spawnVillager,
-    assignSquads,
-    spawnEnemy,
-    weakSide,
-    jump,
-    showLog,
-    get GV() {
-        return GV
-    },
-    // The living world: weather, wildlife, travellers, tales and build helpers.
-    living: { ...WEATHER, ...WILD, ...TRAVEL, ...TOOLS, ...LIVING, TALES },
-    world: WORLD,
-    ground: GROUND,
-}
-boot()
+})
+setInterval(() => {
+    if (G && V.mode !== 'none') {
+        G.played += 5
+    }
+}, 5000)
+renderHud()
+titleScreen()
+
+// A hook for tests.
+;(window as any).__hw = { get G() { return G }, V, goPlace, refresh }

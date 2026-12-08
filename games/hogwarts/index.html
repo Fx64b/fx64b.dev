@@ -7,7 +7,7 @@
             content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
         />
         <meta name="robots" content="noindex, nofollow" />
-        <title>Hogwarts: castle-school and village builder</title>
+        <title>Hogwarts: a school life</title>
         <script>
             // The host page passes its theme as ?theme=light|dark and sends updates with postMessage.
             ;(function () {
@@ -20,665 +20,83 @@
     </head>
     <body>
         <div id="app">
-            <canvas
-                id="world"
-                tabindex="0"
-                aria-label="Kingdom map. With a building chosen, use the arrow keys to move and Enter to build."
-            ></canvas>
-
-            <header id="bar">
-                <h1 class="sr">Hogwarts</h1>
-                <ul id="res" aria-label="Stores">
-                    <li class="pill" title="Food">
-                        <span class="ic" data-ic="food"></span
-                        ><span id="r-food">0</span>
-                    </li>
-                    <li class="pill" title="Wood">
-                        <span class="ic" data-ic="wood"></span
-                        ><span id="r-wood">0</span>
-                    </li>
-                    <li class="pill" title="Stone">
-                        <span class="ic" data-ic="stone"></span
-                        ><span id="r-stone">0</span>
-                    </li>
-                    <li class="pill" title="Galleons">
-                        <span class="ic" data-ic="gold"></span
-                        ><span id="r-gold">0</span>
-                    </li>
-                    <li
-                        class="pill pop"
-                        title="Villagers in Hogsmeade, out of housing"
-                    >
-                        <span class="ic" data-ic="people"></span
-                        ><span id="r-pop">0/0</span
-                        ><i class="fill" aria-hidden="true"
-                            ><i id="r-popf"></i
-                        ></i>
-                    </li>
-                    <li
-                        class="pill"
-                        title="Students at school, out of beds in the house towers"
-                    >
-                        <span class="ic" data-ic="hat"></span
-                        ><span id="r-sold">0</span>
-                    </li>
-                </ul>
-                <div id="sub">
-                    <span
-                        id="clock"
-                        class="pill soft"
-                        title="Part of the school year and time of day"
-                        ><span id="r-clock"></span
-                    ></span>
-                    <button
-                        class="pill soft tog"
-                        id="goodsBtn"
-                        type="button"
-                        aria-expanded="false"
-                        aria-controls="goods"
-                        title="Goods in store"
-                    >
-                        <span data-hi="goods"></span
-                        ><span class="wl">Goods</span>
-                    </button>
-                    <ul id="goods" aria-label="Goods"></ul>
-                    <button
-                        class="pill soft mood"
-                        id="moodBtn"
-                        type="button"
-                        title="How content the villagers are. Tap for their needs."
-                    >
-                        <span id="g-moodic"></span><span id="g-mood"></span>
-                    </button>
-                </div>
-                <div id="ctl">
-                    <div class="seg speed" role="group" aria-label="Game speed">
-                        <button class="btn" data-speed="0" aria-label="Pause">
-                            <span data-hi="pause"></span>
-                        </button>
-                        <button
-                            class="btn compactonly"
-                            id="speedCyc"
-                            title="Game speed"
-                            aria-label="Game speed"
-                        >
-                            1×
-                        </button>
-                        <button class="btn" data-speed="1">1×</button>
-                        <button class="btn" data-speed="2">2×</button>
-                        <button class="btn" data-speed="3">3×</button>
-                    </div>
-                    <button class="btn wideonly" id="schoolBtn">
-                        <span data-hi="realm"></span>School
-                    </button>
-                    <button class="btn wideonly" id="realmBtn" hidden>
-                        <span data-hi="realm"></span>Village
-                    </button>
-                    <button class="btn wideonly" id="helpBtn">
-                        How to play
-                    </button>
-                    <button class="btn wideonly" id="newBtn">New school</button>
-                    <button
-                        class="btn icon compactonly"
-                        id="menuBtn"
-                        aria-label="Menu"
-                        aria-expanded="false"
-                        aria-controls="menu"
-                    >
-                        <span data-hi="menu"></span>
-                    </button>
-                </div>
-            </header>
-            <div id="menu" class="pop-menu" hidden role="menu">
-                <button class="btn" role="menuitem" data-proxy="schoolBtn">
-                    <span data-hi="realm"></span>The school
-                </button>
-                <button class="btn" role="menuitem" data-proxy="helpBtn">
-                    <span data-hi="help"></span>How to play
-                </button>
-                <button class="btn" role="menuitem" data-proxy="newBtn">
-                    <span data-hi="crown"></span>New school
-                </button>
-            </div>
-
-            <div id="pennant">
-                <span id="p1"></span><b id="p2"></b><span id="p3"></span>
-            </div>
-
-            <div id="mapbox">
-                <canvas
-                    id="mini"
-                    width="448"
-                    height="224"
-                    aria-label="Map of the realm. Tap to move the view."
-                ></canvas>
-                <div id="alerts" role="group" aria-label="Alerts">
-                    <button
-                        class="rb"
-                        id="al-idle"
-                        title="Jump to idle villagers (I)"
-                        aria-label="Idle villagers"
-                        disabled
-                    >
-                        <span data-hi="idle"></span><b class="badge"></b>
-                    </button>
-                    <button
-                        class="rb"
-                        id="al-empty"
-                        title="Jump to workplaces with no workers (E)"
-                        aria-label="Empty workplaces"
-                        disabled
-                    >
-                        <span data-hi="empty"></span><b class="badge"></b>
-                    </button>
-                    <button
-                        class="rb"
-                        id="al-fire"
-                        title="Jump to buildings on fire (F)"
-                        aria-label="Fires"
-                        disabled
-                    >
-                        <span data-hi="fire"></span><b class="badge"></b>
-                    </button>
-                    <button
-                        class="rb"
-                        id="al-atk"
-                        title="Jump to the latest attack (A)"
-                        aria-label="Attack"
-                        disabled
-                    >
-                        <span data-hi="atk"></span><b class="badge"></b>
-                    </button>
-                    <button
-                        class="rb"
-                        id="al-log"
-                        title="Message log (L)"
-                        aria-label="Message log"
-                        aria-pressed="false"
-                    >
-                        <span data-hi="log"></span><b class="badge"></b>
-                    </button>
-                </div>
-            </div>
-
-            <button
-                id="deed"
-                type="button"
-                hidden
-                title="Your next deed. Tap for all deeds."
-            >
-                <span class="dh"
-                    ><span data-hi="star"></span><span class="dn"></span
-                    ><span class="dp"></span
-                ></span>
-                <span class="dt"></span>
-                <span class="bar"><i></i></span>
-            </button>
-
-            <nav id="dock" aria-label="Commands">
-                <button
-                    class="fab"
-                    id="armyBtn"
-                    aria-pressed="false"
-                    title="Army and orders"
-                >
-                    <span data-hi="army"></span><span class="lb">Army</span>
-                </button>
-                <button class="fab" id="flagBtn" aria-pressed="false">
-                    <span data-hi="banner"></span><span class="lb">Banner</span
-                    ><b class="badge" id="flagN">0/4</b>
-                </button>
-                <button
-                    class="fab big"
-                    id="buildBtn"
-                    aria-expanded="false"
-                    aria-controls="palette"
-                    title="Buildings (B)"
-                >
-                    <span data-hi="build"></span><span class="lb">Build</span>
-                </button>
-            </nav>
-
-            <aside id="palette" aria-label="Buildings" hidden>
-                <div class="phead">
-                    <div id="tabs" role="group" aria-label="Kind of building">
-                        <button class="btn" data-tab="1">Castle</button>
-                        <button class="btn" data-tab="2">Grounds</button>
-                        <button class="btn" data-tab="0">Hogsmeade</button>
-                        <button class="btn" data-tab="3">Defence</button>
-                        <button class="btn" data-tab="4">Decor</button>
-                    </div>
-                    <button
-                        class="btn x"
-                        id="palClose"
-                        aria-label="Close the buildings"
-                    >
-                        <span data-hi="close"></span>
-                    </button>
-                </div>
-                <div id="tools">
-                    <button class="btn" id="rm" aria-pressed="false">
-                        <span data-hi="remove"></span>Remove
-                    </button>
-                    <button
-                        hidden
-                        class="btn"
-                        id="ringBtn"
-                        aria-pressed="false"
-                        title="Lay a whole ring of wall round a point, with a gatehouse"
-                    >
-                        <span data-hi="ring"></span>Wall ring
-                    </button>
-                </div>
-                <div id="spells" role="group" aria-label="Spells"></div>
-                <div id="cards"></div>
-            </aside>
-
-            <section id="log" hidden aria-label="Message log">
-                <div class="head">
-                    <h2>Messages</h2>
-                    <button
-                        class="btn x"
-                        id="logClose"
-                        aria-label="Close the log"
-                    >
-                        <span data-hi="close"></span>
-                    </button>
-                </div>
-                <ol id="logList"></ol>
-            </section>
-            <section id="event" hidden aria-live="polite"></section>
-            <section id="inspect" hidden aria-live="polite"></section>
-            <div id="toasts" role="status" aria-live="polite"></div>
-            <div id="placing" hidden>
-                <span id="placingText"></span>
-                <button
-                    class="btn compactonly"
-                    id="placingMore"
-                    aria-label="Show the buildings"
-                >
-                    <span data-hi="build"></span>
-                </button>
-                <button class="btn primary" id="placingDone">Done</button>
-            </div>
-
-            <div class="veil" id="loading">
-                <div class="sheet" style="width: auto">
-                    <p style="margin: 0; font-style: italic">
-                        Raising the castle…
-                    </p>
-                </div>
-            </div>
-            <div class="veil" id="school" hidden>
-                <div
-                    class="sheet wide"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="schoolTitle"
-                >
-                    <div id="schoolBody"></div>
-                    <div class="row">
-                        <button class="btn primary" id="schoolClose">
-                            Back to the castle
-                        </button>
-                        <button class="btn" id="schoolVillage">
-                            Village, needs and charts
-                        </button>
-                    </div>
-                </div>
-            </div>
-            <div class="veil" id="help" hidden>
-                <div
-                    class="sheet wide"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="helpTitle"
-                >
-                    <h2 id="helpTitle">Build Hogwarts, grow Hogsmeade</h2>
-                    <p class="lead">
-                        Raise the castle on its cliff above the lake, and the
-                        village in the valley below. Students arrive each 1
-                        September. Teach them, feed them, win the House Cup, and
-                        make the school famous. One day, the Dark side will
-                        come.
-                    </p>
-                    <div id="helpDiff">
-                        <div class="diff">
-                            <label for="helpDiffIn"
-                                >Difficulty: <b data-diff-name></b
-                            ></label>
-                            <input
-                                type="range"
-                                id="helpDiffIn"
-                                min="0"
-                                max="4"
-                                step="1"
-                                value="2"
-                            />
-                            <div class="ticks" aria-hidden="true">
-                                <span>Gentle</span><span>Easy</span
-                                ><span>Normal</span><span>Hard</span
-                                ><span>Brutal</span>
-                            </div>
-                            <p class="note" data-diff-note></p>
-                        </div>
-                    </div>
-                    <p class="note" id="helpDiffNow" hidden></p>
-
-                    <h3>Before 1 September</h3>
-                    <ol>
-                        <li>
-                            <b>House towers first.</b> Each house needs its own
-                            tower on the castle plateau: Gryffindor, Hufflepuff,
-                            Ravenclaw and Slytherin. The Sorting Hat decides who
-                            goes where, about a quarter each. Students without a
-                            bed in their own tower are unhappy.
-                        </li>
-                        <li>
-                            <b>Letters and wands.</b> An owlery sends 12 letters
-                            each summer. Every first-year needs a letter, a bed
-                            and a wand. Build a wand maker in Hogsmeade.
-                        </li>
-                        <li>
-                            <b>Classrooms and teachers.</b> Build Charms,
-                            Transfiguration, Potions and History of Magic
-                            classrooms, a Defence classroom and a greenhouse.
-                            Each one needs a teacher, and teachers need beds in
-                            a staff room (3 each). The ghost who teaches History
-                            needs no bed.
-                        </li>
-                        <li>
-                            <b>Meals.</b> Kitchens next to the Great Hall turn
-                            food into meals. They need supplies: carters in
-                            Hogsmeade carry them up the road.
-                        </li>
-                    </ol>
-
-                    <h3>The school year</h3>
-                    <ul>
-                        <li>
-                            A year has an autumn term, a spring term, a summer
-                            term and short summer holidays. The top banner shows
-                            the time left and the house points.
-                        </li>
-                        <li>
-                            Each day: breakfast, two lessons, free time, dinner
-                            and the night. Students walk between their tower,
-                            the Great Hall and the classrooms. Long walks make
-                            them late, and late students learn less.
-                        </li>
-                        <li>
-                            Exams come in the last 30 seconds of the summer
-                            term. Good results bring Galleons from the Ministry
-                            and a better name. A better name brings more
-                            first-years.
-                        </li>
-                        <li>
-                            House points come from exams and Quidditch. The
-                            House Cup is given at the leaving feast.
-                        </li>
-                        <li>
-                            Third-years and older walk down to Hogsmeade on some
-                            weekends and spend Galleons at the Three Broomsticks
-                            and Honeydukes.
-                        </li>
-                    </ul>
-
-                    <h3>Hogsmeade</h3>
-                    <ul>
-                        <li>
-                            Villagers live in cottages and work in Hogsmeade:
-                            farms, woodcutters, quarries, Gladrags (robes),
-                            Scrivenshaft's (books) and the wand maker.
-                        </li>
-                        <li>
-                            New villagers come when there is room in a cottage
-                            and food in store. Some graduates stay too.
-                        </li>
-                        <li>
-                            Build a gamekeeper's hut at the edge of the
-                            Forbidden Forest or the mountains to claim that land
-                            and see into it.
-                        </li>
-                    </ul>
-
-                    <h3>The Great Hall</h3>
-                    <ul>
-                        <li>
-                            Tap the Great Hall to raise it. The Castle needs 60
-                            students and a library. The Great Castle needs 150
-                            students, a House Cup and a Defence classroom.
-                        </li>
-                        <li>
-                            The Great Castle starts the Dark years. Raise the
-                            ward round the grounds before they come.
-                        </li>
-                    </ul>
-
-                    <h3>The castle on its rock</h3>
-                    <ul>
-                        <li>
-                            The castle stands on a high plateau, with a crag
-                            behind it. People only climb up or down where the
-                            castle road ramps up, on stone stairs, on the Grand
-                            Staircase or on a viaduct.
-                        </li>
-                        <li>
-                            The Potions dungeon goes on the main castle level.
-                            The Astronomy Tower goes on the high crag: build the
-                            Grand Staircase where the castle meets the crag to
-                            reach it. Now and then the staircase moves, and
-                            students on it are late.
-                        </li>
-                        <li>
-                            Students walk through castle buildings. Keep the
-                            classrooms close to the house towers and the Great
-                            Hall.
-                        </li>
-                    </ul>
-
-                    <h3>Spells</h3>
-                    <ul>
-                        <li>
-                            The spells are in the build bar. Each one needs time
-                            to recharge, and some cost Galleons.
-                        </li>
-                        <li>
-                            <i>Reparo</i> repairs a building.
-                            <i>Wingardium Leviosa</i> lifts a building and puts
-                            it down at a new place. <i>Evanesco</i> vanishes a
-                            building, tree or rock. <i>Herbivicus</i> makes a
-                            farm or greenhouse work twice as fast for a term.
-                            <i>Finite</i> holds the staircase still or cleans up
-                            after pixies. <i>Stupefy</i> stuns a monster or an
-                            attacker. <i>Riddikulus</i> drives out a boggart.
-                        </li>
-                    </ul>
-
-                    <h3>Monsters and the Dark years</h3>
-                    <ul>
-                        <li>
-                            From the second year, small monsters visit at odd
-                            times: pixies, nifflers, grindylows, boggarts,
-                            acromantulas and sometimes a troll. Towers, the
-                            gamekeeper's hut and teachers fight them.
-                        </li>
-                        <li>
-                            When the Great Hall becomes the Great Castle, the
-                            Dark years begin. Raise the ward and Patronus
-                            beacons. After a year of peace the Dark side
-                            attacks, about once a year, four times in all. In an
-                            attack, the Room of Requirement can send the young
-                            students to the Hog's Head.
-                        </li>
-                        <li>
-                            Hold the Great Hall through the final battle to win.
-                            If it falls, the school closes.
-                        </li>
-                    </ul>
-
-                    <h3>Controls</h3>
-                    <ul>
-                        <li>
-                            The round buttons at the bottom right are your
-                            commands. Build (key B) opens the buildings, Army
-                            shows your soldiers and orders, and Banner plants a
-                            war banner.
-                        </li>
-                        <li>
-                            Drag a building card onto the map, or tap a card and
-                            then tap tiles. On a phone, the buildings close when
-                            you choose one; the hammer next to Done opens them
-                            again. Walls, moats and stakes: drag to paint a
-                            line. Cottages, farms, wells and watchtowers: drag
-                            to lay a row with a gap between.
-                        </li>
-                        <li>
-                            "Wall ring" lays a whole ring of palisade or stone
-                            round a point, with a gatehouse. Tap any wall and
-                            choose "Copy this wall" to build the same layout
-                            somewhere else. While placing, circles show the
-                            reach of towers, wells, windmills, chapels and
-                            braziers, and what they reach.
-                        </li>
-                        <li>
-                            Tap a building to see what it does, how well it
-                            works and what you can do with it. On a phone, the
-                            arrow on top of the panel makes it taller.
-                        </li>
-                        <li>
-                            Drag the map to move. Scroll, pinch or press + and −
-                            to zoom. Esc cancels. Use the speed buttons at the
-                            top to pause (Space) or go faster.
-                        </li>
-                        <li>
-                            Tap or drag on the small map in the corner to jump
-                            across the realm. Red rings mark where an attack
-                            begins, orange rings a fire.
-                        </li>
-                        <li>
-                            The round buttons next to the small map jump to idle
-                            villagers (key I), workplaces with no one at work
-                            (E), fires (F) and the latest attack (A). Press
-                            again for the next one. The scroll (L) keeps every
-                            message. On a phone, only the alerts with something
-                            to show appear.
-                        </li>
-                    </ul>
-                    <p class="note">
-                        The game keeps no saves. Each time you open it, a new
-                        realm begins.
-                    </p>
-
-                    <div class="foot">
-                        <button class="btn primary" id="helpGo">
-                            Start building
-                        </button>
-                    </div>
-                </div>
-            </div>
-
-            <div class="veil" id="realm" hidden>
-                <div
-                    class="sheet wide"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="realmTitle"
-                >
-                    <h2 id="realmTitle">The realm</h2>
-                    <div class="seg rtabs" role="group" aria-label="Pages">
-                        <button class="btn" data-rtab="over">Overview</button>
-                        <button class="btn" data-rtab="charts">Charts</button>
-                        <button class="btn" data-rtab="people">Needs</button>
-                        <button class="btn" data-rtab="trade">Trade</button>
-                        <button class="btn" data-rtab="deeds">Deeds</button>
-                        <button class="btn" data-rtab="chron">Chronicle</button>
-                    </div>
-                    <div id="realmBody"></div>
-                    <div class="foot">
-                        <button class="btn primary" id="realmGo">
-                            Back to the realm
-                        </button>
-                        <span class="note"
-                            >The game waits while this is open.</span
-                        >
-                    </div>
-                </div>
-            </div>
-
-            <div class="veil" id="newk" hidden>
-                <div
-                    class="sheet"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="newkTitle"
-                >
-                    <h2 id="newkTitle">Found a new school</h2>
-                    <p>
-                        A new valley, with a new lake and a new forest. Choose
-                        how hard the monsters and the Dark side fight.
-                    </p>
-                    <div class="diff">
-                        <label for="newkDiff"
-                            >Difficulty: <b data-diff-name></b
-                        ></label>
-                        <input
-                            type="range"
-                            id="newkDiff"
-                            min="0"
-                            max="4"
-                            step="1"
-                            value="2"
-                        />
-                        <div class="ticks" aria-hidden="true">
-                            <span>Gentle</span><span>Easy</span
-                            ><span>Normal</span><span>Hard</span
-                            ><span>Brutal</span>
-                        </div>
-                        <p class="note" data-diff-note></p>
-                    </div>
-                    <p class="note" id="newkWarn">
-                        This erases your current school.
-                    </p>
-                    <div class="row2">
-                        <button class="btn primary" id="newkGo">
-                            Found school</button
-                        ><button class="btn" id="newkCancel">Cancel</button>
-                    </div>
-                </div>
-            </div>
-
-            <div class="veil" id="boon" hidden>
-                <div
-                    class="sheet wide"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="boonTitle"
-                >
-                    <h2 id="boonTitle">A gift for the school</h2>
-                    <p>
-                        No two schools are alike. Choose one gift from the
-                        founders. It lasts as long as the school.
-                    </p>
-                    <div id="boonCards" class="boons"></div>
-                </div>
-            </div>
-
-            <div class="veil" id="over" hidden>
-                <div class="sheet">
-                    <h2 id="overTitle">The Great Hall has fallen</h2>
-                    <p id="overText"></p>
-                    <div id="overChron"></div>
-                    <button class="btn primary" id="overGo">
-                        Found a new school
-                    </button>
-                    <button class="btn" id="overKeep" hidden>
-                        Teach on in peace
-                    </button>
-                </div>
-            </div>
+            <canvas id="view" aria-label="The place you are in. Click the floor to walk, click a person to talk."></canvas>
+            <header id="top" hidden></header>
+            <aside id="panel" hidden aria-label="Here and now"></aside>
+            <div id="say" hidden tabindex="-1" role="dialog" aria-live="polite"></div>
+            <div id="toast" aria-live="polite"></div>
+            <section id="layer" hidden></section>
         </div>
-
+        <template id="help-text">
+            <h3>Your days</h3>
+            <p>
+                Each day has four parts: morning, afternoon, evening and night.
+                On school days the morning and afternoon have lessons. Go to
+                the classroom and take part. If you miss a lesson, your house
+                loses points.
+            </p>
+            <p>
+                In each part of the day you can walk to any place that is open
+                and talk to the people there. Then choose one main action, for
+                example a lesson, study, time with a friend, a duel or
+                exploring. A main action ends that part of the day. Meals,
+                small talk and moving about do not.
+            </p>
+            <h3>Energy</h3>
+            <p>
+                Actions cost energy. Meals, rest and sweets give some back.
+                Sleep in your dormitory at night to start the next day full.
+                If you stay up, you start the day tired.
+            </p>
+            <h3>Moving about</h3>
+            <p>
+                Click the floor to walk. Click a person to walk to them and
+                talk. Click the glowing mat by the door, or the Map button, to
+                open the map and go somewhere else. The map shows where the
+                people you know are now.
+            </p>
+            <h3>Friends and rivals</h3>
+            <p>
+                Talk to people every day, spend time with them, and give gifts
+                that they like. As a friendship grows, new scenes and a
+                personal quest open. Some classmates start cold. They can
+                change.
+            </p>
+            <h3>Lessons and exams</h3>
+            <p>
+                In a lesson you can play a short game for a better grade, or
+                just follow along. Good grades win points for your house and
+                teach you new spells. Study in the library or the common room.
+                Exams are in the last week of each year. In the fifth year
+                they are your OWLs, and in the seventh year your NEWTs.
+            </p>
+            <h3>Duels</h3>
+            <p>
+                A duel is turn-based. An attack beats a trick, a trick beats a
+                shield, and a shield beats an attack. Each spell costs Focus.
+                Watch what your opponent does: people have habits. The Duelling
+                Club meets in the Great Hall on Wednesday and Friday evenings.
+            </p>
+            <h3>The year</h3>
+            <p>
+                A school year has sixteen weeks: feasts, Quidditch matches,
+                Christmas and Easter. From the third year you choose two
+                electives and can visit Hogsmeade on some weekends. At the end
+                of the year, the house with the most points wins the House
+                Cup.
+            </p>
+            <h3>Night</h3>
+            <p>
+                After curfew, students must be in their common room. You can go
+                out, but if the caretaker or a teacher sees you, your house
+                loses points.
+            </p>
+            <h3>Saving</h3>
+            <p>
+                The game saves itself at the end of each part of the day. There
+                are three save slots on the title screen.
+            </p>
+        </template>
         <script type="module" src="./src/main.ts"></script>
     </body>
 </html>

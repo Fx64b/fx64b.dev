@@ -1,0 +1,253 @@
+/* Lesson minigames: the intro card, the top bar with the timer, the
+   canvas stage and the buttons under it. Colours come from the theme. */
+.mg {
+    width: min(1000px, 100%);
+    height: min(760px, calc(100dvh - 40px));
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    color: var(--ink);
+}
+.mg:focus {
+    outline: none;
+}
+.mg.on {
+    justify-content: flex-start;
+}
+.mg-intro {
+    margin: auto;
+}
+.mg-intro h2 {
+    font-size: 24px;
+}
+.mg-teacher {
+    margin: 10px 0 12px;
+    padding: 6px 12px;
+    border-left: 3px solid var(--gold);
+    background: var(--surface2);
+    border-radius: 0 8px 8px 0;
+    font-style: italic;
+    font-size: 16px;
+}
+.mg-keys {
+    font-size: 13px;
+    color: var(--muted);
+}
+.mg-note {
+    font-size: 13px;
+    color: var(--madder);
+}
+.mg kbd {
+    font: inherit;
+    font-size: 11px;
+    line-height: 1;
+    padding: 2px 4px;
+    border: 1px solid var(--line);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    background: var(--surface2);
+    color: var(--muted);
+}
+
+/* top bar */
+.mg-top {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 12px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+    min-height: 40px;
+}
+.mg-name {
+    font-weight: 700;
+    white-space: nowrap;
+}
+.mg-status {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--muted);
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.mg-clock {
+    flex: 0 0 auto;
+    width: clamp(90px, 24%, 220px);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.mg-bar {
+    flex: 1;
+    height: 10px;
+    border-radius: 5px;
+    background: var(--surface2);
+    border: 1px solid var(--line);
+    overflow: hidden;
+}
+.mg-bar > i {
+    display: block;
+    height: 100%;
+    width: 100%;
+    background: var(--gold);
+}
+.mg-bar.low > i {
+    background: var(--madder);
+}
+.mg-secs {
+    min-width: 2.6em;
+    text-align: right;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+/* stage */
+.mg-stage {
+    flex: 1 1 0;
+    min-height: 0;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+}
+.mg-cv {
+    display: block;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    box-shadow: var(--lift);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: crosshair;
+}
+
+/* buttons under the canvas */
+.mg-tools {
+    flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+    align-items: stretch;
+}
+.mg-tools:empty {
+    display: none;
+}
+.mg-tools .btn {
+    min-height: 40px;
+}
+.mg-tools .btn.on {
+    background: var(--surface2);
+    border-color: var(--gold);
+    box-shadow: 0 0 0 2px var(--gold);
+    font-weight: 700;
+}
+.mg-hint {
+    width: 100%;
+    text-align: center;
+    font-size: 13px;
+    color: var(--muted);
+}
+.mg-jars {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    width: min(720px, 100%);
+}
+.mg-jars .btn {
+    justify-content: flex-start;
+    text-align: left;
+}
+.mg-jars .btn span {
+    flex: 1;
+}
+.mg-sw {
+    flex: 0 0 auto !important;
+    width: 16px;
+    height: 20px;
+    border-radius: 3px 3px 5px 5px;
+    border: 1px solid var(--line);
+    box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.35);
+}
+.mg-ico {
+    width: 26px;
+    height: 26px;
+    flex: 0 0 auto;
+}
+
+/* the quiz */
+.mg-quiz {
+    width: min(760px, 100%);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: filter 0.3s;
+}
+.mg-q {
+    margin: 0;
+    padding: 10px 14px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font-size: 17px;
+    line-height: 1.35;
+    min-height: 3.2em;
+}
+.mg-answers {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+}
+.mg-answers .btn {
+    justify-content: flex-start;
+    text-align: left;
+    font-size: 15px;
+    min-height: 46px;
+}
+.mg-answers .btn span {
+    flex: 1;
+}
+.mg-answers .btn.right,
+.mg-answers .btn.right:disabled {
+    background: var(--good);
+    border-color: var(--good);
+    color: var(--surface);
+    opacity: 1;
+}
+.mg-answers .btn.wrong,
+.mg-answers .btn.wrong:disabled {
+    background: var(--madder);
+    border-color: var(--madder);
+    color: var(--on-madder);
+    opacity: 1;
+}
+.mg-awake {
+    width: 100%;
+    gap: 10px;
+}
+.mg-awake .mg-bar {
+    height: 12px;
+}
+.mg-awake.low .mg-bar > i {
+    background: var(--madder);
+}
+@media (max-width: 560px) {
+    .mg-answers {
+        grid-template-columns: 1fr;
+    }
+    .mg-jars {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .mg-name {
+        display: none;
+    }
+    .mg-tools .btn {
+        font-size: 13px;
+        padding: 5px 8px;
+    }
+}
