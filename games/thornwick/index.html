@@ -128,6 +128,9 @@
                 <button class="btn" role="menuitem" data-proxy="helpBtn">
                     <span data-hi="help"></span>How to play
                 </button>
+                <button class="btn" role="menuitem" data-proxy="tourBtn">
+                    <span data-hi="play"></span>Quick tour
+                </button>
                 <button class="btn" role="menuitem" data-proxy="newBtn">
                     <span data-hi="crown"></span>New kingdom
                 </button>
@@ -311,6 +314,9 @@
                         lords who attack it, and take every rival keep to win.
                         If your keep falls, the game is over.
                     </p>
+                    <button class="btn" id="tourBtn" type="button">
+                        <span data-hi="play"></span>Watch the quick tour
+                    </button>
                     <div id="helpDiff">
                         <div class="diff">
                             <label for="helpDiffIn"
@@ -721,6 +727,75 @@
                     <div class="foot">
                         <button class="btn primary" id="helpGo">
                             Start building
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="veil" id="tour" hidden>
+                <div
+                    class="sheet wide tour"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="tourTitle"
+                >
+                    <div class="tr-top">
+                        <div
+                            class="tr-prog"
+                            id="tourProg"
+                            role="group"
+                            aria-label="Tour cards"
+                        ></div>
+                        <button
+                            class="btn icon"
+                            id="tourPause"
+                            type="button"
+                        ></button>
+                        <button class="btn" id="tourSkip" type="button">
+                            Skip
+                        </button>
+                    </div>
+                    <div class="tr-stage" id="tourStage"></div>
+                    <div class="tr-text" aria-live="polite">
+                        <h2 id="tourTitle"></h2>
+                        <p id="tourText"></p>
+                    </div>
+                    <div id="tourStart" hidden>
+                        <div id="tourDiff">
+                            <div class="diff">
+                                <label for="tourDiffIn"
+                                    >Difficulty: <b data-diff-name></b
+                                ></label>
+                                <input
+                                    type="range"
+                                    id="tourDiffIn"
+                                    min="0"
+                                    max="4"
+                                    step="1"
+                                    value="2"
+                                />
+                                <div class="ticks" aria-hidden="true">
+                                    <span>Gentle</span><span>Easy</span
+                                    ><span>Normal</span><span>Hard</span
+                                    ><span>Brutal</span>
+                                </div>
+                                <p class="note" data-diff-note></p>
+                            </div>
+                        </div>
+                        <p class="note" id="tourDiffNow" hidden></p>
+                    </div>
+                    <div class="tr-nav">
+                        <button class="btn" id="tourBack" type="button">
+                            Back
+                        </button>
+                        <button class="btn" id="tourAgain" type="button">
+                            Watch the tour
+                        </button>
+                        <button class="btn" id="tourGuide" type="button">
+                            Full guide
+                        </button>
+                        <button class="btn primary" id="tourNext" type="button">
+                            Next
                         </button>
                     </div>
                 </div>
