@@ -144,8 +144,12 @@ export function iconFor(t?, g?, st?) {
                         ? { st: st === undefined ? 4 : st }
                         : {}
               )
-    const img = sp.full || sp.parts[0].cv,
-        w = img.width,
+    drawFit(g, sp.full || sp.parts[0].cv)
+}
+/* Draw a sprite cropped to its pixels, scaled to fit a W x H canvas, standing on its bottom edge. */
+export function drawFit(g?, img?, W = 96, H = 88) {
+    g.imageSmoothingEnabled = false
+    const w = img.width,
         h = img.height,
         d = img.getContext('2d').getImageData(0, 0, w, h).data
     let x0 = w,
@@ -172,7 +176,7 @@ export function iconFor(t?, g?, st?) {
     }
     const bw = x1 - x0 + 1,
         bh = y1 - y0 + 1
-    let sc = Math.min(92 / bw, 86 / bh)
+    let sc = Math.min((W - 4) / bw, (H - 2) / bh)
     if (sc >= 1) {
         sc = Math.min(2, Math.floor(sc * 2) / 2)
     } else {
@@ -184,8 +188,8 @@ export function iconFor(t?, g?, st?) {
         y0,
         bw,
         bh,
-        Math.round((96 - bw * sc) / 2),
-        Math.round(87 - bh * sc),
+        Math.round((W - bw * sc) / 2),
+        Math.round(H - 1 - bh * sc),
         bw * sc,
         bh * sc
     )
@@ -1790,8 +1794,8 @@ export function rememberDiff(d?) {
         // storage can be blocked (private mode); the game runs without it
     }
 }
-// In a kingdom that has not started yet, the help sheet can still change its difficulty.
-bindDiff($('#helpDiffIn'), (d?) => {
+// In a kingdom that has not started yet, the help sheet and the tour can still change its difficulty.
+export function pickStartDiff(d?) {
     rememberDiff(d)
     if (GV.S && GV.S.t < 1) {
         GV.S.diff = d
@@ -1800,7 +1804,8 @@ bindDiff($('#helpDiffIn'), (d?) => {
         }
         hud()
     }
-})
+}
+bindDiff($('#helpDiffIn'), pickStartDiff)
 bindDiff($('#newkDiff'))
 export function showHelp(on?) {
     GV.helpOpen = on

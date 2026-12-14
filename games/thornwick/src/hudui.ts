@@ -191,6 +191,7 @@ window.addEventListener('keydown', (e) => {
         e.metaKey ||
         e.altKey ||
         GV.helpOpen ||
+        GV.tourOpen ||
         GV.newOpen ||
         GV.overOpen ||
         GV.realmOpen ||

@@ -250,6 +250,7 @@ window.addEventListener('keydown', (e?) => {
         e.metaKey ||
         e.altKey ||
         GV.helpOpen ||
+        GV.tourOpen ||
         GV.newOpen ||
         GV.overOpen ||
         /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as any)?.tagName || '')

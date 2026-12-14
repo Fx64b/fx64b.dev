@@ -47,6 +47,7 @@ import {
 } from './state'
 import { TALES } from './tales'
 import * as TOOLS from './tools'
+import { openTour } from './tour'
 import * as TRAVEL from './travel'
 import {
     buildCards,
@@ -86,6 +87,7 @@ export function step(real?) {
         !GV.S.over &&
         GV.speed > 0 &&
         !GV.helpOpen &&
+        !GV.tourOpen &&
         !GV.overOpen &&
         !GV.newOpen &&
         !GV.realmOpen &&
@@ -179,7 +181,7 @@ export async function boot() {
     groundInit()
     readTheme()
     newGame()
-    showHelp(true)
+    openTour()
     initFrame()
     buildCards()
     resize()
