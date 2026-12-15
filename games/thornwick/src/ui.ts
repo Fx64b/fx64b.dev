@@ -43,6 +43,8 @@ import {
     compass,
     garr,
     near,
+    nope,
+    note,
     pay,
     pop,
     puff,
@@ -294,7 +296,7 @@ export function arm(t?) {
             GV.hover = [KX + 1, KY + 3]
         }
         if (t !== 'remove' && t !== 'flag' && DEF[t].tier > GV.keep.lvl) {
-            toast(
+            nope(
                 'Rebuild the keep as a ' +
                     TIERS[DEF[t].tier - 1].toLowerCase() +
                     ' to unlock this.'
@@ -1278,7 +1280,7 @@ export function palLine(b?) {
 export function rebuildStone(b?, all?) {
     const to = b.t === 'palisade' ? 'wall' : 'shouse'
     if (GV.keep.lvl < DEF[to].tier) {
-        toast('Rebuild the keep in stone first.')
+        nope('Rebuild the keep in stone first.')
         return
     }
     const list = all ? palLine(b) : [b],
@@ -1287,7 +1289,7 @@ export function rebuildStone(b?, all?) {
         cost[r] = n * list.length
     }
     if (!afford(cost)) {
-        toast('That needs ' + costText(cost) + '.')
+        nope('That needs ' + costText(cost) + '.')
         return
     }
     pay(cost)
@@ -1298,7 +1300,7 @@ export function rebuildStone(b?, all?) {
         puff(p.x, p.y, 4)
     }
     GV.selected = all ? null : nb
-    toast(
+    note(
         list.length > 1
             ? list.length + ' sections of palisade are rebuilt in stone.'
             : 'Rebuilt in stone.'
@@ -1310,9 +1312,7 @@ export function toggleFlag() {
         GV.armed = null
         GV.hover = null
     } else if (GV.S.banners.length >= MAX_BANNERS) {
-        toast(
-            'Four banners fly already. Take one down or move one from the Army panel.'
-        )
+        nope('Four banners fly already. Take one down or move one.')
         GV.selected = { kind: 'army' }
     } else {
         GV.selected = null
@@ -1389,7 +1389,7 @@ $('#inspect').addEventListener('click', (e?) => {
             return
         case 'recall':
             recallAll()
-            toast('The banners come down. Your soldiers return to their posts.')
+            note('The banners come down. Your soldiers return to their posts.')
             break
         case 'cry':
             warCry()
@@ -1417,7 +1417,7 @@ $('#inspect').addEventListener('click', (e?) => {
             const bn = plantBanner(clampN(b.cx), clampN(b.cy + b.s))
             if (bn) {
                 GV.selected = { kind: 'banner', bn }
-                toast(
+                note(
                     'Banner ' +
                         bn.id +
                         ' flies before ' +
@@ -1483,7 +1483,7 @@ export function bannerAct(act?) {
             break
         case 'rm':
             removeBanner(b.id)
-            toast('Banner ' + b.id + ' is taken down. Its squad returns home.')
+            note('Banner ' + b.id + ' is taken down. Its squad returns home.')
             break
     }
     GV.sqCd = 0

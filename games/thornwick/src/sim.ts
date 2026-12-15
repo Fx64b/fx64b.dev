@@ -21,6 +21,7 @@ import {
     near,
     nearest,
     nearestSold,
+    note,
     pop,
     puff,
     toast,
@@ -48,7 +49,7 @@ export function tick(dt?) {
     const se = season()
     if (se !== GV.curSeason) {
         if (GV.curSeason >= 0) {
-            toast(
+            note(
                 [
                     'Spring returns. The fields are sown again.',
                     'Summer. The roads are dry and armies march in strength.',
@@ -114,12 +115,14 @@ export function tick(dt?) {
                 toast(
                     'The stores are empty. A villager has left.' +
                         (se === 3
-                            ? ' Winter is hard without a full granary.'
-                            : ' Build more farms.')
+                            ? ' Winter is hard without food.'
+                            : ' Build more farms.'),
+                    { key: 'food' }
                 )
             } else if (GV.S.hungry === 1) {
                 toast(
-                    'Food has run out. Villagers will leave unless they are fed.'
+                    'Food has run out. Villagers will leave unless they are fed.',
+                    { key: 'food' }
                 )
             }
         }
@@ -145,7 +148,7 @@ export function tick(dt?) {
     GV.S.burnCd = Math.max(0, GV.S.burnCd - dt)
     if (!GV.capU && GV.S.capDown > 0 && (GV.S.capDown -= dt) <= 0) {
         addSoldier(GV.keep, KX + 0.5, KY + 2.6, 'captain')
-        toast('A new captain takes up the banner of Thornwick.')
+        note('A new captain takes up the banner of Thornwick.')
     }
     if (GV.S.ev) {
         if ((GV.S.ev.ttl -= dt) <= 0) {
@@ -507,7 +510,7 @@ function revealBySoldiers() {
     }
     if (found && GV.S.t > (GV.revealToast || 0)) {
         GV.revealToast = GV.S.t + 20
-        toast(
+        note(
             'Your soldiers march into unknown land to the ' +
                 compass(found.sx - KX, found.sy - KY) +
                 '. It is now on your map.'

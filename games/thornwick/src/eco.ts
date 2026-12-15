@@ -5,7 +5,7 @@ import { DEF, N, WALLISH } from './config'
 import { GOOD, GOODS, amountText } from './goods'
 import { gwChapel } from './greatwork'
 import { groundTileChanged } from './ground'
-import { afford, gain, pay, pop, puff, toast } from './helpers'
+import { afford, gain, nope, note, pay, pop, puff, toast } from './helpers'
 import { moodBonus } from './livingworld'
 import { setTerr } from './lords'
 import { hsh } from './noise'
@@ -92,7 +92,8 @@ export function harvest(x?, y?, n?) {
     if (user && !GV.treeTold && t === 1 && few > 8) {
         GV.treeTold = true
         toast(
-            'A tree is used up and gone. Trees and rocks run out: plant new trees from the Decor tab for 3 wood each.'
+            'A tree is used up. Plant new ones from the Decor tab for 3 wood each.',
+            { key: 'eco' }
         )
     } else if (user && few <= 8 && GV.S.t > GV.S.ecoT.warn) {
         GV.S.ecoT.warn = GV.S.t + 150
@@ -102,14 +103,15 @@ export function harvest(x?, y?, n?) {
                     ? 'Only ' +
                       few +
                       (few === 1 ? ' tree is' : ' trees are') +
-                      ' left on your land. Plant trees from the Decor tab, or claim a forest with an outpost.'
-                    : 'The last tree on your land is felled. Plant trees from the Decor tab, or claim a forest with an outpost.'
+                      ' left. Plant more (Decor tab) or claim a forest.'
+                    : 'The last tree on your land is felled. Plant more (Decor tab) or claim a forest.'
                 : few
                   ? 'Only ' +
                     few +
                     (few === 1 ? ' rock is' : ' rocks are') +
-                    ' left on your land. Claim rocky hills with an outpost.'
-                  : 'The last rock on your land is cut. Claim rocky hills with an outpost.'
+                    ' left. Claim rocky hills with an outpost.'
+                  : 'The last rock on your land is cut. Claim rocky hills with an outpost.',
+            { key: 'eco' }
         )
     }
 }
@@ -455,16 +457,16 @@ export function startResearch(id?) {
         return false
     }
     if (S.rs) {
-        toast('Your scholars are busy with ' + RES_BY[S.rs.id].name + '.')
+        nope('Your scholars are busy with ' + RES_BY[S.rs.id].name + '.')
         return false
     }
     if (!afford(R.cost)) {
-        toast('Not enough stores to study ' + R.name.toLowerCase() + '.')
+        nope('Not enough stores to study ' + R.name.toLowerCase() + '.')
         return false
     }
     pay(R.cost)
     S.rs = { id, p: 0 }
-    toast('Your scholars begin to study ' + R.name.toLowerCase() + '.')
+    note('Your scholars begin to study ' + R.name.toLowerCase() + '.')
     return true
 }
 export function researchTick(d?) {
@@ -477,9 +479,9 @@ export function researchTick(d?) {
     if (S.rs.p >= R.time) {
         S.tech[R.id] = 1
         S.rs = null
-        toast(
-            'Your scholars have mastered ' + R.name.toLowerCase() + '. ' + R.eff
-        )
+        toast('Mastered: ' + R.name.toLowerCase() + '. ' + R.eff, {
+            tone: 'good',
+        })
     }
 }
 export const scholars = () =>
@@ -539,7 +541,7 @@ export function openRoute(id?) {
         return false
     }
     if (S.trade.length >= myMarkets().length) {
-        toast(
+        nope(
             myMarkets().length
                 ? 'Each market can run one trade route. Build another market for more.'
                 : 'Build a market first. Caravans set out from there.'
@@ -547,17 +549,17 @@ export function openRoute(id?) {
         return false
     }
     if (hostile(rv)) {
-        toast(rv.name + ' is at war with you. No caravan would be safe.')
+        nope(rv.name + ' is at war with you. No caravan would be safe.')
         return false
     }
     if (S.res.gold < ROUTE_COST) {
-        toast('A trade route costs ' + ROUTE_COST + ' gold to open.')
+        nope('A trade route costs ' + ROUTE_COST + ' gold to open.')
         return false
     }
     S.res.gold -= ROUTE_COST
     const spec = specOf(rv)
     S.trade.push(newRoute(id, 'wood', spec[0] || 'gold'))
-    toast(
+    note(
         'A trade route to ' +
             rv.name +
             ' is open. The first caravan sets out soon.'
@@ -721,11 +723,12 @@ function caravanTick(rt?, rv?, dt?) {
                               ((rivById(e.fac) || {}).name || 'a rival lord')
                     toast(
                         who +
-                            ' robbed your caravan on the road to ' +
+                            ' robbed your caravan to ' +
                             rv.name +
-                            '. The goods are lost: ' +
+                            '. Lost: ' +
                             amountText(c.cargo.g, c.cargo.n) +
-                            '.'
+                            '.',
+                        { tone: 'warn' }
                     )
                     puff(c.x, c.y, 6, '#b9b0a0')
                     rt.last = 'Robbed on the road.'
@@ -779,7 +782,8 @@ export function tradeTick(dt?) {
                 toast(
                     'The trade route to ' +
                         rv.name +
-                        ' is closed: their keep has fallen.'
+                        ' is closed: their keep fell.',
+                    { tone: 'warn' }
                 )
             }
             continue

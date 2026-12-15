@@ -9,6 +9,7 @@ import {
     freeNear,
     gain,
     nearestSold,
+    note,
     pop,
     puff,
     toast,
@@ -401,7 +402,7 @@ export function rivalExpand(rv?) {
     }
     if (best.disc && GV.S.t > GV.claimToast) {
         GV.claimToast = GV.S.t + 25
-        toast(
+        note(
             rv.name +
                 ' claims the ' +
                 best.type +
@@ -671,21 +672,38 @@ export function launch(rv?, foe?) {
         ladders ? 'ladders' : '',
         cats ? 'a catapult' : '',
     ].filter(Boolean)
+    const from = compass(rv.kx - KX, rv.ky - KY),
+        hit = rv.wp ? compass(rv.wp[0] - KX, rv.wp[1] - KY) : ''
+    // The card says who, how many and where they strike; the log keeps the rest.
     toast(
         rv.name +
-            ' marches on Thornwick from the ' +
-            compass(rv.kx - KX, rv.ky - KY) +
-            ' with ' +
+            ' marches on Thornwick with ' +
             q.length +
             ' men' +
-            (eng.length ? ', bringing ' + eng.join(' and ') : '') +
-            (night ? ', under cover of night.' : '.') +
-            (hero ? ' ' + rv.prof.hero + ', their champion, leads them.' : '') +
-            (rv.wp
-                ? ' Their scout found your weak side: they will strike from the ' +
-                  compass(rv.wp[0] - KX, rv.wp[1] - KY) +
-                  '.'
-                : '')
+            (night ? ' by night' : '') +
+            '. They will strike from the ' +
+            (hit || from) +
+            '.',
+        {
+            tone: 'warn',
+            log:
+                rv.name +
+                ' marches on Thornwick from the ' +
+                from +
+                ' with ' +
+                q.length +
+                ' men' +
+                (eng.length ? ', bringing ' + eng.join(' and ') : '') +
+                (night ? ', under cover of night.' : '.') +
+                (hero
+                    ? ' ' + rv.prof.hero + ', their champion, leads them.'
+                    : '') +
+                (hit
+                    ? ' Their scout found your weak side: they will strike from the ' +
+                      hit +
+                      '.'
+                    : ''),
+        }
     )
 }
 /* A champion leads the larger hosts, unless he fell in the last war and none has risen. */
@@ -813,7 +831,7 @@ export function launchWar(rv?, foe?) {
     rv.foe = foe
     rv.route = route
     if (known(rv) || known(tr)) {
-        toast(
+        note(
             (known(rv) ? rv.name : 'A lord in the unknown') +
                 ' marches on ' +
                 (known(tr) ? tr.name : 'a lord in the unknown') +
@@ -953,7 +971,7 @@ export function rivalFall(rv?, by?) {
         }
         GV.ownDirty = GV.flowDirty = GV.pathsDirty = true
         if (known(rv) || known(cq)) {
-            toast(
+            note(
                 (known(cq) ? cq.name : 'A lord from the unknown') +
                     ' has taken the keep of ' +
                     (known(rv) ? rv.name : 'a distant lord') +
@@ -994,7 +1012,7 @@ export function rivalFall(rv?, by?) {
     toast(
         'The keep of ' +
             rv.name +
-            ' has fallen. Their lands and ' +
+            ' has fallen. Its lands and ' +
             g +
             ' gold are yours.'
     )
@@ -1191,11 +1209,9 @@ export function rivalsTick(dt?) {
             }
             rv.outT = -1e9
             if (rv.foe === 0) {
-                toast(
-                    'The host of ' +
-                        rv.name +
-                        ' gives up the siege and withdraws.'
-                )
+                toast('The host of ' + rv.name + ' gives up the siege.', {
+                    tone: 'good',
+                })
             }
         } else if (rv.out && rv.outT > 0 && hostBroken(rv, dt)) {
             for (const e of GV.S.en) {
@@ -1211,7 +1227,7 @@ export function rivalsTick(dt?) {
             if (rv.foe === 0) {
                 rv.broke = true
             } else if (known(rv) || (tr && known(tr))) {
-                toast(
+                note(
                     (known(rv) ? 'The host of ' + rv.name : 'A host') +
                         ' falls back, beaten, from the walls of ' +
                         (tr && known(tr) ? tr.name : 'a distant lord') +
@@ -1252,9 +1268,8 @@ export function rivalsTick(dt?) {
                 toast(
                     'The host of ' +
                         rv.name +
-                        (rv.broke
-                            ? ' has had enough and flees. Your people gather '
-                            : ' is beaten back. Your people gather ') +
+                        (rv.broke ? ' flees' : ' is beaten back') +
+                        '. You gather ' +
                         bonus +
                         ' gold from the field.'
                 )
@@ -1336,7 +1351,7 @@ export function heroDown(e?, by?) {
                 '. The host wavers.'
         )
     } else if (known(rv)) {
-        toast(
+        note(
             rv.prof.hero +
                 ', champion of ' +
                 rv.name +
@@ -1385,7 +1400,7 @@ export function hitEnemy(e?, dmg?, by?) {
             GV.S.capLvl++
             GV.capU.max += 30
             GV.capU.hp = GV.capU.max
-            toast(
+            note(
                 'The captain grows in renown and is now level ' +
                     GV.S.capLvl +
                     '.'
@@ -1407,7 +1422,8 @@ export function ignite(b?) {
         toast(
             'Fire! The ' +
                 DEF[b.t].name.toLowerCase() +
-                ' is burning. A well nearby puts fires out fast.'
+                ' is burning. A well nearby puts fires out fast.',
+            { key: 'fire' }
         )
     }
 }
@@ -1447,7 +1463,8 @@ export function damageB(b?, dmg?, raw?, by?) {
                 (b.fire > 0 ? 'Fire consumed the ' : 'Raiders destroyed the ') +
                     DEF[b.t].name.toLowerCase() +
                     '.' +
-                    (b.t === 'outpost' ? ' The land it held is lost.' : '')
+                    (b.t === 'outpost' ? ' The land it held is lost.' : ''),
+                { key: 'razed', tone: 'warn' }
             )
         }
         if (b.t === 'camp') {
@@ -2218,7 +2235,7 @@ export function eUpdate(e?, dt?) {
             if (GV.S.t > GV.ladderToast) {
                 GV.ladderToast = GV.S.t + 30
                 toast(
-                    'Ladders are up against your walls. Soldiers nearby can throw them down.'
+                    'Ladders are up on your walls. Soldiers nearby can throw them down.'
                 )
             }
             return

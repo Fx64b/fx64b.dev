@@ -18,6 +18,8 @@ import {
     gain,
     garr,
     near,
+    nope,
+    note,
     pay,
     puff,
     toast,
@@ -1000,9 +1002,9 @@ export function engUpdate(s?, dt?) {
                 if (b.stw >= 1) {
                     const rv = rivById(b.o)
                     toast(
-                        'A siege tower stands against the walls of ' +
+                        'A siege tower stands at the walls of ' +
                             (rv ? rv.name : 'the castle') +
-                            '. Your soldiers can climb over there.'
+                            '. Your soldiers can climb over.'
                     )
                 }
             }
@@ -1283,7 +1285,7 @@ export function train(b?, auto?, kind?) {
     const U = UNITS[kind]
     if (!unitOpen(kind)) {
         if (!auto) {
-            toast(
+            nope(
                 U.plural[0].toUpperCase() +
                     U.plural.slice(1) +
                     ' need a ' +
@@ -1295,7 +1297,7 @@ export function train(b?, auto?, kind?) {
     }
     if (garr(b) >= d.garrison) {
         if (!auto) {
-            toast(
+            nope(
                 'This ' +
                     d.name.toLowerCase() +
                     ' is full. Build another for more.'
@@ -1315,18 +1317,19 @@ export function train(b?, auto?, kind?) {
             toast(
                 'Your ' +
                     d.name.toLowerCase() +
-                    ' cannot recruit: there are no weapons left. A blacksmith forges them from iron, or a caravan can buy them.'
+                    ' cannot recruit: no weapons left. A blacksmith or a caravan can get more.',
+                { key: 'weapons', tone: 'warn' }
             )
         }
         if (!auto) {
-            toast(
+            nope(
                 'A ' +
                     U.name.toLowerCase() +
                     ' costs ' +
                     costText(U.cost) +
                     '.' +
                     (U.cost.weapons && GV.S.res.weapons < U.cost.weapons
-                        ? ' A blacksmith forges weapons from iron, or a caravan can buy them.'
+                        ? ' A blacksmith or a caravan can get weapons.'
                         : '')
             )
         }
@@ -1340,7 +1343,7 @@ export function train(b?, auto?, kind?) {
     }
     if (!u) {
         if (!auto) {
-            toast('No villagers to train. Build houses to grow the village.')
+            nope('No villagers to train. Build houses to grow the village.')
         }
         return
     }
@@ -1351,32 +1354,32 @@ export function train(b?, auto?, kind?) {
 export function sendScout(rgId?) {
     const rg = GV.regs[rgId]
     if (rg.disc) {
-        toast('That land is already known.')
+        nope('That land is already known.')
         return false
     }
     if (!rg.adj.some((a?) => GV.regs[a].disc)) {
-        toast('Too deep in the unknown. Scout the lands next to it first.')
+        nope('Too deep in the unknown. Scout the lands next to it first.')
         return false
     }
     if (GV.S.sold.some((s?) => s.kind === 'scout' && s.goal === rgId)) {
-        toast('A scout is already riding there.')
+        nope('A scout is already riding there.')
         return false
     }
     if (GV.S.res.gold < 15) {
-        toast('A scout needs 15 gold for the road.')
+        nope('A scout needs 15 gold for the road.')
         return false
     }
     GV.S.res.gold -= 15
     const s = addSoldier(GV.keep, KX + 0.5, KY + 2.6, 'scout')
     s.goal = rgId
-    toast(
+    note(
         'A scout rides out toward the ' + compass(rg.sx - KX, rg.sy - KY) + '.'
     )
     return true
 }
 export function warCry() {
     if (!GV.capU) {
-        toast('The captain must be alive to sound the war cry.')
+        nope('The captain must be alive to sound the war cry.')
         return
     }
     if (GV.S.cryCd > 0) {
@@ -1389,8 +1392,8 @@ export function warCry() {
             puff(s.x, s.y, 3, '#e8c45a')
         }
     }
-    toast(
-        'The captain sounds the war cry. Your soldiers strike harder and faster for fifteen seconds.'
+    note(
+        'The captain sounds the war cry. Your soldiers strike harder for fifteen seconds.'
     )
 }
 export function fireArrows() {
@@ -1398,13 +1401,13 @@ export function fireArrows() {
         return
     }
     if (GV.S.res.wood < 20) {
-        toast('Fire arrows need 20 wood for pitch and kindling.')
+        nope('Fire arrows need 20 wood for pitch and kindling.')
         return
     }
     GV.S.res.wood -= 20
     GV.S.burnT = 12
     GV.S.burnCd = 100
-    toast(
+    note(
         'Braziers are lit along the walls. For twelve seconds every arrow flies burning.'
     )
 }

@@ -1,5 +1,15 @@
 import { HOME, KX, KY, N } from './config'
-import { afford, cap, compass, flam, pay, pop, toast } from './helpers'
+import {
+    afford,
+    cap,
+    compass,
+    flam,
+    nope,
+    note,
+    pay,
+    pop,
+    toast,
+} from './helpers'
 import { lookAt } from './input'
 import { ignite, setTerr } from './lords'
 import { addSoldier, spawnVillager } from './people'
@@ -19,7 +29,7 @@ export const EVENTS = {
                     cost: { gold: 40 },
                     act() {
                         GV.S.res[want] += 60
-                        toast('The merchant unloads 60 ' + want + '.')
+                        note('The merchant unloads 60 ' + want + '.')
                     },
                 },
                 {
@@ -27,7 +37,7 @@ export const EVENTS = {
                     cost: { gold: 45 },
                     act() {
                         GV.S.res.weapons += 10
-                        toast('The merchant unloads 10 weapons.')
+                        note('The merchant unloads 10 weapons.')
                     },
                 },
                 {
@@ -35,7 +45,7 @@ export const EVENTS = {
                     cost: { food: 80 },
                     act() {
                         GV.S.res.gold += 35
-                        toast('The merchant pays 35 gold for the food.')
+                        note('The merchant pays 35 gold for the food.')
                     },
                 },
                 { label: 'Send him on' },
@@ -60,7 +70,7 @@ export const EVENTS = {
                                 'sword'
                             )
                         }
-                        toast('Three mercenaries join your garrison.')
+                        note('Three mercenaries join your garrison.')
                     },
                 },
                 { label: 'Turn them away' },
@@ -75,7 +85,7 @@ export const EVENTS = {
             GV.S.b.some((b?) => b.t === 'chapel' && b.o === 0) ||
             GV.S.tech.herbal
         ) {
-            toast(
+            note(
                 'Fever is going round the valley, but the care of your ' +
                     (GV.S.tech.herbal ? 'herbalists' : 'chapel') +
                     ' spares the village.'
@@ -97,7 +107,7 @@ export const EVENTS = {
                     label: 'Pay the healer',
                     cost: { gold: 30 },
                     act() {
-                        toast('The healer tends the sick and the fever breaks.')
+                        note('The healer tends the sick and the fever breaks.')
                     },
                 },
                 { label: 'Let it pass', act: lose },
@@ -171,7 +181,7 @@ export const EVENTS = {
                     cost: { gold: g },
                     act() {
                         rv.truce = 240
-                        toast(rv.name + ' agrees to four minutes of peace.')
+                        note(rv.name + ' agrees to four minutes of peace.')
                     },
                 },
                 {
@@ -195,7 +205,7 @@ export const EVENTS = {
         for (let i = 0; i < 3; i++) {
             spawnVillager(false)
         }
-        toast(
+        note(
             'A family of settlers has heard of Thornwick and joins the village.'
         )
         return null
@@ -209,7 +219,10 @@ export const EVENTS = {
             return null
         }
         ignite(c[(Math.random() * c.length) | 0])
-        toast('A summer storm. Lightning has set a roof alight.')
+        toast('A summer storm. Lightning sets a roof alight.', {
+            key: 'fire',
+            tone: 'warn',
+        })
         return null
     },
     harvest() {
@@ -220,7 +233,7 @@ export const EVENTS = {
             return null
         }
         GV.S.res.food += 50
-        toast('A fine harvest. The barns take in 50 extra food.')
+        note('A fine harvest. The barns take in 50 extra food.')
         return null
     },
 }
@@ -265,7 +278,7 @@ export function pickEvent(i?) {
     }
     if (o.cost) {
         if (!afford(o.cost)) {
-            toast('You cannot afford that.')
+            nope('You cannot afford that.')
             return
         }
         pay(o.cost)

@@ -173,7 +173,7 @@ export function rowEnd() {
                 plan.length +
                 ' built (' +
                 nm +
-                '). Some places were blocked, or the stores ran short.'
+                '). Some places were blocked, or stores ran short.'
               : 'Nothing could be built there.'
     )
     return true
@@ -288,7 +288,7 @@ export function placeTool(t?, x?, y?) {
                   (n < pieces.length
                       ? ' Some places were blocked' +
                         (lock ? ', needed a stone keep' : '') +
-                        ', or the stores ran short.'
+                        ', or stores ran short.'
                       : '')
             : lock
               ? 'Stone walls and towers need a stone keep.'

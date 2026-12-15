@@ -7,6 +7,8 @@ import {
     afford,
     compass,
     gain,
+    nope,
+    note,
     pay,
     pop,
     puff,
@@ -142,15 +144,13 @@ export function removeAt(x?, y?, loud?) {
     if (b) {
         if (b.o !== 0) {
             if (loud) {
-                toast(
-                    'That is not yours to remove. Plant a war banner on it to send your army.'
-                )
+                nope('Not yours to remove. Plant a war banner on it instead.')
             }
             return false
         }
         if (b === GV.keep) {
             if (loud) {
-                toast('The keep cannot be removed.')
+                nope('The keep cannot be removed.')
             }
             return false
         }
@@ -177,7 +177,7 @@ export function removeAt(x?, y?, loud?) {
     if (terrain[i] === 3) {
         if (baseTerr[i] === 3) {
             if (loud) {
-                toast('A lake cannot be filled in. Bridge it instead.')
+                nope('A lake cannot be filled in. Bridge it instead.')
             }
             return false
         }
@@ -197,7 +197,7 @@ export function tryPlace(t?, x?, y?, loud?) {
     if (t === 'flag') {
         if (!inMap(x, y) || !seenAt(x, y)) {
             if (loud) {
-                toast('Your soldiers will not march into the unknown.')
+                nope('Your soldiers will not march into the unknown.')
             }
             return false
         }
@@ -209,7 +209,7 @@ export function tryPlace(t?, x?, y?, loud?) {
             return false
         }
         const rg = regAt(x, y)
-        toast(
+        note(
             rg.owner > 0
                 ? 'Banner ' +
                       bn.id +
@@ -226,7 +226,7 @@ export function tryPlace(t?, x?, y?, loud?) {
     const d = DEF[t]
     if (d.tier > GV.keep.lvl) {
         if (loud) {
-            toast(
+            nope(
                 'Rebuild the keep as a ' +
                     TIERS[d.tier - 1].toLowerCase() +
                     ' to unlock this.'
@@ -237,14 +237,14 @@ export function tryPlace(t?, x?, y?, loud?) {
     const err = placeErr(t, x, y)
     if (err) {
         if (loud) {
-            toast(err)
+            nope(err)
         }
         return false
     }
     const cost = costOf(t)
     if (!afford(cost)) {
         const r = Object.keys(cost).find((r?) => GV.S.res[r] < cost[r])
-        toast('Not enough ' + r + ' for that.')
+        nope('Not enough ' + r + ' for that.')
         return false
     }
     pay(cost)
@@ -264,7 +264,7 @@ export function tryPlace(t?, x?, y?, loud?) {
         puff(b.cx, b.cy, b.s === 2 ? 14 : 7)
         if (t === 'outpost') {
             const rg = regAt(x, y)
-            toast(
+            note(
                 'The ' +
                     rg.type +
                     ' lands to the ' +
@@ -282,13 +282,11 @@ export function upgradeKeep() {
     const c = KEEP_UP[GV.keep.lvl - 1],
         need = KEEP_POP[GV.keep.lvl - 1]
     if (pop() < need) {
-        toast(
-            'The keep can only be rebuilt when ' + need + ' people live here.'
-        )
+        nope('The keep needs ' + need + ' people before it can be rebuilt.')
         return
     }
     if (!afford(c)) {
-        toast('Not enough stores to rebuild the keep.')
+        nope('Not enough stores to rebuild the keep.')
         return
     }
     pay(c)
@@ -304,8 +302,9 @@ export function upgradeKeep() {
             TIERS[GV.keep.lvl - 1].toLowerCase() +
             '. New buildings are open.' +
             (GV.keep.lvl === 3
-                ? ' The royal court sits at Thornwick, and the tax is doubled.'
-                : '')
+                ? ' The court moves here: the tax is doubled.'
+                : ''),
+        { tone: 'good' }
     )
     buildCards()
     GV.chron?.(

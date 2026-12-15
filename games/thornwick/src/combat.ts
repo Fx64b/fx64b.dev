@@ -3,7 +3,7 @@
  * flanking, cover in the woods and the reach of high ground.
  */
 import { DEF, N } from './config'
-import { toast } from './helpers'
+import { note } from './helpers'
 import { bAt, clampN, inMap, ownedT, reg, terrain } from './state'
 import { GV } from './vars'
 
@@ -123,7 +123,7 @@ export function startRout(u?) {
     u.mor = 0
     if (!u.side && GV.S.t > GV.routToast) {
         GV.routToast = GV.S.t + 40
-        toast('Some of your soldiers lose heart and fall back.')
+        note('Some of your soldiers lose heart and fall back.')
     }
 }
 /* A blow to morale for one side near (x, y), when a comrade or a leader falls. */

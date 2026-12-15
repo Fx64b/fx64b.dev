@@ -3,7 +3,7 @@
 import { DEF, KX, KY, N } from './config'
 import { specOf } from './eco'
 import { GOOD } from './goods'
-import { afford, gain, pay, puff, toast } from './helpers'
+import { afford, gain, nope, note, pay, puff, toast } from './helpers'
 import { door, frontTile, search, terrCost, trace } from './path'
 import { addSoldier, follow, goTo, goToB } from './people'
 import { bmap, clampN, inMap, ownedT, rivById, seenAt } from './state'
@@ -128,7 +128,7 @@ function lordCaravanTick(c?, dt?) {
         }
         if (seenAt(c.x, c.y)) {
             puff(c.x, c.y, 6, '#b9b0a0')
-            toast(
+            note(
                 (rv ? 'Soldiers of ' + rv.name : 'Bandits') +
                     ' rob a caravan of ' +
                     a.name +
@@ -228,12 +228,12 @@ export function spawnTraveller(kind?) {
     }
     GV.trav.push(t)
     if (k === 'knight') {
-        toast(
+        note(
             t.name +
                 ', a wandering knight, rides toward your keep. He may offer his sword.'
         )
     } else {
-        toast(
+        note(
             k === 'pilgrim'
                 ? 'A pilgrim on the road to the shrines comes through Thornwick.'
                 : 'A minstrel comes up the road with a lute on his back.'
@@ -247,9 +247,9 @@ function arrive(t?) {
         if (at.t === 'chapel') {
             const g = 8 + ((Math.random() * 9) | 0)
             gain('gold', g, at.cx, at.cy)
-            toast('A pilgrim prays at your chapel and leaves ' + g + ' gold.')
+            note('A pilgrim prays at your chapel and leaves ' + g + ' gold.')
         } else {
-            toast(
+            note(
                 'A pilgrim rests at the keep and walks on. A chapel would earn a gift of gold.'
             )
         }
@@ -259,7 +259,7 @@ function arrive(t?) {
             tav = at.t === 'tavern'
         W.joyT = Math.max(W.joyT, tav ? 120 : 60)
         W.joy = Math.max(W.joyT > 0 ? W.joy : 0, tav ? 0.15 : 0.08)
-        toast(
+        note(
             tav
                 ? 'A minstrel sings in the tavern. The villagers are merrier for two minutes.'
                 : 'A minstrel plays by the keep. The villagers are merrier for a minute. A tavern would keep him longer.'
@@ -270,7 +270,7 @@ function arrive(t?) {
             t.name +
                 ' offers his sword for ' +
                 knightCost() +
-                ' gold. Tap the knight by the keep to hire him.'
+                ' gold. Tap him by the keep to hire him.'
         )
     }
 }
@@ -294,7 +294,7 @@ function travellerTick(t?, dt?) {
         t.walk += t.k === 'minstrel' ? dt : 0
         if ((t.timer -= dt) <= 0) {
             if (t.k === 'knight') {
-                toast(t.name + ' rides on to seek service elsewhere.')
+                note(t.name + ' rides on to seek service elsewhere.')
             }
             leave(t)
         }
@@ -309,7 +309,7 @@ export function hireKnight(t?) {
         return false
     }
     if (!afford(cost)) {
-        toast('The knight asks ' + knightCost() + ' gold.')
+        nope('The knight asks ' + knightCost() + ' gold.')
         return false
     }
     pay(cost)

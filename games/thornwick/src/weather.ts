@@ -2,7 +2,7 @@
    seasons. Other modules ask a few small questions: moveMul(), rangeMul(), harvestMul()
    and fogHides(). Drawing is cheap: a few hundred screen-space strokes at most. */
 import { DEF, DF, N } from './config'
-import { flam, toast } from './helpers'
+import { flam, note, toast } from './helpers'
 import { ignite } from './lords'
 import { bmap, clampN, inMap, pathMap, reduceMotion, season } from './state'
 import { GV } from './vars'
@@ -78,12 +78,11 @@ export const weatherName = () =>
 export const weatherLeft = () => (GV.S && GV.S.wld ? W().t : 0)
 
 const MSG = {
-    rain: 'Rain sweeps over the valley. The crops drink, and flames die down sooner.',
-    storm: 'A storm rolls in. Lightning may strike thatched roofs, and the wind cuts the reach of towers and archers.',
-    drought:
-        'A drought. The fields wither, and farms bring in less until the rain returns.',
-    snow: 'Deep snow lies on the land. Everyone wades slowly off the roads, raiders too.',
-    fog: 'Fog rolls in. Towers and archers see less far, and raiders stay hidden until they are close.',
+    rain: 'Rain over the valley. Crops drink, and flames die down sooner.',
+    storm: 'A storm. Lightning may strike thatch, and towers and archers shoot shorter.',
+    drought: 'A drought. Farms bring in less until the rain returns.',
+    snow: 'Deep snow. Everyone wades slowly off the roads, raiders too.',
+    fog: 'Fog. Towers see less far, and raiders stay hidden until they are close.',
 }
 const END = {
     drought: 'The drought breaks. The fields green again.',
@@ -100,12 +99,17 @@ export function startWeather(k?, len?) {
         k === 'storm'
             ? (Math.random() < DF().wx ? 1 : 0) + (DF().wx > 1.2 ? 1 : 0)
             : 0
-    toast(MSG[k])
+    // Rain only helps, so it goes to the log alone.
+    if (k === 'rain') {
+        note(MSG[k])
+    } else {
+        toast(MSG[k], { key: 'wx' })
+    }
 }
 function endWeather(quiet?) {
     const w = W()
     if (!quiet && END[w.k]) {
-        toast(END[w.k])
+        note(END[w.k])
     }
     w.k = 'clear'
     w.t = 0
@@ -146,7 +150,8 @@ function strike() {
     toast(
         'Lightning strikes the ' +
             DEF[b.t].name.toLowerCase() +
-            '. The thatch is burning.'
+            '. The thatch is burning.',
+        { key: 'fire', tone: 'warn' }
     )
 }
 GV.fogCd = 0

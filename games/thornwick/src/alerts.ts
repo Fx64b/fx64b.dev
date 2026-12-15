@@ -103,9 +103,7 @@ export function attackPing(e?) {
             GV.pinged['s' + rv.id + '.' + rv.k] = 1
             ping(e.x, e.y, 'atk')
             toast(
-                'A rider of ' +
-                    rv.name +
-                    ' is spying on your defences. Hunt him down before he rides home.',
+                'A rider of ' + rv.name + ' is spying on you. Hunt him down.',
                 {
                     label: 'Show me',
                     go: () => {

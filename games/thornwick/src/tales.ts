@@ -101,7 +101,7 @@ export const TALES = {
                     act() {
                         W().bountyT = Math.max(W().bountyT, 150)
                         toast(
-                            'The priest names the comet a sign of plenty. The farmers take heart: harvests are a third richer for a while.'
+                            'The priest calls the comet a sign of plenty. Harvests are a third richer for a while.'
                         )
                     },
                 },
@@ -193,7 +193,7 @@ export const TALES = {
                         cheer(0.12, 120)
                         GV.S.res.gold += 30
                         toast(
-                            'Traders come to the harvest fair and leave 30 gold. The villagers are merrier for a while.'
+                            'Traders at the harvest fair leave 30 gold. The villagers are merrier for a while.'
                         )
                     },
                 },
@@ -226,7 +226,7 @@ export const TALES = {
                         GV.S.rs = null
                     }
                     toast(
-                        'You learn herbal lore from the healer. Fires burn out faster, and fever passes the village by.'
+                        'The healer teaches you herbal lore. Fires burn out faster, and fever spares the village.'
                     )
                 },
             })
@@ -327,7 +327,7 @@ export const TALES = {
                         toast(
                             'Your people help put out the fire. ' +
                                 rv.name +
-                                ' is grateful and keeps the peace for five minutes.'
+                                ' is grateful: five minutes of peace.'
                         )
                     },
                 },
@@ -342,7 +342,7 @@ export const TALES = {
                         toast(
                             'Your riders carry off ' +
                                 g +
-                                ' gold in the smoke. ' +
+                                ' gold. ' +
                                 rv.name +
                                 ' swears revenge and will come sooner.'
                         )
@@ -379,7 +379,7 @@ export function talesTick() {
             } else {
                 GV.S.res.gold += 150
                 toast(
-                    'The heir you sheltered thanks you with 150 gold before he leaves to rebuild his house.'
+                    'The heir you sheltered sends 150 gold as thanks, then leaves to rebuild his house.'
                 )
             }
             puff(KX + 0.5, KY + 2, 6, '#e8c45a')
