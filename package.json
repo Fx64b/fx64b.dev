@@ -1,6 +1,6 @@
 {
   "name": "fx64b.dev",
-  "version": "5.12.0",
+  "version": "5.13.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.24.0",
@@ -72,7 +72,7 @@
     "tailwindcss": "^4.3.3",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.68.0",
-    "vite": "^8.4.2",
+    "vite": "^8.2.2",
     "vitest": "^4.1.11"
   }
 }

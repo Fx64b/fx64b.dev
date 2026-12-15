@@ -28,6 +28,14 @@
 * migrate site from Next.js to Vite + React-TS with SSG ([39f441a](https://github.com/Fx64b/fx64b.dev/commit/39f441a746b83f702dbe5765360bdc142af89914))
 * several improvements to the ui ([43d9a25](https://github.com/Fx64b/fx64b.dev/commit/43d9a256e4ef772cf1a269c3fc6ea69985570ae3))
 
+## [5.13.0](https://github.com/Fx64b/fx64b.dev/compare/fx64b.dev-v5.12.0...fx64b.dev-v5.13.0) (2026-12-15)
+
+
+### Features
+
+* **thornwick:** stack messages and cut how many show ([de9acfd](https://github.com/Fx64b/fx64b.dev/commit/de9acfd32e481866f8db6e3cf5b34619113a5b47))
+* **thornwick:** stack messages and cut how many show ([3a1f1fe](https://github.com/Fx64b/fx64b.dev/commit/3a1f1fe9800a9d2f3e8776e62aecfaf09fa77ef7))
+
 ## [5.12.0](https://github.com/Fx64b/fx64b.dev/compare/fx64b.dev-v5.11.0...fx64b.dev-v5.12.0) (2026-12-14)
 
 
