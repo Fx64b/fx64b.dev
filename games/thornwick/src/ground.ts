@@ -2,7 +2,17 @@ import { DEF, FCOL, GH, GW, N, OX, OY } from './config'
 import { paintGround as paintPure, setPaintData } from './groundpaint'
 import { vnoise } from './noise'
 import { R, toCanvas } from './sprites'
-import { bmap, fcol, inMap, pathMap, reg, terrain, wx, wy } from './state'
+import {
+    bmap,
+    claim,
+    fcol,
+    inMap,
+    pathMap,
+    reg,
+    terrain,
+    wx,
+    wy,
+} from './state'
 import { GV } from './vars'
 
 /* The ground and the fog are cached in square chunks that are painted when they
@@ -472,7 +482,10 @@ export function makeVeil(i?, j?) {
         const cx = wx(x, y),
             cy = wy(x, y)
         const rg = GV.regs[reg[x + y * N]]
-        if (rg.disc && rg.owner === 0) {
+        if (
+            rg.disc &&
+            (rg.owner === 0 || (rg.owner === -1 && claim[x + y * N]))
+        ) {
             return
         }
         const fog = !rg.disc,

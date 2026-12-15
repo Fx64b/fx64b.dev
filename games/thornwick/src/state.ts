@@ -75,8 +75,17 @@ export const wx = (x?, y?) => OX + (x - y) * 16,
 export const clampN = (v?) => Math.max(0, Math.min(N - 1, Math.round(v)))
 export const tileI = (x?, y?) => clampN(x) + clampN(y) * N
 export const regAt = (x?, y?) => GV.regs[reg[tileI(x, y)]]
-export const ownedT = (x?, y?) =>
-    inMap(x, y) && GV.regs[reg[x + y * N]].owner === 0
+/* Wild tiles that Thornwick holds because one of its buildings stands near
+   them (land.ts, refreshClaims): 1 where claimed. */
+export const claim = new Uint8Array(NN)
+export const ownedT = (x?, y?) => {
+    if (!inMap(x, y)) {
+        return false
+    }
+    const i = x + y * N,
+        o = GV.regs[reg[i]].owner
+    return o === 0 || (o === -1 && claim[i] === 1)
+}
 export const seenAt = (x?, y?) => regAt(x, y).disc
 export const mine = (b?) => b.o === 0
 export const fcol = (o?) => (o === 9 ? 10 : GV.fcm[o] || o)
@@ -237,7 +246,8 @@ export function addB(t?, x?, y?, quiet?, o?) {
     } else {
         GV.flowLazy = true
     }
-    if (t === 'outpost') {
+    // Your buildings claim the wild land near them (land.ts, refreshClaims).
+    if (t === 'outpost' || b.o === 0) {
         GV.ownDirty = true
     }
     return b

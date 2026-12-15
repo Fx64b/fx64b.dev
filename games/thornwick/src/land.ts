@@ -2,7 +2,7 @@ import { DEF, DF, HOME, KX, KY, N, NN, WALLISH } from './config'
 import { buildVeil } from './ground'
 import { compass, note, toast } from './helpers'
 import { spawnVillager } from './people'
-import { bailey, bmap, rebuildSites, regAt, rivById } from './state'
+import { bailey, bmap, claim, rebuildSites, reg, regAt, rivById } from './state'
 import { GV } from './vars'
 import { lordNews } from './world'
 
@@ -45,6 +45,7 @@ export function refreshOwn(quiet?) {
             }
         }
     }
+    refreshClaims()
     for (const rg of GV.regs) {
         if (rg.owner === 0) {
             GV.S.disc[rg.id] = 1
@@ -137,6 +138,54 @@ export function refreshOwn(quiet?) {
     GV.flowLazy = true
     if (GV.vcv) {
         buildVeil()
+    }
+}
+/* How far (in tiles) a building claims the wild land round it. Costly buildings
+   reach further, and each keep upgrade adds a tile: a 25-wood cottage claims 1
+   tile, a stone tower 2, a mangonel 3; at the Great keep each reaches 2 more. */
+export function claimRadius(b?) {
+    const c = DEF[b.t].cost
+    if (!c || b.t === 'keep') {
+        return 0
+    }
+    const v = Object.values<any>(c).reduce((a?, n?) => a + n, 0),
+        base = v < 20 ? 0 : v < 50 ? 1 : v < 100 ? 2 : v < 200 ? 3 : 4
+    return base ? base + (GV.keep ? GV.keep.lvl - 1 : 0) : 0
+}
+/* Your buildings on your own land claim the wild (unowned, discovered) tiles
+   round them. Buildings that stand on claimed tiles claim nothing more, so the
+   claim cannot creep across the map: outposts still take whole regions. */
+export function refreshClaims() {
+    claim.fill(0)
+    for (const b of GV.S.b) {
+        if (b.o !== 0 || b.dead) {
+            continue
+        }
+        if (GV.regs[reg[b.x + b.y * N]].owner !== 0) {
+            continue
+        }
+        const r = claimRadius(b)
+        if (!r) {
+            continue
+        }
+        const rr = (r + 0.5) * (r + 0.5)
+        for (let y = b.y - r; y < b.y + b.s + r; y++) {
+            for (let x = b.x - r; x < b.x + b.s + r; x++) {
+                if (x < 1 || y < 1 || x > N - 2 || y > N - 2) {
+                    continue
+                }
+                // Distance to the nearest tile of the building.
+                const dx = Math.max(0, b.x - x, x - (b.x + b.s - 1)),
+                    dy = Math.max(0, b.y - y, y - (b.y + b.s - 1))
+                if (dx * dx + dy * dy > rr) {
+                    continue
+                }
+                const rg = GV.regs[reg[x + y * N]]
+                if (rg.owner === -1 && rg.disc) {
+                    claim[x + y * N] = 1
+                }
+            }
+        }
     }
 }
 export const POI = {

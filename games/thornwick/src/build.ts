@@ -95,7 +95,7 @@ export function placeErr(t?, x?, y?) {
                 if (!nearOwn) {
                     return 'Too far from home. Raise the outpost within 3 tiles of your border.'
                 }
-            } else if (rg.owner !== 0) {
+            } else if (!ownedT(X, Y)) {
                 return rg.owner > 0
                     ? 'That land belongs to ' + rivById(rg.owner).name + '.'
                     : 'That land is not yours yet. Raise an outpost there to claim it.'
@@ -291,6 +291,8 @@ export function upgradeKeep() {
     }
     pay(c)
     GV.keep.lvl++
+    // A greater keep pushes the land your buildings claim further out.
+    GV.ownDirty = true
     GV.keep.fire = 0
     const m = DEF.keep.hp[GV.keep.lvl - 1]
     GV.keep.hp += m - GV.keep.max

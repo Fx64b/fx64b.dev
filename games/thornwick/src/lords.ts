@@ -1504,7 +1504,7 @@ export function removeB(b?) {
     }
     GV.S.b.splice(GV.S.b.indexOf(b), 1)
     GV.flowDirty = GV.pathsDirty = true
-    if (b.t === 'outpost') {
+    if (b.t === 'outpost' || b.o === 0) {
         GV.ownDirty = true
     }
     if (b.arch) {

@@ -2,7 +2,7 @@ import { BCOL } from './army'
 import { $, FCOL, N, OX, OY } from './config'
 import { lookAt } from './input'
 import { Z, cam } from './render'
-import { bmap, clampN, fcol, reg, seenAt, terrain } from './state'
+import { bmap, claim, clampN, fcol, reg, seenAt, terrain } from './state'
 import { GV } from './vars'
 import { fogHides } from './weather'
 
@@ -63,7 +63,7 @@ export function drawMini() {
             }
             const t = terrain[i],
                 b = bmap[i],
-                own = rg.owner === 0
+                own = rg.owner === 0 || (rg.owner === -1 && claim[i] === 1)
             if (b) {
                 if (b.o === 0) {
                     set(x, y, 244, 236, 204)
