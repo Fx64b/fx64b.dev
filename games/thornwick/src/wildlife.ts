@@ -4,7 +4,7 @@ import { fleeStep } from './combat'
 import { DEF, DF, KX, KY, N, NN } from './config'
 import { resetSite, workMul } from './eco'
 import { groundTileChanged } from './ground'
-import { compass, gain, nearestSold, puff, toast } from './helpers'
+import { compass, gain, nearestSold, note, puff, toast } from './helpers'
 import { setTerr, spawnEnemy } from './lords'
 import { hsh } from './noise'
 import { goTo, goToB, hitSold } from './people'
@@ -379,9 +379,10 @@ export function spawnWolves() {
         if (!GV.S.wld.wolfSeen) {
             GV.S.wld.wolfSeen = 1
             toast(
-                'Wolves howl in the woods to the ' +
+                'Wolves howl to the ' +
                     compass(p[0] - KX, p[1] - KY) +
-                    '. They prey on lone villagers and sheep. Towers and soldiers drive them off.'
+                    '. They hunt lone villagers and sheep. Towers drive them off.',
+                { key: 'wolf' }
             )
         }
         return
@@ -441,7 +442,8 @@ function bite(e?, u?) {
         }
         e.sated = 45
         toast(
-            'Wolves have killed a villager out in the open. Towers, soldiers and walls keep them off.'
+            'Wolves killed a villager out in the open. Towers, soldiers and walls keep them off.',
+            { key: 'wolf' }
         )
         return
     }
@@ -450,7 +452,7 @@ function bite(e?, u?) {
         e.sated = 25
         if (GV.S.t > GV.wolfToast) {
             GV.wolfToast = GV.S.t + 60
-            toast(
+            note(
                 'A wolf has bitten a villager, who runs for the keep. Lone workers are in danger in winter.'
             )
         }
@@ -517,9 +519,9 @@ export function wolfUpdate(e?, dt?) {
         }
         if (GV.S.t > GV.wolfToast) {
             GV.wolfToast = GV.S.t + 60
-            toast(
-                'Wolves are among your sheep. Some of the flock is lost, and wool with it.'
-            )
+            toast('Wolves are among your sheep. Some of the flock is lost.', {
+                key: 'wolf',
+            })
         }
     }
 }

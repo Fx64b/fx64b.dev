@@ -128,19 +128,44 @@ export function puff(x?, y?, n?, col?) {
         })
     }
 }
-/* Messages stay long enough to read (longer for longer text), pause while hovered,
-   and close on click. A repeated message counts up instead of stacking. */
-export const MSG_MAX = 4
+/*
+ * Messages. They stack like a deck of cards, newest on top: the cards behind
+ * show only as edges, and the stack opens into a list on hover, on focus, or
+ * when the "+N" button is pressed. No message is longer than 3 lines (the CSS
+ * cuts it there; the full text stays in the message log).
+ *
+ * - toast(msg, opts) shows a card and writes it to the log.
+ * - note(msg) writes to the log only, for news that needs no action.
+ * - A repeated message counts up instead of stacking.
+ * - opts.key: a new message with the same key replaces the old card
+ *   (e.g. one "not enough" card at a time, one weather card).
+ * - opts.go (with opts.label) adds a button that runs it, e.g. to show where
+ *   something is.
+ * - opts.tone ('warn' | 'good') sets the colour; otherwise the words choose it.
+ * - opts.log: a longer text for the log, when the card shows a short one.
+ *
+ * Cards stay long enough to read, pause while the pointer is on the stack,
+ * and close on click.
+ */
+export const MSG_MAX = 3
 export const MSG_WARN =
-    /fire|burn|fallen|marches on thornwick|destroyed|consumed|lost|leave|left|run out|empty|ladders|fever|bandits|anger|sooner|turn on|claims the|spying|lose heart/i
+    /fire|burn|fallen|marches on thornwick|destroyed|consumed|lost|leave|left|run out|empty|ladders|fever|bandits|anger|sooner|turn on|spying|lose heart|wolves|wolf|revenge/i
 export const MSG_GOOD =
-    /gold|beaten back|joins|harvest|are yours|is yours|renown|claimed for thornwick|breaks|unloads|agrees|flees|siege tower|bring down|waver/i
+    /gold|beaten back|joins|harvest|are yours|is yours|renown|breaks|agrees|flees|siege tower|bring down|waver|mastered|deed done|peace|won/i
+const tone = (msg?, t?) =>
+    t || (MSG_WARN.test(msg) ? 'warn' : MSG_GOOD.test(msg) ? 'good' : '')
+export function note(msg?, t?) {
+    logMsg(msg, tone(msg, t))
+}
 export function msgTimer(el?: any, ms?) {
     clearTimeout(el._t)
     el._left = ms
     el._at = Date.now()
-    el._t = setTimeout(() => dismissMsg(el), ms)
+    if (!GV.msgHold) {
+        el._t = setTimeout(() => dismissMsg(el), ms)
+    }
 }
+const liveMsgs = (box?) => [...box.children].filter((e?: any) => !e._gone)
 export function dismissMsg(el?) {
     if (el._gone) {
         return
@@ -148,35 +173,92 @@ export function dismissMsg(el?) {
     el._gone = true
     clearTimeout(el._t)
     el.classList.add('out')
-    setTimeout(() => el.remove(), reduceMotion ? 0 : 260)
+    setTimeout(
+        () => {
+            el.remove()
+            stackMsgs()
+        },
+        reduceMotion ? 0 : 260
+    )
+    stackMsgs()
 }
-/** opts.go (with opts.label) adds a button that runs it, e.g. to show where something is. */
-export function toast(msg?, opts?) {
-    logMsg(msg, MSG_WARN.test(msg) ? 'warn' : MSG_GOOD.test(msg) ? 'good' : '')
+/* Give each card its place in the deck: 0 is the front. */
+export function stackMsgs() {
     const box = $('#toasts')
-    for (const el of box.children) {
-        if (el._msg === msg && !el._gone) {
+    const live = liveMsgs(box)
+    live.forEach((el?: any, i?) => {
+        el.style.setProperty('--i', String(i))
+        el.classList.toggle('back', i > 0)
+        const more = el.querySelector('.more')
+        more.hidden = i > 0 || live.length < 2
+        more.textContent = '+' + (live.length - 1)
+        more.setAttribute(
+            'aria-label',
+            (box.classList.contains('open') ? 'Fold' : 'Show') +
+                ' ' +
+                (live.length - 1) +
+                ' more message' +
+                (live.length > 2 ? 's' : '')
+        )
+    })
+    if (live.length < 2) {
+        box.classList.remove('open')
+    }
+    box.style.setProperty(
+        '--h0',
+        live.length ? live[0].offsetHeight + 'px' : '0px'
+    )
+}
+function holdMsgs(on?) {
+    GV.msgHold = on
+    for (const el of liveMsgs($('#toasts')) as any[]) {
+        if (on) {
+            clearTimeout(el._t)
+            el._left -= Date.now() - el._at
+        } else {
+            msgTimer(el, Math.max(1500, el._left))
+        }
+    }
+}
+function msgBox() {
+    const box = $('#toasts')
+    if (!box._ready) {
+        box._ready = true
+        box.addEventListener('mouseenter', () => holdMsgs(true))
+        box.addEventListener('mouseleave', () => holdMsgs(false))
+    }
+    return box
+}
+export function toast(msg?, opts?) {
+    opts = opts || {}
+    const cls = tone(msg, opts.tone)
+    logMsg(opts.log || msg, cls)
+    const box = msgBox()
+    const ms = Math.min(12000, 5000 + msg.length * 50)
+    for (const el of liveMsgs(box) as any[]) {
+        if (el._msg === msg) {
             el._n++
             el.querySelector('.n').textContent = '×' + el._n
             el.classList.toggle('again')
+            box.prepend(el)
             msgTimer(el, el._ms)
+            stackMsgs()
             return
         }
+        if (opts.key && el._key === opts.key) {
+            dismissMsg(el)
+        }
     }
-    const ms = Math.min(16000, 6500 + msg.length * 55)
     const el: any = document.createElement('div')
-    el.className =
-        'msg' +
-        (MSG_WARN.test(msg) ? ' warn' : MSG_GOOD.test(msg) ? ' good' : '')
+    el.className = 'msg' + (cls ? ' ' + cls : '')
     el.style.setProperty('--d', ms + 'ms')
     el.innerHTML =
-        '<p></p><button class="btn x" type="button" aria-label="Close message">✕</button>'
-    el.querySelector('p').textContent = msg
-    el.querySelector('p').insertAdjacentHTML(
-        'beforeend',
-        '<span class="n"></span>'
-    )
-    if (opts && opts.go) {
+        '<p><span class="t"></span><span class="n"></span></p>' +
+        '<button class="btn more" type="button" hidden></button>' +
+        '<button class="btn x" type="button" aria-label="Close message">✕</button>'
+    el.querySelector('.t').textContent = msg
+    el.title = opts.log || msg
+    if (opts.go) {
         const go = document.createElement('button')
         go.className = 'btn go'
         go.type = 'button'
@@ -188,22 +270,29 @@ export function toast(msg?, opts?) {
         })
         el.querySelector('p').after(go)
     }
+    el.querySelector('.more').addEventListener('click', (ev?) => {
+        ev.stopPropagation()
+        box.classList.toggle('open')
+        stackMsgs()
+    })
     el._msg = msg
+    el._key = opts.key
     el._n = 1
     el._ms = ms
     el.addEventListener('click', () => dismissMsg(el))
-    el.addEventListener('mouseenter', () => {
-        clearTimeout(el._t)
-        el._left -= Date.now() - el._at
-    })
-    el.addEventListener('mouseleave', () =>
-        msgTimer(el, Math.max(1500, el._left))
-    )
-    box.appendChild(el)
+    box.prepend(el)
     msgTimer(el, ms)
-    const live = [...box.children].filter((e?) => !e._gone)
-    if (live.length > MSG_MAX) {
-        dismissMsg(live[0])
+    const live = liveMsgs(box)
+    for (let i = MSG_MAX; i < live.length; i++) {
+        dismissMsg(live[i])
+    }
+    stackMsgs()
+    if ((import.meta as any).env?.DEV) {
+        const p = el.querySelector('p')
+        if (p.scrollHeight > p.clientHeight + 1) {
+            // eslint-disable-next-line no-console
+            console.warn('Message is longer than 3 lines:', msg)
+        }
     }
 }
 export function compass(dx?, dy?) {
@@ -220,3 +309,5 @@ export function compass(dx?, dy?) {
         'north-east',
     ][k]
 }
+/** A short "you cannot do that" answer. Only one such card shows at a time. */
+export const nope = (msg?) => toast(msg, { key: 'no' })

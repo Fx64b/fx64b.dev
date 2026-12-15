@@ -187,9 +187,8 @@ export function checkDeeds() {
         toast(
             'Deed done: ' +
                 d.name +
-                '. Your renown grows' +
-                (rw ? ', and the realm sends ' + rw : '') +
-                '.'
+                '.' +
+                (rw ? ' The realm sends ' + rw + '.' : ' Your renown grows.')
         )
     }
 }

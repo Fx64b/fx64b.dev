@@ -5,7 +5,7 @@
  * as a chapel. When the spires are done, the realm is won.
  */
 import { DEF } from './config'
-import { afford, pay, puff, toast } from './helpers'
+import { afford, nope, pay, puff, toast } from './helpers'
 import { GV } from './vars'
 
 export const STAGES = [
@@ -62,7 +62,7 @@ export function gwTick(dt: number) {
     c.prog = 0
     c.drop = 1
     puff(c.cx, c.cy, 18, '#e0b23a')
-    toast(S.done)
+    toast(S.done, { tone: 'good' })
     GV.chron?.(
         'The ' + S.name.toLowerCase() + ' of the cathedral were finished.'
     )
@@ -78,7 +78,7 @@ function startStage(c: any) {
         return
     }
     if (!afford(S.cost)) {
-        toast('Not enough stores for the ' + S.name.toLowerCase() + '.')
+        nope('Not enough stores for the ' + S.name.toLowerCase() + '.')
         return
     }
     pay(S.cost)
@@ -93,7 +93,7 @@ function startStage(c: any) {
     toast(
         'Work begins on the ' +
             S.name.toLowerCase() +
-            ' of the cathedral. The rival lords hear of it and grow uneasy.'
+            ' of the cathedral. The rival lords grow uneasy.'
     )
 }
 

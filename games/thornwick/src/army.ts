@@ -4,7 +4,7 @@
  * the player sets a squad size. Soldiers in no squad guard home.
  */
 import { KX, KY, WALLISH } from './config'
-import { toast } from './helpers'
+import { nope, toast } from './helpers'
 import { dist, search, siegeCost } from './path'
 import { UNITS } from './people'
 import { regAt, rivById, tileI } from './state'
@@ -37,9 +37,7 @@ export function plantBanner(x?, y?, moveId?) {
     }
     if (!b) {
         if (B.length >= MAX_BANNERS) {
-            toast(
-                'Four banners fly already. Remove one, or move one from the Army panel.'
-            )
+            nope('Four banners fly already. Take one down or move one.')
             return null
         }
         let id = 1
@@ -206,12 +204,13 @@ function endSiege(b?) {
         }
     }
     toast(
-        'The siege at banner ' +
+        'Banner ' +
             b.id +
-            ' is won and the banner comes down. ' +
+            ' has won its siege. ' +
             (mop
-                ? 'The squad attacks what is left nearby, then goes home.'
-                : 'The squad goes home.')
+                ? 'The squad clears what is left, then goes home.'
+                : 'The squad goes home.'),
+        { tone: 'good' }
     )
 }
 /* Shares soldiers out among the banners. Run about once a second. */

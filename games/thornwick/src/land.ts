@@ -1,6 +1,6 @@
 import { DEF, DF, HOME, KX, KY, N, NN, WALLISH } from './config'
 import { buildVeil } from './ground'
-import { compass, toast } from './helpers'
+import { compass, note, toast } from './helpers'
 import { spawnVillager } from './people'
 import { bailey, bmap, rebuildSites, regAt, rivById } from './state'
 import { GV } from './vars'
@@ -96,7 +96,14 @@ export function refreshOwn(quiet?) {
             rv.ann = 1
             news = !quiet
             if (news) {
-                notes.push(lordNews(rv))
+                notes.push([
+                    'A new lord rules the land to the ' +
+                        compass(rv.kx - KX, rv.ky - KY) +
+                        ': ' +
+                        rv.name +
+                        '.',
+                    lordNews(rv),
+                ])
             }
         }
         if (!rv.awake && !rv.dead && GV.regs[rv.r].disc) {
@@ -113,7 +120,16 @@ export function refreshOwn(quiet?) {
         }
     }
     if (notes.length) {
-        toast(notes.join(' '))
+        // All news goes to the log; the card shows only the last, most important one.
+        const last = notes.pop()
+        for (const n of notes) {
+            note(n)
+        }
+        if (Array.isArray(last)) {
+            toast(last[0], { log: last[1] })
+        } else {
+            toast(last)
+        }
     }
     rebuildSites()
     // Who owns the land does not change the raiders' paths, only the village's.

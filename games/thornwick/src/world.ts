@@ -11,7 +11,7 @@
  */
 import { CS, GRID, HOME, KX, KY, LORDS, N, NN, NRIV } from './config'
 import { buildVeil, staleGround } from './ground'
-import { compass, toast } from './helpers'
+import { compass, note } from './helpers'
 import { endScreen, rivalExpand, rivalPlan, rivalStep } from './lords'
 import { hsh, mulberry, vnoise } from './noise'
 import {
@@ -498,12 +498,12 @@ export function growAround(rg?, by?) {
     }
     const dir = compass(rg.sx - KX, rg.sy - KY)
     if (worldFull()) {
-        toast(
+        note(
             'The last of the mist lifts. The realm has reached its full size, and the sea lies beyond it.'
         )
     } else if (by === 0 && GV.S.t > GV.growToast) {
         GV.growToast = GV.S.t + 30
-        toast(
+        note(
             'The mist draws back beyond the ' +
                 rg.type +
                 ' lands to the ' +
@@ -680,7 +680,7 @@ export function newLord() {
     rv.atkIn = 240 + hsh(S.lc, 5, S.seed) * 90
     rv.ecd = 60
     landChanged(kx - 14, ky - 14, kx + 16, ky + 16)
-    toast(
+    note(
         'Rumours come of a new lord raising a keep far to the ' +
             compass(kx - KX, ky - KY) +
             '.'

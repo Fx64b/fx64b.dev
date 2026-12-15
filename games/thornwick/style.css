@@ -815,10 +815,19 @@ button.pill:hover {
     top: calc(var(--bar-h) + 70px);
     transform: translateX(-50%);
     width: min(92vw, 440px);
+    /* Folded: every card sits in the same cell, the newest in front. */
+    display: grid;
+    align-items: start;
+    pointer-events: none;
+}
+/* Open: the cards lay out as a list, newest first. */
+#toasts:hover,
+#toasts:focus-within,
+#toasts.open {
     display: flex;
     flex-direction: column;
+    align-items: stretch;
     gap: 6px;
-    pointer-events: none;
 }
 
 /* ---------- event card and log ---------- */
@@ -1133,7 +1142,9 @@ button.pill:hover {
 }
 
 .msg {
+    grid-area: 1 / 1;
     position: relative;
+    z-index: calc(10 - var(--i, 0));
     pointer-events: auto;
     cursor: pointer;
     overflow: hidden;
@@ -1156,28 +1167,53 @@ button.pill:hover {
         opacity 0.25s,
         transform 0.25s;
 }
+/* Folded: the cards behind show only as edges under the front card. */
+#toasts:not(:hover):not(:focus-within):not(.open) .msg.back {
+    height: var(--h0);
+    transform: translateY(calc(var(--i) * 7px)) scale(calc(1 - var(--i) * 0.04));
+    box-shadow: var(--shadow);
+}
+#toasts:not(:hover):not(:focus-within):not(.open) .msg.back > * {
+    visibility: hidden;
+}
+#toasts:not(:hover):not(:focus-within):not(.open) .msg.back::after {
+    display: none;
+}
 .msg.warn {
     border-left-color: var(--madder);
 }
 .msg.good {
     border-left-color: var(--gold);
 }
+/* Never more than 3 lines; the log keeps the full text. */
 .msg p {
     margin: 0;
     flex: 1;
+    min-width: 0;
     padding-top: 1px;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
 }
 .msg .n {
     margin-left: 6px;
     font-weight: 600;
     color: var(--muted);
 }
-.msg .go {
+.msg .go,
+.msg .more {
     flex: none;
     min-height: 26px;
     padding: 2px 9px;
     font-size: 13px;
     align-self: center;
+}
+.msg .more {
+    padding: 2px 7px;
+    font-weight: 600;
+    color: var(--muted);
 }
 .msg .x {
     flex: none;
@@ -1210,7 +1246,7 @@ button.pill:hover {
     background: var(--gold);
     opacity: 0.6;
 }
-.msg:hover::after {
+#toasts:hover .msg::after {
     animation-play-state: paused;
 }
 .msg.out {
