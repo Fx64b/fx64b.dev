@@ -2,6 +2,7 @@ import { attackPing, firePing } from './alerts'
 import { flankMul, fleeStep, inWood, shock } from './combat'
 import { $, DEF, DF, DIFFS, HOME, KX, KY, N, WALLISH } from './config'
 import { wallDmgMul } from './eco'
+import { rivalFortify, rivalSkill } from './fortify'
 import { groundTileChanged } from './ground'
 import {
     compass,
@@ -254,6 +255,14 @@ export function rivalStep(rv?, free?) {
                 }
                 const o2 = bmap[x + i + (y + j) * N]
                 if (o2) {
+                    // A tower raised by the lord's masons (fortify.ts) is not torn down for a wall.
+                    if (
+                        o2.o === rv.id &&
+                        o2.t === 'tower' &&
+                        (t === 'wall' || t === 'palisade')
+                    ) {
+                        return true
+                    }
                     if (o2.o === rv.id && s === 1 && o2.s === 1 && o2.t !== t) {
                         removeB(o2)
                     } else {
@@ -391,7 +400,7 @@ export function rivalExpand(rv?) {
     if (P.food >= 1.3) {
         list.push('farm')
     }
-    if (P.def >= 1.3 || Math.random() < P.def - 0.8) {
+    if (P.def >= 1.3 || Math.random() < P.def - 0.8 || rivalSkill(rv) >= 1) {
         list.push('watch')
     }
     if (P.pers === 'warlord' && rv.ng >= 3) {
@@ -433,12 +442,13 @@ export function rivalGrow(rv?) {
     ) {
         return false
     }
+    const sk = rivalSkill(rv)
     const w = {
         farm: 1.2 * P.food,
         house: 1,
-        watch: 0.5 * P.def,
+        watch: 0.5 * P.def + 0.15 * sk,
         barracks: P.pers === 'warlord' ? 0.7 : 0.35,
-        tower: P.def >= 1.3 ? 0.4 : 0,
+        tower: (P.def >= 1.3 ? 0.4 : 0) + 0.2 * sk,
     }
     let r = Math.random() * Object.values<any>(w).reduce((a?, c?) => a + c, 0),
         t = 'farm'
@@ -1070,6 +1080,10 @@ export function rivalsTick(dt?) {
         if ((rv.bcd -= dt) <= 0) {
             rv.bcd = 1.2
             rivalStep(rv, false)
+        }
+        if ((rv.fcd = (rv.fcd || 0) - dt) <= 0) {
+            rv.fcd = 2.5
+            rivalFortify(rv, false)
         }
         if ((rv.ecd -= dt) <= 0) {
             rv.ecd = (70 + Math.random() * 50) / P.expand

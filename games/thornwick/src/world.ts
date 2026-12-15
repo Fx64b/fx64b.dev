@@ -10,6 +10,7 @@
  * VOID: it is drawn under a pale mist and nothing can walk into it.
  */
 import { CS, GRID, HOME, KX, KY, LORDS, N, NN, NRIV } from './config'
+import { rivalFortify } from './fortify'
 import { buildVeil, staleGround } from './ground'
 import { compass, note } from './helpers'
 import { endScreen, rivalExpand, rivalPlan, rivalStep } from './lords'
@@ -674,6 +675,12 @@ export function newLord() {
             if (b.t === 'outpost' && b.o === rv.id) {
                 GV.regs[reg[b.x + b.y * N]].owner = rv.id
             }
+        }
+    }
+    // A lord who comes late has already learned the masonry of the age.
+    for (let n = 0; n < 200; n++) {
+        if (!rivalFortify(rv, true)) {
+            break
         }
     }
     rv.wealth = 80 * tier
