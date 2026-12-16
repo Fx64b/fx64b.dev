@@ -215,11 +215,20 @@ Limits:
    `landOwner(x, y)` in `state.ts`; a claimed wild tile holds the owner id + 1
    in `claim`; the trees and rocks on a player's land are `treesOf(o)` and
    `rocksOf(o)`, and the bonus of the standing stones is `blessOf(o)`; `costOf`
-   and `placeErr` take the player). Next: the buildings of the village
-   (`b.o === 0` in the village ticks become the owner of the building), then
-   the sides in combat and on paths (`b.o !== 0` means "not the human", which
-   becomes `hostile(a, b)` in phase 2), then the UI and render sites, which
-   use the viewer `GV.me`.
+   and `placeErr` take the player), and the checks for owner 0 in the village,
+   in combat and on screen. Phase 1 is done: no code compares an owner with 0.
+   The rules: a villager works in the buildings of its own owner; soldiers,
+   siege engines and banners fight what is not their owner's; lords, raiders,
+   towers and shots tell a human's building with `isHuman()`; the UI and the
+   render use the viewer `GV.me`.
+   What phase 2 must still change, found with one search for `soleHuman()`:
+   the village-wide ticks and events (growth, taverns, events, tales, the
+   lightning, the herds), the attacks of the lords (they march on the keep of
+   `soleHuman()`), and the shared path costs and road network in `path.ts`
+   (`walkCost`, `siegeCost`, `planCost`, `engCost`, `recomputePaths`,
+   `computeBailey`), which each human needs for their own. Towers of a human
+   shoot only at `GV.S.en`, so between two humans they also need the
+   soldiers of the other human as targets.
    The fall of a keep still ends the game (`damageB`); what it does with two
    humans depends on the victory rule, which is not decided.
    Phase 2 adds the second human.

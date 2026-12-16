@@ -174,10 +174,10 @@ export function matches(kind?) {
         return S.vill.filter((u?) => !u.job)
     }
     if (kind === 'empty') {
-        return S.b.filter((b?) => b.o === 0 && DEF[b.t].role && !b.w)
+        return S.b.filter((b?) => b.o === GV.me && DEF[b.t].role && !b.w)
     }
     if (kind === 'fire') {
-        return S.b.filter((b?) => b.o === 0 && b.fire > 0)
+        return S.b.filter((b?) => b.o === GV.me && b.fire > 0)
     }
     return attackSpots()
 }

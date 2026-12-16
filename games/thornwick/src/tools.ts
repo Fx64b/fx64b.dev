@@ -90,7 +90,7 @@ export function drawReach(c?, t?, cx?, cy?, self?) {
         c.lineWidth = 1
         for (const b of GV.S.b) {
             if (
-                b.o === 0 &&
+                b.o === GV.me &&
                 hit[b.t] &&
                 b !== self &&
                 hyp(b.cx - cx, b.cy - cy) <= r
@@ -196,7 +196,7 @@ export function copyWall(b?) {
         for (let dy = -1; dy <= 1; dy++) {
             for (let dx = -1; dx <= 1; dx++) {
                 const o = bAt(c.x + dx, c.y + dy)
-                if (o && o.o === 0 && WALLISH[o.t] && !seen.has(o)) {
+                if (o && o.o === soleHuman() && WALLISH[o.t] && !seen.has(o)) {
                     seen.add(o)
                     out.push(o)
                 }
@@ -272,7 +272,7 @@ export function placeTool(t?, x?, y?) {
             continue
         }
         const old = bAt(x + dx, y + dy)
-        if (old && old.o === 0 && old.t === pt) {
+        if (old && old.o === soleHuman() && old.t === pt) {
             continue
         }
         if (
@@ -379,7 +379,7 @@ export function drawToolGhost(c?, ghostT?) {
                 x,
                 y,
                 !lockT(pt) &&
-                    ((old && old.o === 0 && old.t === pt) ||
+                    ((old && old.o === soleHuman() && old.t === pt) ||
                         !placeErr(pt, x, y, soleHuman()))
             )
         }

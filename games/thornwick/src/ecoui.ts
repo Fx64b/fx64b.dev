@@ -84,7 +84,7 @@ export function ecoHud() {
     const S = GV.S,
         have = {}
     for (const b of S.b) {
-        if (b.o === 0) {
+        if (b.o === GV.me) {
             have[b.t] = 1
         }
     }
@@ -122,7 +122,7 @@ const PRODUCER = {
 export function ecoInspect(b?) {
     const d = DEF[b.t]
     let h = ''
-    if (b.o !== 0) {
+    if (b.o !== GV.me) {
         return h
     }
     if (PRODUCER[b.t] && (b.w || 0) > 0) {
@@ -543,7 +543,7 @@ function needRow(name?, f?, how?) {
 function peopleHTML() {
     const S = GV.S,
         n = player(GV.me).need,
-        fish = S.b.some((b?) => b.o === 0 && b.t === 'fisher' && b.w > 0),
+        fish = S.b.some((b?) => b.o === GV.me && b.t === 'fisher' && b.w > 0),
         kinds = [
             resOf(GV.me).food > 0 ? 'grain' : '',
             fish ? 'fish' : '',

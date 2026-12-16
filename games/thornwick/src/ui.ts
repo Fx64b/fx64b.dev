@@ -611,7 +611,7 @@ export function howHTML(b?) {
         v = GV.S.vill.length,
         P = [],
         now = []
-    const mine = (t?) => GV.S.b.filter((o?) => o.o === 0 && o.t === t)
+    const mine = (t?) => GV.S.b.filter((o?) => o.o === GV.me && o.t === t)
     const nearCount = (t?, rad?) =>
         mine(t).filter((o?) => Math.hypot(o.cx - b.cx, o.cy - b.cy) <= rad)
             .length
@@ -1034,7 +1034,7 @@ export function inspectHTML(sel?) {
         d = DEF[b.t],
         f = b.hp / b.max,
         bar = hpBarH(f)
-    if (b.o !== 0) {
+    if (b.o !== GV.me) {
         if (b.t === 'camp') {
             return (
                 close +
@@ -1276,7 +1276,7 @@ export function palLine(b?) {
             [0, -1],
         ]) {
             const o = bAt(c.x + dx, c.y + dy)
-            if (o && o.o === 0 && o.t === 'palisade' && !seen.has(o)) {
+            if (o && o.o === GV.me && o.t === 'palisade' && !seen.has(o)) {
                 seen.add(o)
                 out.push(o)
             }

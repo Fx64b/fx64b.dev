@@ -437,7 +437,7 @@ export function pathLink(x?, y?) {
         return true
     }
     const b = bmap[i]
-    return !!(b && b.o === 0 && (DEF[b.t].path || isHomeKeep(b)))
+    return !!(b && b.o === GV.me && (DEF[b.t].path || isHomeKeep(b)))
 }
 export function drawGroundAll() {
     if (!GV.gcv) {

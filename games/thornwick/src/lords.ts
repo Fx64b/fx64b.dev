@@ -604,7 +604,7 @@ export function chooseFoe(rv?) {
     return best
 }
 export function muster(rv?, foe?) {
-    const k = keepOf(foe || 0) || ownKeep(soleHuman()),
+    const k = keepOf(foe ?? soleHuman()) || ownKeep(soleHuman()),
         dx = k.x - rv.kx,
         dy = k.y - rv.ky,
         d = hyp(dx, dy) || 1

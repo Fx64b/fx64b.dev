@@ -924,7 +924,7 @@ export function render() {
                 ? 12
                 : en && tb && tb.ladder > 0
                   ? 11
-                  : !en && tb && tb.o !== 0 && tb.stw >= 1
+                  : !en && tb && tb.o !== u.o && tb.stw >= 1
                     ? 11
                     : 0
             const sr =
