@@ -158,8 +158,10 @@ Limits:
   Chromium, Firefox and Safari agree.
 - Risk across engines: 22 calls to `Math.sin`, `Math.cos` and `Math.atan2`
   remain in the simulation. These functions are not guaranteed to give the same
-  bits in all engines. The CI workflow runs the test across engines; its result
-  decides if we keep them or replace them with tables.
+  bits in all engines. The first CI run (16 December 2026) matched Chromium
+  with Firefox and with WebKit at all 120 checkpoints, for seeds 1 and 12345.
+  That shows the calls agree for the inputs the test reached, not for all
+  inputs, so the workflow keeps watching them.
 - The scripted player in the test loses most of its town to raids, so late-game
   systems (large armies, sieges) get little coverage. A stronger script is
   future work.
@@ -176,7 +178,8 @@ Limits:
 
 ## Next steps
 
-1. Make the determinism test pass in Firefox and WebKit. The workflow
+1. Keep the determinism test green in Firefox and WebKit (it passes now). The
+   workflow
    `.github/workflows/thornwick-determinism.yml` runs page A in Chromium and
    page B in Chromium, Firefox and WebKit on each pull request that changes the
    game.
