@@ -2,7 +2,7 @@ import { logMsg } from './alerts'
 import { eachNear } from './combat'
 import { $, DEF, KEEP_CAP, N } from './config'
 import { hyp } from './detmath'
-import { ownKeep, resOf, soleHuman } from './player'
+import { ownKeep, resOf } from './player'
 import { rnd } from './rng'
 import {
     bmap,
@@ -20,18 +20,18 @@ export const near = (b?, t?, rad?) =>
     GV.S.b.some(
         (o?) => o.t === t && o.o === b.o && hyp(o.cx - b.cx, o.cy - b.cy) <= rad
     )
-export const cap = () =>
-    KEEP_CAP[ownKeep(soleHuman()).lvl - 1] +
+/** The places for people in the village of human o. */
+export const cap = (o: number) =>
+    KEEP_CAP[ownKeep(o).lvl - 1] +
     3 *
         GV.regs.reduce(
-            (n?, rg?) =>
-                n + (rg.owner === soleHuman() && rg.poi === 'hamlet' ? 1 : 0),
+            (n?, rg?) => n + (rg.owner === o && rg.poi === 'hamlet' ? 1 : 0),
             0
         ) +
     GV.S.b.reduce(
         (n?, b?) =>
             n +
-            (b.o !== soleHuman()
+            (b.o !== o
                 ? 0
                 : b.t === 'house'
                   ? 4 + (near(b, 'well', 3.2) ? 2 : 0)
@@ -40,7 +40,37 @@ export const cap = () =>
                     : 0),
         0
     )
-export const pop = () => GV.S.vill.length + GV.S.sold.length
+/** The villagers of human o. */
+export const villOf = (o: number) => {
+    let n = 0
+    for (const u of GV.S.vill) {
+        if (u.o === o) {
+            n++
+        }
+    }
+    return n
+}
+/** The last villager of human o leaves. */
+export function dropVillager(o: number) {
+    for (let i = GV.S.vill.length - 1; i >= 0; i--) {
+        if (GV.S.vill[i].o === o) {
+            GV.S.vill.splice(i, 1)
+            return
+        }
+    }
+}
+/** The soldiers of human o. */
+export const soldOf = (o: number) => {
+    let n = 0
+    for (const s of GV.S.sold) {
+        if (s.o === o) {
+            n++
+        }
+    }
+    return n
+}
+/** The people of human o: villagers and soldiers. */
+export const pop = (o: number) => villOf(o) + soldOf(o)
 export const garr = (b?) =>
     GV.S.sold.reduce(
         (n?, s?) => n + (s.home === b && s.kind !== 'captain' ? 1 : 0),

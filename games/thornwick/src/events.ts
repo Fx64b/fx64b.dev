@@ -4,12 +4,14 @@ import {
     afford,
     cap,
     compass,
+    dropVillager,
     flam,
     nope,
     note,
     pay,
     pop,
     toast,
+    villOf,
 } from './helpers'
 import { lookAt } from './input'
 import { ignite, setTerr } from './lords'
@@ -90,7 +92,7 @@ export const EVENTS = {
         }
     },
     plague() {
-        if (GV.S.vill.length < 8) {
+        if (villOf(soleHuman()) < 8) {
             return null
         }
         if (
@@ -107,8 +109,8 @@ export const EVENTS = {
             return null
         }
         const lose = () => {
-            for (let i = 0; i < 2 && GV.S.vill.length > 2; i++) {
-                GV.S.vill.pop()
+            for (let i = 0; i < 2 && villOf(soleHuman()) > 2; i++) {
+                dropVillager(soleHuman())
             }
             toast('The fever takes two villagers before it passes.')
         }
@@ -219,7 +221,7 @@ export const EVENTS = {
         }
     },
     settlers() {
-        if (pop() + 3 > cap()) {
+        if (pop(soleHuman()) + 3 > cap(soleHuman())) {
             return null
         }
         for (let i = 0; i < 3; i++) {

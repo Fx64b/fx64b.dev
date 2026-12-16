@@ -80,7 +80,7 @@ export function chronTick() {
         return
     }
     const marks = player(soleHuman()).marks
-    const p = pop()
+    const p = pop(soleHuman())
     for (const m of POP_MARKS) {
         if (p >= m && !marks['p' + m]) {
             marks['p' + m] = 1
@@ -113,8 +113,8 @@ export function renown() {
             15 * P.wave +
             100 * P.taken +
             10 * lands +
-            Math.floor(pop() / 2) +
-            40 * ((ownKeep(GV.me) ? ownKeep(GV.me).lvl : 1) - 1) +
+            Math.floor(pop(P.id) / 2) +
+            40 * ((ownKeep(P.id) ? ownKeep(P.id).lvl : 1) - 1) +
             60 * (cath ? cath.stage || 0 : 0) +
             (S.won ? 300 : 0)
     return Math.round(raw * (DIFF_MUL[S.diff] ?? 1))

@@ -14,6 +14,7 @@ import {
     note,
     pop,
     puff,
+    soldOf,
     toast,
     wet,
 } from './helpers'
@@ -531,7 +532,7 @@ export function power(id?) {
             (n?, rg?) => n + (rg.owner === id ? 1 : 0),
             0
         )
-        return land + GV.S.sold.length / 5 + ownKeep(id).lvl + pop() / 15
+        return land + soldOf(id) / 5 + ownKeep(id).lvl + pop(id) / 15
     }
     const rv = rivById(id)
     return (
@@ -2366,7 +2367,7 @@ export function endScreen(won?) {
                   me().wave +
                   (me().wave === 1 ? ' attack' : ' attacks') +
                   ' and sheltered ' +
-                  pop() +
+                  pop(GV.me) +
                   ' people at the end.'
     $('#overKeep').hidden = !won
     if (won) {

@@ -27,6 +27,7 @@ import {
     pop,
     puff,
     toast,
+    villOf,
 } from './helpers'
 import { refreshOwn } from './land'
 import { livingTick } from './livingworld'
@@ -42,13 +43,13 @@ import {
     vUpdate,
 } from './people'
 import {
+    type Player,
     captain,
     isHuman,
     me,
     ownKeep,
     player,
     resOf,
-    soleHuman,
 } from './player'
 import { chronTick } from './realm'
 import { rnd } from './rng'
@@ -121,65 +122,8 @@ function runTick(dt?) {
         revealBySoldiers()
     }
 
-    if ((GV.S.growCd -= dt) <= 0) {
-        GV.S.growCd =
-            (GV.S.b.some((b?) => b.t === 'chapel' && b.o === soleHuman())
-                ? 3.5
-                : 6) *
-            (se === 3 ? 1.6 : 1) *
-            (player(soleHuman()).boon === 'hands' ? 0.75 : 1) *
-            growMul(soleHuman())
-        if (pop() < cap() && stores() >= 20) {
-            spawnVillager(soleHuman(), false)
-        }
-    }
-    if ((GV.S.eatCd -= dt) <= 0) {
-        GV.S.eatCd = 8
-        const need = pop()
-        // The royal court of a Great keep doubles the tax.
-        const K = ownKeep(soleHuman())
-        resOf(K.o).gold +=
-            Math.floor(GV.S.vill.length / 10) * (K.lvl >= 3 ? 2 : 1)
-        const mines = GV.regs.reduce(
-            (n?, rg?) => n + (rg.owner === K.o && rg.poi === 'mine' ? 1 : 0),
-            0
-        )
-        if (mines) {
-            gain(
-                K.o,
-                'gold',
-                4 * mines,
-                player(K.o).kx + 0.5,
-                player(K.o).ky + 0.5
-            )
-        }
-        if (eat(need)) {
-            GV.S.hungry = 0
-        } else {
-            if (++GV.S.hungry >= 2 && GV.S.vill.length > 1) {
-                const u =
-                    GV.S.vill.find((u?) => !u.job) ||
-                    GV.S.vill[GV.S.vill.length - 1]
-                GV.S.vill.splice(GV.S.vill.indexOf(u), 1)
-                GV.S.hungry = 0
-                toast(
-                    'The stores are empty. A villager has left.' +
-                        (se === 3
-                            ? ' Winter is hard without food.'
-                            : ' Build more farms.'),
-                    { key: 'food' }
-                )
-            } else if (GV.S.hungry === 1) {
-                toast(
-                    'Food has run out. Villagers will leave unless they are fed.',
-                    { key: 'food' }
-                )
-            }
-        }
-    }
-    if ((GV.S.tavCd -= dt) <= 0) {
-        GV.S.tavCd = 10
-        tavernTick()
+    for (const P of GV.S.pl) {
+        villageTick(P, dt, se)
     }
     ecoTick(dt)
     livingTick(dt)
@@ -559,5 +503,66 @@ function revealBySoldiers() {
                 compass(found.sx - me().kx, found.sy - me().ky) +
                 '. It is now on your map.'
         )
+    }
+}
+/** The village of human P: settlers, meals and tavern takings. */
+function villageTick(P: Player, dt: number, se: number) {
+    if ((P.growCd -= dt) <= 0) {
+        P.growCd =
+            (GV.S.b.some((b?) => b.t === 'chapel' && b.o === P.id) ? 3.5 : 6) *
+            (se === 3 ? 1.6 : 1) *
+            (P.boon === 'hands' ? 0.75 : 1) *
+            growMul(P.id)
+        if (pop(P.id) < cap(P.id) && stores(P.id) >= 20) {
+            spawnVillager(P.id, false)
+        }
+    }
+    if ((P.eatCd -= dt) <= 0) {
+        P.eatCd = 8
+        const need = pop(P.id)
+        // The royal court of a Great keep doubles the tax.
+        const K = ownKeep(P.id)
+        resOf(K.o).gold += Math.floor(villOf(P.id) / 10) * (K.lvl >= 3 ? 2 : 1)
+        const mines = GV.regs.reduce(
+            (n?, rg?) => n + (rg.owner === K.o && rg.poi === 'mine' ? 1 : 0),
+            0
+        )
+        if (mines) {
+            gain(
+                K.o,
+                'gold',
+                4 * mines,
+                player(K.o).kx + 0.5,
+                player(K.o).ky + 0.5
+            )
+        }
+        if (eat(P.id, need)) {
+            P.hungry = 0
+        } else {
+            if (++P.hungry >= 2 && villOf(P.id) > 1) {
+                const mine = GV.S.vill.filter((u?) => u.o === P.id)
+                const u = mine.find((u?) => !u.job) || mine[mine.length - 1]
+                GV.S.vill.splice(GV.S.vill.indexOf(u), 1)
+                P.hungry = 0
+                if (P.id === GV.me) {
+                    toast(
+                        'The stores are empty. A villager has left.' +
+                            (se === 3
+                                ? ' Winter is hard without food.'
+                                : ' Build more farms.'),
+                        { key: 'food' }
+                    )
+                }
+            } else if (P.hungry === 1 && P.id === GV.me) {
+                toast(
+                    'Food has run out. Villagers will leave unless they are fed.',
+                    { key: 'food' }
+                )
+            }
+        }
+    }
+    if ((P.tavCd -= dt) <= 0) {
+        P.tavCd = 10
+        tavernTick(P.id)
     }
 }

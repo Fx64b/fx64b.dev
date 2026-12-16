@@ -42,7 +42,7 @@ export const DEEDS: Deed[] = [
         name: 'A growing village',
         text: 'Have 16 people in Thornwick.',
         reward: { food: 50 },
-        prog: (o) => [pop(), 16],
+        prog: (o) => [pop(o), 16],
     },
     {
         id: 'hold',
@@ -98,7 +98,7 @@ export const DEEDS: Deed[] = [
         name: 'A town',
         text: 'Have 40 people in Thornwick. The Great keep needs them.',
         reward: { wood: 120, stone: 120 },
-        prog: (o) => [pop(), 40],
+        prog: (o) => [pop(o), 40],
     },
     {
         id: 'great',

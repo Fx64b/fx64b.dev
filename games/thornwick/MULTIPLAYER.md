@@ -233,8 +233,24 @@ The owner chose these rules for the first multiplayer version:
   victory rule (step 4) and a design for `hostile(a, b)`.
 - Step 2: the ring of start places in world generation. One human keeps the
   keep in the middle.
-- Step 3: a village for each player: the ticks and events, `pop()`, `cap()`,
-  the food, the lords' choice of a human, and a path cost for each player.
+- Step 3: a village for each player.
+    - 3a (done): the village economy. Each player has their own clocks for
+      settlers, meals and tavern takings (`P.growCd`, `P.eatCd`, `P.tavCd`,
+      `P.hungry`), and `pop(o)`, `cap(o)`, `stores(o)`, `eat(o, n)`,
+      `foodReserve(o)`, `scholars(o)`, `unitOpen(k, o)` and the economy tick
+      (needs, cloth, tools, history) work for one player. `villOf(o)` and
+      `soldOf(o)` count a player's people. A message about a village goes only
+      to its own player. A squad is the soldiers with the banner id and the
+      owner (banner ids 1 to 4 repeat for each owner). In a test game with two
+      humans, each village now grows and eats like a village alone (7
+      villagers and 34 food after 60 seconds, the same as single-player).
+      The lords now measure each human by that human's own army, so they
+      attack the weaker human: in the two-human war run, human 10 loses the
+      keep at tick 3560, which ends the game for all until step 4.
+    - 3b: the village-wide events and tales (they still act for
+      `soleHuman()`), and the lords' choice of a human to attack
+      (`lords.ts`, the plans and guards near `soleHuman()`).
+    - 3c: a path cost and road network for each player (`path.ts`).
 - Step 4: the victory rule, last keep standing.
 - Step 5: the command queue (next steps, item 3).
 - Step 6: the relay (next steps, item 5).
@@ -281,8 +297,9 @@ The owner chose these rules for the first multiplayer version:
    `computeBailey`), which each human needs for their own. Towers of a human
    shoot only at `GV.S.en`, so between two humans they also need the
    soldiers of the other human as targets. The search does not find code that
-   reads a whole list as the human's: `GV.S.sold` (all soldiers are human),
-   `GV.S.vill`, `pop()`, `cap()` and `stores()`, and `power()` in `lords.ts`.
+   reads a whole list as the human's: `GV.S.sold` (all soldiers are human)
+   and `GV.S.vill` (step 3a changed `pop()`, `cap()`, `stores()` and
+   `power()`).
    It also does not find the `isHuman()` checks that mean "an enemy of the
    lords"; with two humans some of them become `hostile(a, b)`.
    The golden trace cannot tell `soleHuman()`, `isHuman(b.o)`, `b.o` and

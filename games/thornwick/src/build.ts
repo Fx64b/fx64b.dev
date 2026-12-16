@@ -311,7 +311,7 @@ export function upgradeKeep() {
     }
     const c = KEEP_UP[K.lvl - 1],
         need = KEEP_POP[K.lvl - 1]
-    if (pop() < need) {
+    if (pop(K.o) < need) {
         nope('The keep needs ' + need + ' people before it can be rebuilt.')
         return
     }

@@ -209,7 +209,7 @@ export function foesNear(x: number, y: number, o: number) {
  */
 function endSiege(b: any, o: number) {
     const mop = foesNear(b.x, b.y, o)
-    const sq = GV.S.sold.filter((s?) => s.sq === b.id && !s.dead)
+    const sq = GV.S.sold.filter((s?) => s.o === o && s.sq === b.id && !s.dead)
     removeBanner(b.id)
     if (mop) {
         for (const s of sq) {

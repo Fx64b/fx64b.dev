@@ -6,7 +6,17 @@ import { hyp } from './detmath'
 import { GOOD, GOODS, amountText } from './goods'
 import { gwChapel } from './greatwork'
 import { groundTileChanged } from './ground'
-import { afford, gain, nope, note, pay, pop, puff, toast } from './helpers'
+import {
+    afford,
+    gain,
+    nope,
+    note,
+    pay,
+    pop,
+    puff,
+    toast,
+    villOf,
+} from './helpers'
 import { moodBonus } from './livingworld'
 import { setTerr } from './lords'
 import { hsh } from './noise'
@@ -84,19 +94,27 @@ export function harvest(x?, y?, n?) {
     delete GV.S.amt[i]
     clearSite(x, y, t)
     puff(x, y, 5, t === 1 ? '#6c9a4a' : '#b5b4aa')
-    const few = (t === 1 ? treesOf : rocksOf)(soleHuman()).length,
+    for (const P of GV.S.pl) {
+        siteWarn(P, t)
+    }
+}
+/** Warn human P when the trees or rocks on their land run low. */
+function siteWarn(P: Player, t?) {
+    const few = (t === 1 ? treesOf : rocksOf)(P.id).length,
         user = GV.S.b.some(
-            (b?) =>
-                b.o === soleHuman() && b.t === (t === 1 ? 'lumber' : 'quarry')
+            (b?) => b.o === P.id && b.t === (t === 1 ? 'lumber' : 'quarry')
         )
-    if (user && !GV.treeTold && t === 1 && few > 8) {
+    if (user && P.id === GV.me && !GV.treeTold && t === 1 && few > 8) {
         GV.treeTold = true
         toast(
             'A tree is used up. Plant new ones from the Decor tab for 3 wood each.',
             { key: 'eco' }
         )
-    } else if (user && few <= 8 && GV.S.t > player(soleHuman()).ecoT.warn) {
-        player(soleHuman()).ecoT.warn = GV.S.t + 150
+    } else if (user && few <= 8 && GV.S.t > P.ecoT.warn) {
+        P.ecoT.warn = GV.S.t + 150
+        if (P.id !== GV.me) {
+            return
+        }
         toast(
             t === 1
                 ? few
@@ -135,7 +153,7 @@ export function workMul(u?) {
     )
 }
 /** Spare food the miller and brewer may use: they leave this much for the people. */
-export const foodReserve = () => Math.max(40, pop() * 3)
+export const foodReserve = (o: number) => Math.max(40, pop(o) * 3)
 /* Workplace jobs: walk to the building, then work there in cycles. */
 export const CRAFT = {
     miner: 8,
@@ -178,7 +196,7 @@ export function recipeOf(b?) {
 function lackOf(b?, rc?) {
     for (const [r, n] of Object.entries<any>(rc.inp)) {
         const have =
-            resOf(b.o)[r] - (rc.keep && r === 'food' ? foodReserve() : 0)
+            resOf(b.o)[r] - (rc.keep && r === 'food' ? foodReserve(b.o) : 0)
         if (have < n) {
             return r
         }
@@ -277,8 +295,8 @@ export function farmYield(b?, se?, millNear?) {
 
 /* ---------- eating, taverns and needs ---------- */
 /** Feed `need` mouths: bread first for up to half, then food. True when all are fed. */
-export function eat(need?) {
-    const r = resOf(soleHuman())
+export function eat(o: number, need?) {
+    const r = resOf(o)
     // Meat for up to a quarter of the meal and bread for up to half, more when food runs short.
     let meat = Math.min(Math.floor(r.meat || 0), Math.floor(need / 4))
     let bread = Math.min(Math.floor(r.bread), Math.floor(need / 2), need - meat)
@@ -295,8 +313,8 @@ export function eat(need?) {
     }
     r.bread -= bread
     r.meat = (r.meat || 0) - meat
-    player(soleHuman()).ateBread = bread > 0
-    player(soleHuman()).ateMeat = meat > 0
+    player(o).ateBread = bread > 0
+    player(o).ateMeat = meat > 0
     if (r.food >= rest) {
         r.food -= rest
         return true
@@ -305,14 +323,13 @@ export function eat(need?) {
     return false
 }
 /** Food, bread and meat together, for growth checks. */
-export const stores = () => {
-    const R = resOf(soleHuman())
+export const stores = (o: number) => {
+    const R = resOf(o)
     return R.food + R.bread + (R.meat || 0)
 }
 /** Every 10 seconds: taverns earn gold, more when they pour ale. */
-export function tavernTick() {
-    const o = soleHuman()
-    const v = GV.S.vill.length
+export function tavernTick(o: number) {
+    const v = villOf(o)
     let left = v,
         withAle = 0
     for (const b of GV.S.b) {
@@ -333,15 +350,14 @@ export function tavernTick() {
             gain(b.o, 'gold', g, b.x, b.y)
         }
     }
-    player(soleHuman()).aleCov = v ? withAle / v : 0
+    player(o).aleCov = v ? withAle / v : 0
 }
 export const CHAPEL_R = 10
 /** The houses of human o. */
 export const homes = (o: number) =>
     GV.S.b.filter((b?) => b.o === o && (b.t === 'house' || b.t === 'shouse'))
-export function needsTick() {
+export function needsTick(P: Player) {
     const S = GV.S,
-        P = player(soleHuman()),
         r = P.res,
         n = P.need
     const fish = S.b.some((b?) => b.o === P.id && b.t === 'fisher' && b.w > 0)
@@ -366,7 +382,7 @@ export function needsTick() {
                 ch.some((c?) => hyp(c.cx - h.cx, c.cy - h.cy) <= CHAPEL_R)
             ).length / hs.length
           : 0
-    n.sat = S.vill.length
+    n.sat = villOf(P.id)
         ? Math.max(
               0,
               Math.min(
@@ -382,7 +398,7 @@ export const BIG_TOWN = 40
 export function growMul(o: number) {
     const s = player(o).need.sat
     let m = 1 - 0.35 * s
-    if (pop() >= BIG_TOWN && s < 0.4) {
+    if (pop(o) >= BIG_TOWN && s < 0.4) {
         m += 0.25 * (1 - s / 0.4)
     }
     return m
@@ -489,8 +505,10 @@ export function researchTick(P: Player, d: number) {
         })
     }
 }
-export const scholars = () =>
-    GV.S.vill.filter((u?) => u.role === 'scholar' && u.state === 'work').length
+export const scholars = (o: number) =>
+    GV.S.vill.filter(
+        (u?) => u.o === o && u.role === 'scholar' && u.state === 'work'
+    ).length
 /** Masonry: own stone walls, towers and gates take less damage. */
 export const wallDmgMul = (b?) =>
     isHuman(b.o) && WALLISH[b.t]
@@ -815,37 +833,41 @@ export const caravans = () =>
 
 /* ---------- the regular economy tick ---------- */
 export const HIST_MAX = 180
-export const goodsTotal = () => {
-    const R = resOf(soleHuman())
+export const goodsTotal = (o: number) => {
+    const R = resOf(o)
     return GOODS.reduce((n?, g?) => n + Math.floor(R[g]), 0)
 }
-export function sample() {
-    const P = player(soleHuman()),
-        r = P.res
+export function sample(P: Player) {
+    const r = P.res
     P.hist.push([
         Math.floor(r.food),
         Math.floor(r.wood),
         Math.floor(r.stone),
         Math.floor(r.gold),
-        goodsTotal(),
-        pop(),
+        goodsTotal(P.id),
+        pop(P.id),
     ])
     if (P.hist.length > HIST_MAX) {
         P.hist.splice(0, P.hist.length - HIST_MAX)
     }
 }
 export function ecoTick(dt?) {
+    for (const P of GV.S.pl) {
+        ecoTickP(P, dt)
+    }
+    tradeTick(dt)
+}
+function ecoTickP(P: Player, dt?) {
     const S = GV.S,
-        P = player(soleHuman()),
         T = P.ecoT,
         R = P.res
     if ((T.need -= dt) <= 0) {
         T.need = 5
-        needsTick()
+        needsTick(P)
     }
     if ((T.cloth -= dt) <= 0) {
         T.cloth = 10
-        P.acc.cloth += S.vill.length / 20
+        P.acc.cloth += villOf(P.id) / 20
         const want = Math.floor(P.acc.cloth)
         if (want > 0) {
             const used = Math.min(want, Math.floor(R.cloth))
@@ -859,7 +881,9 @@ export function ecoTick(dt?) {
     if ((T.tools -= dt) <= 0) {
         T.tools = 10
         if (R.tools >= 1) {
-            const n = S.vill.filter((u?) => TOOL_JOB[u.role]).length
+            const n = S.vill.filter(
+                (u?) => u.o === P.id && TOOL_JOB[u.role]
+            ).length
             P.acc.tools += (n / 40) * (P.tech.tools2 ? 0.5 : 1)
             const k = Math.min(Math.floor(P.acc.tools), Math.floor(R.tools))
             R.tools -= k
@@ -870,7 +894,6 @@ export function ecoTick(dt?) {
     }
     if ((T.hist -= dt) <= 0) {
         T.hist = 10
-        sample()
+        sample(P)
     }
-    tradeTick(dt)
 }

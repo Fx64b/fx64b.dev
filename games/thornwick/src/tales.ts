@@ -1,6 +1,6 @@
 /* Stories of the living world: new random events with choices that matter.
    events.ts picks them next to its own; delayed results live in S.wld.later. */
-import { cap, compass, flam, pop, puff, toast } from './helpers'
+import { cap, compass, flam, pop, puff, toast, villOf } from './helpers'
 import { ignite } from './lords'
 import { addSoldier, spawnVillager } from './people'
 import { ownKeep, player, resOf, soleHuman } from './player'
@@ -28,7 +28,7 @@ export function cheer(amt?, secs?) {
 }
 function settlers(n?) {
     let k = 0
-    for (; k < n && pop() < cap(); k++) {
+    for (; k < n && pop(soleHuman()) < cap(soleHuman()); k++) {
         spawnVillager(soleHuman(), false)
     }
     return k
@@ -256,7 +256,7 @@ export const TALES = {
         }
     },
     wedding() {
-        if (GV.S.vill.length < 6) {
+        if (villOf(soleHuman()) < 6) {
             return null
         }
         return {

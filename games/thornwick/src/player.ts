@@ -49,6 +49,12 @@ export type Player = {
     ateMeat: boolean
     aleCov: number
     clothCov: number
+    /** The village clocks: the next settler, the next meal, the next tavern
+     *  takings, and how many meals in a row went short. */
+    growCd: number
+    eatCd: number
+    tavCd: number
+    hungry: number
     /** The captain: level, experience, and the time until a new one comes. */
     capLvl: number
     capXp: number
@@ -109,6 +115,10 @@ export function newPlayer(
         ateMeat: false,
         aleCov: 0,
         clothCov: 0,
+        growCd: 5,
+        eatCd: 8,
+        tavCd: 10,
+        hungry: 0,
         ecoT: { need: 0, cloth: 10, tools: 10, hist: 10, warn: 0 },
         capLvl: 1,
         capXp: 0,

@@ -1287,13 +1287,17 @@ export function hitSold(s?, dmg?, how?, att?) {
     }
 }
 /* A unit is open once the keep is grand enough for it. */
-export const unitOpen = (k?) =>
-    !UNITS[k].need || ownKeep(soleHuman()).lvl >= UNITS[k].need
+export const unitOpen = (k: string, o: number) =>
+    !UNITS[k].need || ownKeep(o).lvl >= UNITS[k].need
 export function train(b?, auto?, kind?) {
     const d = DEF[b.t]
-    kind = kind || b.trainKind || d.units.find(unitOpen) || d.units[0]
+    kind =
+        kind ||
+        b.trainKind ||
+        d.units.find((k?) => unitOpen(k, b.o)) ||
+        d.units[0]
     const U = UNITS[kind]
-    if (!unitOpen(kind)) {
+    if (!unitOpen(kind, b.o)) {
         if (!auto) {
             nope(
                 U.plural[0].toUpperCase() +

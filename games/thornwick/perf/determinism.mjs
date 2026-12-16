@@ -628,7 +628,10 @@ async function run(kind, drawsFrom, drawsTo) {
                     working: GV.S.vill.filter((u) => u.o === P.id && u.job)
                         .length,
                     soldiers: GV.S.sold.filter((s) => s.o === P.id).length,
-                    keep: GV.keeps[P.id] && !GV.keeps[P.id].dead,
+                    keep:
+                        GV.keeps[P.id] &&
+                        !GV.keeps[P.id].dead &&
+                        GV.keeps[P.id].hp > 0,
                 })),
                 hashes: log.hashes,
                 fps: log.fps,

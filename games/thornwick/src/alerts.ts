@@ -171,7 +171,7 @@ function attackSpots() {
 export function matches(kind?) {
     const S = GV.S
     if (kind === 'idle') {
-        return S.vill.filter((u?) => !u.job)
+        return S.vill.filter((u?) => u.o === GV.me && !u.job)
     }
     if (kind === 'empty') {
         return S.b.filter((b?) => b.o === GV.me && DEF[b.t].role && !b.w)

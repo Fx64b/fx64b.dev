@@ -205,10 +205,6 @@ export function blank(seed = (Math.random() * 1e9) | 0, ids: number[] = [0]) {
         t: 0,
         over: false,
         won: false,
-        growCd: 5,
-        eatCd: 8,
-        tavCd: 10,
-        hungry: 0,
         diff: 2,
         rconq: {},
     }

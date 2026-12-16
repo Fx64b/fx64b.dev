@@ -47,6 +47,7 @@ import {
     pop,
     puff,
     toast,
+    villOf,
 } from './helpers'
 import { GRIP, HI, afterArm, compact, showPal } from './hudui'
 import {
@@ -437,7 +438,9 @@ export function unitList(list?) {
 }
 /* The controls of one war banner: squad size, stance, engineers, find and remove. */
 export function bannerBlock(b?, full?) {
-    const mem = GV.S.sold.filter((s?) => s.sq === b.id && !s.dead),
+    const mem = GV.S.sold.filter(
+            (s?) => s.o === GV.me && s.sq === b.id && !s.dead
+        ),
         fighters = mem.filter(
             (s?) =>
                 s.kind !== 'captain' && s.kind !== 'eng' && !UNITS[s.kind].siege
@@ -616,7 +619,7 @@ export const feeds = (foodMin?) => Math.floor(foodMin / 7.5)
 export function howHTML(b?) {
     const d = DEF[b.t],
         se = season(),
-        v = GV.S.vill.length,
+        v = villOf(GV.me),
         P = [],
         now = []
     const mine = (t?) => GV.S.b.filter((o?) => o.o === GV.me && o.t === t)
@@ -637,11 +640,11 @@ export function howHTML(b?) {
                     KEEP_DMG[b.lvl - 1] +
                     ' damage each second.'
             )
-            const p = pop()
+            const p = pop(GV.me)
             now.push(
                 p +
                     ' of ' +
-                    cap() +
+                    cap(GV.me) +
                     ' places in use.' +
                     (p
                         ? ' With no new food, the stores last about ' +
@@ -658,7 +661,11 @@ export function howHTML(b?) {
             )
             P.push('Upgrade the keep for more room in the keep itself.')
             now.push(
-                'The village has ' + pop() + ' of ' + cap() + ' places in use.'
+                'The village has ' +
+                    pop(GV.me) +
+                    ' of ' +
+                    cap(GV.me) +
+                    ' places in use.'
             )
             break
         case 'farm': {
@@ -1203,10 +1210,13 @@ export function inspectHTML(sel?) {
         }
     }
     if (d.garrison) {
-        const tk = b.trainKind || d.units.find(unitOpen) || d.units[0]
+        const tk =
+            b.trainKind ||
+            d.units.find((k?) => unitOpen(k, GV.me)) ||
+            d.units[0]
         for (const k of d.units) {
             const U = UNITS[k],
-                open = unitOpen(k)
+                open = unitOpen(k, GV.me)
             h +=
                 '<div class="row"><button class="btn' +
                 (tk === k && open ? ' primary' : '') +
@@ -1237,7 +1247,7 @@ export function inspectHTML(sel?) {
         if (b.lvl < 3) {
             const uc = KEEP_UP[b.lvl - 1],
                 need = KEEP_POP[b.lvl - 1],
-                popOk = pop() >= need
+                popOk = pop(GV.me) >= need
             if (need) {
                 h +=
                     '<p class="note' +
@@ -1245,7 +1255,7 @@ export function inspectHTML(sel?) {
                     '">Needs ' +
                     need +
                     ' people in the village (now ' +
-                    pop() +
+                    pop(GV.me) +
                     ').</p>'
             }
             h +=
@@ -1464,6 +1474,7 @@ export function bannerAct(act?) {
     }
     const now = GV.S.sold.filter(
         (s?) =>
+            s.o === soleHuman() &&
             s.sq === b.id &&
             s.kind !== 'captain' &&
             s.kind !== 'eng' &&
@@ -1546,11 +1557,12 @@ export function hud() {
     for (const r of RES) {
         $('#r-' + r).textContent = Math.floor(me().res[r])
     }
-    $('#r-pop').textContent = pop() + '/' + cap()
+    $('#r-pop').textContent = pop(GV.me) + '/' + cap(GV.me)
     $('#r-popf').style.width =
-        Math.round(Math.min(1, pop() / Math.max(1, cap())) * 100) + '%'
+        Math.round(Math.min(1, pop(GV.me) / Math.max(1, cap(GV.me))) * 100) +
+        '%'
     $('#r-sold').textContent = GV.S.sold.filter(
-        (x?) => x.kind !== 'scout'
+        (x?) => x.o === GV.me && x.kind !== 'scout'
     ).length
     $('#r-clock').textContent =
         SEASONS[season()] + ', ' + (isNight() ? 'night' : 'day') + livingClock()

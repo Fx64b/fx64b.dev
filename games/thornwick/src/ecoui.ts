@@ -137,7 +137,7 @@ export function ecoInspect(b?) {
                     ? 'Choose something to study below.'
                     : lk === 'food' && (b.t === 'mill' || b.t === 'brewery')
                       ? 'Waiting for spare food: it leaves ' +
-                        foodReserve() +
+                        foodReserve(GV.me) +
                         ' food in store for the people.'
                       : 'Waiting for ' + lower(lk) + '.') +
             '</p>'
@@ -185,7 +185,7 @@ export function ecoInspect(b?) {
 }
 export function researchHTML() {
     const S = GV.S,
-        n = scholars()
+        n = scholars(GV.me)
     let h = '<div class="how"><h3>Studies</h3>'
     if (player(GV.me).rs) {
         const R = RES_BY[player(GV.me).rs.id],
@@ -263,7 +263,7 @@ export function ecoAct(act?, b?, el?) {
 const per = (n?, every?) => Math.round((n * 60) / every)
 /** "How it works" text for the economy's buildings. */
 export function ecoHow(b?, P?, now?) {
-    const R = foodReserve()
+    const R = foodReserve(GV.me)
     switch (b.t) {
         case 'ironmine': {
             const y = mineYield(b)
@@ -353,7 +353,7 @@ export function ecoHowMore(b?, P?, now?) {
         case 'mill':
             P.push(
                 'The miller grinds 5 food into 5 flour every 8 seconds (about 37 a minute), but only while more than ' +
-                    foodReserve() +
+                    foodReserve(GV.me) +
                     ' food is in store. A bakery bakes the flour into bread.'
             )
             break
@@ -456,7 +456,7 @@ function stanceOf(rv?) {
 function overHTML() {
     const S = GV.S,
         land = GV.regs.filter((rg?) => rg.owner === GV.me).length,
-        sold = S.sold.filter((s?) => s.kind !== 'scout').length
+        sold = S.sold.filter((s?) => s.o === GV.me && s.kind !== 'scout').length
     let h =
         '<table class="tbl"><thead><tr><th>Lord</th><th>Regions</th><th>Strength</th><th>Standing</th></tr></thead><tbody>'
     h +=
@@ -465,7 +465,7 @@ function overHTML() {
         '</td><td>' +
         power(GV.me).toFixed(1) +
         '</td><td>' +
-        pop() +
+        pop(GV.me) +
         ' people, ' +
         sold +
         (sold === 1 ? ' soldier' : ' soldiers') +
