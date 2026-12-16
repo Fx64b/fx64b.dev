@@ -65,10 +65,17 @@ removed the old save code, and it is a good starting point.
 ## Hosting (Fly.io)
 
 - One `shared-cpu-1x` machine with 256 MB is enough for the relay at first.
-- `auto_stop_machines` and `auto_start_machines` on, and
-  `min_machines_running = 0`: the machine stops when it has no connections, and
-  the first player starts it again (a cold start of a few seconds). Open
-  WebSockets keep it running while rooms are in play.
+- `auto_stop_machines = "stop"`, `auto_start_machines = true` and
+  `min_machines_running = 0`: the Fly docs say the proxy stops a Machine that
+  has no traffic, and starts it again when a request comes (a cold start of
+  about 2 seconds; `"suspend"` resumes in a few hundred milliseconds). A
+  stopped Machine is billed only for its root file system, not for CPU or RAM.
+- Not verified: the docs do not say that an open WebSocket keeps a Machine
+  running. The default load metric is the number of TCP connections, so it
+  probably does. Test it before launch. If it does not, set
+  `min_machines_running = 1` while rooms are open, or let the relay refuse to
+  stop.
+- `min_machines_running` applies only to the primary region.
 - Rooms stay in memory. A KV store is not necessary for live state. Add a store
   only for a public room list across more than one machine, or for a ladder.
 - More than one machine: each room must stay on one machine. The `fly-replay`
@@ -82,20 +89,40 @@ human realm in full (villagers, soldiers, paths). The AI lords are cheap: they
 follow a build plan with a simple wealth value. Start with up to 4 human seats
 and AI lords in the other seats. Measure with `perf/stress.mjs` before more.
 
+`perf/stress.mjs` (one late-game realm: 739 buildings, 418 villagers, 1101
+soldiers, then a war) after the spike, in headless Chromium without a GPU:
+
+| phase           | sim avg | sim p95 | frame avg | frame p95 |
+| --------------- | ------: | ------: | --------: | --------: |
+| zoom 1          |     0.9 |     1.9 |      18.5 |      23.9 |
+| war, zoomed out |     1.9 |     4.4 |      19.6 |      26.2 |
+| war, zoom 2, 3x |     4.0 |     6.2 |       9.3 |      12.4 |
+
+On `main`, the war at 3x had a sim p95 of about 12 ms and a frame p95 of
+about 20 ms. The simulation of one full realm costs a few milliseconds a frame,
+so 2 to 4 human realms fit in the 33 ms budget. Most of the frame is the render,
+and each peer renders only its own view.
+
 ## Spike results (December 2026)
 
 What changed:
 
 - `src/rng.ts`: a seeded random number generator for the simulation. Its state
-  is in `GV.S` (`rs`, `rn`), so a snapshot carries it. The simulation modules
+  is in `GV.S` (`rngS`, `rngN`), so a snapshot carries it. The simulation modules
   use `rnd()`. Particles still use `Math.random`, because they run per frame or
   only where a player can see.
 - `newGame(seed)` and `blank(seed)` take the seed. The boon offer comes from the
   seed, not from the simulation's numbers, because it is a menu and not a tick.
 - `tick()` counts ticks (`GV.S.tn`), calls the hook `GV.onTick(tn)` (the place
-  for the future command queue), and rebuilds the road map when it is dirty.
-  Before, `step()` rebuilt it once per frame, so a frame with two ticks gave a
-  different result from two frames with one tick each.
+  for the future command queue), and rebuilds the ownership and road maps when
+  they are dirty. Before, `step()` rebuilt them once per frame, so a frame with
+  two ticks gave a different result from two frames with one tick each. The
+  road map is rebuilt at most every 15 ticks, at the same ticks on all peers;
+  this also made the war at 3x faster than before. `step()` rebuilds the maps
+  only while the game is paused.
+- Deeds (`checkDeeds`) and chronicle marks (`chronTick`) ran with the HUD, four
+  times a second of real time, and deeds pay resources. They now run every 8
+  ticks.
 - `src/detmath.ts`: `hyp()` replaces `Math.hypot` in the simulation modules.
   `Math.hypot` can round differently in different engines; `Math.sqrt` cannot.
 - `src/simhash.ts`: a hash of the simulation state, by part.
@@ -103,7 +130,12 @@ What changed:
   same ticks. Page A only calls `tick()`. Page B calls `step()` with uneven frame
   times and speeds, renders, and moves and zooms the camera in a larger window.
   It compares the hashes every 150 ticks. When they differ, it logs each random
-  draw and shows the first draw that differs and its call site.
+  draw and shows the first draw that differs and its call site. Page B also
+  calls `hud()`, uses reduced motion and yields to timers and workers. The test
+  fails on any `rnd()` call outside a tick (`GV.rnOut`), and checks that the
+  random state still equals seed + draws x step (so no other code wrote it).
+  The scripted player builds, trains, plants a banner, studies research, and
+  the test starts raids.
 
 Results:
 
@@ -112,6 +144,10 @@ Results:
 - Negative controls: one bit changed in the random state at tick 1000 is found
   at the next checkpoint, and the log names the first different draw. With the
   road map fix removed, the test fails at tick 150.
+- Faults the test found and the spike fixed: the deeds payout in the HUD, and a
+  name collision. The first version of the random state used `GV.S.rs`, but
+  `eco.ts` already uses `rs` for the research in progress. The seed was lost
+  and a study crashed the game. Now the fields are `rngS` and `rngN`.
 
 Limits:
 
@@ -127,6 +163,14 @@ Limits:
   future work.
 - Sim state is still in `GV` outside `GV.S` (cooldowns such as `GV.jobCd`). The
   hash includes them, but a snapshot must include them too.
+- Fog of war: four places choose with `rnd()` from what the player has
+  discovered (`events.ts` 121, `tales.ts` 15, `travel.ts` 35, `wildlife.ts`
+  345). Both test pages have the same fog, so the test cannot find a fault
+  here. In PvP, each player's fog must be shared simulation state, and these
+  places must name the player whose fog they use, never "the local player".
+- Lockstep gives each peer the full state, so a modified client can see through
+  the fog. That is the normal cost of lockstep.
+- No `.sort()` in the simulation uses `rnd()` in its comparator.
 
 ## Next steps
 

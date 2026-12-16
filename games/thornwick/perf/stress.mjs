@@ -68,6 +68,19 @@ const made = await page.evaluate(
             N = 315,
             KX = 157,
             KY = 157
+        // An open window (the tour, a boon offer) stops the simulation, and
+        // then the test times no ticks at all.
+        for (const k of [
+            'tourOpen',
+            'helpOpen',
+            'overOpen',
+            'newOpen',
+            'realmOpen',
+            'boonOpen',
+        ]) {
+            GV[k] = false
+        }
+        GV.speed = 1
         S.res.gold = S.res.wood = S.res.stone = S.res.food = 1e6
         for (const rg of GV.regs) {
             if (Math.hypot(rg.sx - KX, rg.sy - KY) < 60 && rg.owner === -1) {

@@ -77,12 +77,6 @@ export const SMOKE = {
 }
 export function step(real?) {
     GV.animT += real
-    if (GV.S && GV.ownDirty) {
-        refreshOwn()
-    }
-    if (GV.S && GV.pathsDirty) {
-        recomputePaths()
-    }
     const run =
         GV.S &&
         !GV.S.over &&
@@ -93,6 +87,16 @@ export function step(real?) {
         !GV.newOpen &&
         !GV.realmOpen &&
         !GV.boonOpen
+    if (GV.S && !run) {
+        // While the realm stands still, show the changes at once. While it
+        // runs, tick() rebuilds the maps (sim.ts).
+        if (GV.ownDirty) {
+            refreshOwn()
+        }
+        if (GV.pathsDirty) {
+            recomputePaths()
+        }
+    }
     if (run) {
         GV.acc += real * GV.speed
         let n = 0

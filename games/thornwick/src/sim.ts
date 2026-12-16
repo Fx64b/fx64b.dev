@@ -63,6 +63,17 @@ function runTick(dt?) {
     if (GV.onTick) {
         GV.onTick(GV.S.tn)
     }
+    // Flush the dirty maps in the tick, after its commands, and not once per
+    // frame in main.ts: a frame can run more than one tick, and each peer must
+    // see the same maps. The road map is costly (a search to each building),
+    // so it is built again at most every 15 ticks, at the same ticks on all
+    // peers.
+    if (GV.ownDirty) {
+        refreshOwn()
+    }
+    if (GV.pathsDirty && GV.S.tn % 15 === 0) {
+        recomputePaths()
+    }
     GV.S.t += dt
     // Deeds pay resources and the chronicle marks milestones. They change the
     // realm, so they run in the tick and not with the HUD (once per frame).
@@ -86,14 +97,6 @@ function runTick(dt?) {
         if (GV.gcv) {
             tintAll()
         }
-    }
-    // Flush the dirty maps here, and not only once per frame in main.ts: a
-    // frame can run more than one tick, and each peer must see the same maps.
-    if (GV.ownDirty) {
-        refreshOwn()
-    }
-    if (GV.pathsDirty) {
-        recomputePaths()
     }
     if (GV.flowLazy && (GV.flowCd -= dt) <= 0) {
         GV.flowLazy = false
