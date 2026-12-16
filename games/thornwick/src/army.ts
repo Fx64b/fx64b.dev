@@ -8,16 +8,17 @@ import { hyp } from './detmath'
 import { nope, toast } from './helpers'
 import { dist, search, siegeCost } from './path'
 import { UNITS } from './people'
-import { captain, soleHuman } from './player'
+import { type Player, captain, player, soleHuman } from './player'
 import { regAt, rivById, tileI } from './state'
 import { GV } from './vars'
 
 export const MAX_BANNERS = 4
 /* Cloth colours of banners 1 to 4. */
 export const BCOL = ['#2f6a86', '#c9772a', '#4f7a5e', '#8a4a9a']
-export const bannerById = (id?) =>
-    GV.S.banners.find((b?) => b.id === id) || null
-export const bannerOf = (s?) => (s.sq ? bannerById(s.sq) : null)
+/** Banner `id` of player o. */
+export const bannerById = (o: number, id?) =>
+    player(o).banners.find((b?) => b.id === id) || null
+export const bannerOf = (s?) => (s.sq ? bannerById(s.o, s.sq) : null)
 /* A soldier near the banner of its own squad takes heart from it. */
 export const nearOwnBanner = (s?) => {
     const b = bannerOf(s)
@@ -31,8 +32,9 @@ const fieldUnit = (s?) =>
     !UNITS[s.kind].siege
 const heavyUnit = (s?) => !s.dead && (s.kind === 'eng' || !!UNITS[s.kind].siege)
 export function plantBanner(x?, y?, moveId?) {
-    const B = GV.S.banners
-    let b = moveId ? bannerById(moveId) : null
+    const o = soleHuman(),
+        B = player(o).banners
+    let b = moveId ? bannerById(o, moveId) : null
     if (!b) {
         // Planting next to a banner already there just moves that one.
         b = B.find((o?) => hyp(o.x - x, o.y - y) < 3) || null
@@ -56,7 +58,7 @@ export function plantBanner(x?, y?, moveId?) {
     // buildings stand there.
     b.sg = 0
     for (const s of GV.S.sold) {
-        if (s.sq === b.id) {
+        if (s.o === o && s.sq === b.id) {
             s.path = null
             s.tg = null
         }
@@ -65,10 +67,12 @@ export function plantBanner(x?, y?, moveId?) {
     return b
 }
 export function removeBanner(id?) {
-    GV.S.banners = GV.S.banners.filter((b?) => b.id !== id)
-    flows.delete(id)
+    const o = soleHuman(),
+        P = player(o)
+    P.banners = P.banners.filter((b?) => b.id !== id)
+    flows.delete(o + ':' + id)
     for (const s of GV.S.sold) {
-        if (s.sq === id) {
+        if (s.o === o && s.sq === id) {
             s.sq = 0
             s.path = null
             s.tg = null
@@ -84,7 +88,7 @@ export function removeBanner(id?) {
     GV.sqCd = 0
 }
 export function recallAll() {
-    for (const b of GV.S.banners.slice()) {
+    for (const b of player(soleHuman()).banners.slice()) {
         removeBanner(b.id)
     }
 }
@@ -151,13 +155,14 @@ export function sizeUp(b?) {
  */
 const FLOW_AGE = 4
 const flows = new Map()
-export function bannerFlow(id?) {
-    const b = bannerById(id)
+export function bannerFlow(o: number, id?) {
+    const b = bannerById(o, id)
     if (!b) {
         return null
     }
-    const t = tileI(b.x, b.y)
-    let f = flows.get(id)
+    const t = tileI(b.x, b.y),
+        key = o + ':' + id
+    let f = flows.get(key)
     const stale = !f || f.t !== t || GV.S.t - f.at > FLOW_AGE
     if (stale && GV.flowTick !== GV.S.t) {
         GV.flowTick = GV.S.t
@@ -165,7 +170,7 @@ export function bannerFlow(id?) {
         search([t], -1, siegeCost, true, 0.55)
         if (!f) {
             f = { d: new Float32Array(dist.length), t, at: 0 }
-            flows.set(id, f)
+            flows.set(key, f)
         }
         f.d.set(dist)
         f.t = t
@@ -215,16 +220,21 @@ function endSiege(b?) {
         { tone: 'good' }
     )
 }
-/* Shares soldiers out among the banners. Run about once a second. */
+/* Shares soldiers out among the banners of each player. Run about once a second. */
 export function assignSquads() {
-    for (const b of GV.S.banners.slice()) {
+    for (const P of GV.S.pl) {
+        squadsOf(P)
+    }
+}
+function squadsOf(P: Player) {
+    for (const b of P.banners.slice()) {
         b.wt = sizeUp(b)
         if (b.sg && !b.siege) {
             endSiege(b)
         }
     }
-    const B = GV.S.banners,
-        all = GV.S.sold
+    const B = P.banners,
+        all = GV.S.sold.filter((s?) => s.o === P.id)
     if (!B.length) {
         for (const s of all) {
             s.sq = 0
@@ -338,7 +348,7 @@ export function assignSquads() {
         s.path = null
     }
     // The captain rides with the largest squad.
-    const cap = captain(soleHuman())
+    const cap = captain(P.id)
     if (cap && !cap.dead) {
         let big = null
         for (const b of B) {

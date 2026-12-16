@@ -204,8 +204,10 @@ Limits:
    routes, needs, history, the founding boon) and the fog of war (`disc`; the
    simulation asks `knows(o, region)`, and `rg.disc` is only the fog on the
    screen of the viewer), the captain and the war orders (stance, war cry, fire
-   arrows; `GV.capU` is now the cache `GV.caps[o]`, read with `captain(o)`).
-   Next: the keep, the banners, and the deeds.
+   arrows; `GV.capU` is now the cache `GV.caps[o]`, read with `captain(o)`),
+   and the banners (a soldier's `sq` names a banner of its own owner). Next:
+   the deeds and the chronicle, then the keep and its place (`KX`, `KY`,
+   `HOME`).
    Phase 2 adds the second human.
 3. Commands: send each player action (build, train, banner, scout, war cry)
    through a command queue that `GV.onTick` runs, not as a direct call from

@@ -1,6 +1,7 @@
 import { BCOL } from './army'
 import { $, FCOL, N, OX, OY } from './config'
 import { lookAt } from './input'
+import { me } from './player'
 import { Z, cam } from './render'
 import { bmap, claim, clampN, fcol, reg, seenAt, terrain } from './state'
 import { GV } from './vars'
@@ -126,7 +127,7 @@ export function drawMini() {
     for (const s of GV.S.sold) {
         set(clampN(s.x), clampN(s.y), 90, 190, 250)
     }
-    for (const bn of GV.S.banners) {
+    for (const bn of me().banners) {
         const c = parseInt(BCOL[bn.id - 1].slice(1), 16)
         for (const [a, b] of [
             [0, 0],

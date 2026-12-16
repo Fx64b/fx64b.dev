@@ -191,7 +191,6 @@ export function blank(seed = (Math.random() * 1e9) | 0) {
         riv: [],
         conq: {},
         loot: {},
-        banners: [],
         evCd: 160,
         ev: null,
         scoutNote: '',

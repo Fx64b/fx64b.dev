@@ -2,6 +2,7 @@ import { placeErr, tryPlace } from './build'
 import { $, DEF, KX, KY, N, OX, OY, PAINT, cv } from './config'
 import { livingPick } from './livingworld'
 import { UNITS } from './people'
+import { me } from './player'
 import { Z, bParams, cam } from './render'
 import { R, sprite } from './sprites'
 import { bAt, inMap, reg, seenAt, terrain, wx, wy } from './state'
@@ -185,7 +186,7 @@ export function pick(clientX?, clientY?) {
             }
         }
     }
-    for (const bn of GV.S.banners) {
+    for (const bn of me().banners) {
         if (!seenAt(bn.x, bn.y)) {
             continue
         }
@@ -409,7 +410,7 @@ export function ptrEnd(e?) {
                     moving = GV.moveBn,
                     ok = tryPlace(GV.armed, GV.hover[0], GV.hover[1], true)
                 if (ok && was === 'flag' && moving) {
-                    const bn = GV.S.banners.find((b?) => b.id === moving)
+                    const bn = me().banners.find((b?) => b.id === moving)
                     if (bn) {
                         GV.selected = { kind: 'banner', bn }
                     }

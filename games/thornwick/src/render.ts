@@ -27,7 +27,7 @@ import {
     livingDrawList,
 } from './livingworld'
 import { hsh } from './noise'
-import { isHuman, player } from './player'
+import { isHuman, me, player } from './player'
 import { R, propSprite, sprite, unitSprite } from './sprites'
 import {
     bAt,
@@ -796,7 +796,7 @@ export function render() {
         }
     }
     livingDrawList(list, vis)
-    for (const bn of GV.S.banners) {
+    for (const bn of me().banners) {
         if (vis(bn.x, bn.y)) {
             list.push([bn.x + bn.y + 0.03, 5, bn])
         }
@@ -1112,7 +1112,7 @@ export function render() {
             c.fill()
             c.globalAlpha = 0.75
             let id = GV.moveBn || 1
-            while (!GV.moveBn && GV.S.banners.some((b?) => b.id === id)) {
+            while (!GV.moveBn && me().banners.some((b?) => b.id === id)) {
                 id++
             }
             drawBanner(c, wx(x, y), wy(x, y), BCOL[(id - 1) % 4], id)

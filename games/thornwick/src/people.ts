@@ -352,7 +352,7 @@ function flowLead(u?, s?, tx?, ty?) {
     ) {
         return null
     }
-    const f = bannerFlow(u.sq)
+    const f = bannerFlow(u.o, u.sq)
     if (!f || !(f.d[s] < Infinity)) {
         return null
     }

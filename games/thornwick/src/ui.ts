@@ -514,7 +514,7 @@ export function bannerHTML(close?, b?) {
 }
 export function armyHTML(close?) {
     const parts = unitList(GV.S.sold),
-        B = GV.S.banners
+        B = me().banners
     let h =
         close +
         '<h2>Army of Thornwick</h2><p>' +
@@ -1314,7 +1314,7 @@ export function toggleFlag() {
     if (GV.armed === 'flag') {
         GV.armed = null
         GV.hover = null
-    } else if (GV.S.banners.length >= MAX_BANNERS) {
+    } else if (me().banners.length >= MAX_BANNERS) {
         nope('Four banners fly already. Take one down or move one.')
         GV.selected = { kind: 'army' }
     } else {
@@ -1446,7 +1446,7 @@ $('#event').addEventListener('click', (e?) => {
 })
 export function bannerAct(act?) {
     const [, op, idS, arg] = act.split(':'),
-        b = bannerById(+idS)
+        b = bannerById(soleHuman(), +idS)
     if (!b) {
         return
     }
@@ -1615,7 +1615,7 @@ export function hud() {
     $('#rm').setAttribute('aria-pressed', String(GV.armed === 'remove'))
     $('#ringBtn').setAttribute('aria-pressed', String(GV.armed === 'ring'))
     const fb = $('#flagN'),
-        ft = GV.S.banners.length + '/' + MAX_BANNERS
+        ft = me().banners.length + '/' + MAX_BANNERS
     $('#flagBtn').setAttribute('aria-pressed', String(GV.armed === 'flag'))
     if (fb._t !== ft) {
         fb.textContent = ft
@@ -1630,7 +1630,7 @@ export function hud() {
         ((GV.selected.kind === 'unit' &&
             (GV.selected.u.dead || !GV.S.en.includes(GV.selected.u))) ||
             (GV.selected.kind === 'banner' &&
-                !GV.S.banners.includes(GV.selected.bn)) ||
+                !me().banners.includes(GV.selected.bn)) ||
             (GV.selected.kind === 'fog' && GV.selected.rg.disc) ||
             livingGone(GV.selected))
     ) {
