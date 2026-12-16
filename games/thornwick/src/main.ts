@@ -1,6 +1,9 @@
 import { jump, showLog } from './alerts'
 import { assignSquads, plantBanner, removeBanner } from './army'
 import { placeErr, tryPlace, upgradeKeep } from './build'
+import { palLine, rebuildStone } from './build'
+import { issue, runCmd } from './cmd'
+import './cmds'
 import { $, DEF, N, STEP } from './config'
 import * as ECO from './eco'
 import { closeRealm, openRealm } from './ecoui'
@@ -52,14 +55,7 @@ import { TALES } from './tales'
 import * as TOOLS from './tools'
 import { openTour } from './tour'
 import * as TRAVEL from './travel'
-import {
-    buildCards,
-    hud,
-    inspectHTML,
-    palLine,
-    rebuildStone,
-    showHelp,
-} from './ui'
+import { buildCards, hud, inspectHTML, showHelp } from './ui'
 import { GV } from './vars'
 import * as WEATHER from './weather'
 import * as WILD from './wildlife'
@@ -205,6 +201,8 @@ export async function boot() {
     get S() {
         return GV.S
     },
+    issue,
+    runCmd,
     tick,
     damageB,
     chooseFoe,

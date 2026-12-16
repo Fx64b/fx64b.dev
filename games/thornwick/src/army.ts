@@ -40,9 +40,8 @@ const fieldUnit = (s?) =>
     s.kind !== 'eng' &&
     !UNITS[s.kind].siege
 const heavyUnit = (s?) => !s.dead && (s.kind === 'eng' || !!UNITS[s.kind].siege)
-export function plantBanner(x?, y?, moveId?) {
-    const o = soleHuman(),
-        B = player(o).banners
+export function plantBanner(x?, y?, moveId?, o = soleHuman()) {
+    const B = player(o).banners
     let b = moveId ? bannerById(o, moveId) : null
     if (!b) {
         // Planting next to a banner already there just moves that one.
@@ -75,9 +74,8 @@ export function plantBanner(x?, y?, moveId?) {
     GV.sqCd = 0
     return b
 }
-export function removeBanner(id?) {
-    const o = soleHuman(),
-        P = player(o)
+export function removeBanner(id?, o = soleHuman()) {
+    const P = player(o)
     P.banners = P.banners.filter((b?) => b.id !== id)
     flows.delete(o + ':' + id)
     for (const s of GV.S.sold) {
@@ -96,9 +94,9 @@ export function removeBanner(id?) {
     }
     GV.sqCd = 0
 }
-export function recallAll() {
-    for (const b of player(soleHuman()).banners.slice()) {
-        removeBanner(b.id)
+export function recallAll(o = soleHuman()) {
+    for (const b of player(o).banners.slice()) {
+        removeBanner(b.id, o)
     }
 }
 /* What the squad at banner b of player o faces: hostile units and rival
@@ -212,7 +210,7 @@ export function foesNear(x: number, y: number, o: number) {
 function endSiege(b: any, o: number) {
     const mop = foesNear(b.x, b.y, o)
     const sq = GV.S.sold.filter((s?) => s.o === o && s.sq === b.id && !s.dead)
-    removeBanner(b.id)
+    removeBanner(b.id, o)
     if (mop) {
         for (const s of sq) {
             if (s.kind !== 'eng' && s.kind !== 'scout') {

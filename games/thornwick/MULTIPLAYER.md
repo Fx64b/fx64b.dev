@@ -309,7 +309,32 @@ The owner chose these rules for the first multiplayer version:
   now the first human still in play. In the two-human war run, human 10
   is out at tick 3560 and the game runs on to tick 9000 with the same state
   on both pages.
-- Step 5: the command queue (next steps, item 3).
+- Step 5 (done): player commands. Every action of a player that changes the
+  game goes through `issue(kind, args)` in `cmd.ts`; the UI does not call
+  the game code itself. A command is plain data: a building by its tile
+  (x, y), a banner, region, lord or traveller by its id (enemies and
+  travellers now get an id, `nextId()`). Alone, `issue()` runs the command
+  at once for `GV.me`, so single-player does not change (the golden traces
+  match). In a shared game the net layer (step 6) sends it, and every peer
+  runs it with `runCmd(o, cmd)` at the same tick. The handlers in `cmds.ts`
+  take the issuer, check again that the command is good for them (the
+  building is theirs, they can pay, they are not out), and do not read the
+  view. While another player's command runs, `GV.mute` holds back its
+  messages. The commands: place (buildings, banners, remove), pieces (wall
+  copy and ring), row, upKeep, demo, train, stance, gate (auto, shut, lift),
+  stone, recall, cry, fire, hunt, scout, siege, bn (banner orders), off, mk,
+  rs, route, routeGood, boon, event, knight, sendOn, gw. The functions behind
+  them take the owner (`tryPlace(t, x, y, loud, o)`, `plantBanner(x, y, mv,
+  o)`, `sendScout(rg, o)`, ...). Found on the way: training took any
+  villager (now one of the building's owner), the end of a siege took down
+  the banner of the first human, and the hunt sent any soldiers.
+  Checks: the test script builds the villages of the other humans with
+  `runCmd(id, ...)` and fails if a result belongs to someone else. A
+  browser check clicks the buttons of each panel with a fake net (commands
+  only queue) and finds no click that changes `simHash`.
+  Left for step 6: the difficulty is a parameter of the room (now
+  `GV.nextDiff` from local storage), and in a shared game there is no local
+  pause, speed or restart.
 - Step 6: the relay (next steps, item 5).
 
 ## Next steps

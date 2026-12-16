@@ -1,15 +1,7 @@
 import { alertsHud } from './alerts'
-import {
-    BCOL,
-    MAX_BANNERS,
-    bannerById,
-    bannerPlace,
-    moraleWord,
-    plantBanner,
-    recallAll,
-    removeBanner,
-} from './army'
-import { demolish, tryPlace, upgradeKeep } from './build'
+import { BCOL, MAX_BANNERS, bannerById, bannerPlace, moraleWord } from './army'
+import { palLine } from './build'
+import { issue } from './cmd'
 import { ARMOURED, highAt, noMorale } from './combat'
 import {
     $,
@@ -33,28 +25,15 @@ import {
 import { deedHud } from './deeds'
 import { farmYield, workMul } from './eco'
 import { ecoAct, ecoHow, ecoHowMore, ecoHud, ecoInspect } from './ecoui'
-import { pickEvent } from './events'
-import { gwAct, gwInspect } from './greatwork'
-import {
-    afford,
-    cap,
-    compass,
-    garr,
-    near,
-    nope,
-    note,
-    pay,
-    pop,
-    puff,
-    toast,
-    villOf,
-} from './helpers'
+import { gwInspect } from './greatwork'
+import { afford, cap, compass, garr, near, nope, pop, villOf } from './helpers'
 import { GRIP, HI, afterArm, compact, showPal } from './hudui'
 import {
     anchor,
     centreCam,
     clampCam,
     lookAt,
+    placeHere,
     resize,
     setCursor,
     tileAt,
@@ -70,34 +49,12 @@ import {
     livingInspectB,
     weatherTip,
 } from './livingworld'
-import { removeB } from './lords'
 import { drawMini } from './minimap'
-import {
-    BIG,
-    UNITS,
-    costText,
-    fireArrows,
-    huntDown,
-    sendScout,
-    train,
-    unitOpen,
-    warCry,
-} from './people'
-import {
-    captain,
-    isHomeKeep,
-    isLord,
-    me,
-    ownKeep,
-    player,
-    soleHuman,
-} from './player'
+import { BIG, UNITS, unitOpen } from './people'
+import { captain, isHomeKeep, isLord, me, ownKeep } from './player'
 import { showBoons } from './realm'
 import { propSprite, sprite } from './sprites'
 import {
-    addB,
-    bAt,
-    clampN,
     isNight,
     newGame,
     regAt,
@@ -264,7 +221,7 @@ export function buildCards() {
                 const y = e.clientY - (GV.drag.touch ? 44 : 0)
                 if (document.elementFromPoint(e.clientX, y) === cv) {
                     const h = anchor(t, tileAt(e.clientX, y))
-                    tryPlace(t, h[0], h[1], true)
+                    placeHere(t, h[0], h[1], true)
                 }
                 GV.hover = null
             } else {
@@ -1282,55 +1239,6 @@ export function inspectHTML(sel?) {
     }
     return h
 }
-export function palLine(b?) {
-    const out = [b],
-        seen = new Set([b])
-    for (let i = 0; i < out.length; i++) {
-        const c = out[i]
-        for (const [dx, dy] of [
-            [1, 0],
-            [-1, 0],
-            [0, 1],
-            [0, -1],
-        ]) {
-            const o = bAt(c.x + dx, c.y + dy)
-            if (o && o.o === GV.me && o.t === 'palisade' && !seen.has(o)) {
-                seen.add(o)
-                out.push(o)
-            }
-        }
-    }
-    return out
-}
-export function rebuildStone(b?, all?) {
-    const to = b.t === 'palisade' ? 'wall' : 'shouse'
-    if (ownKeep(soleHuman()).lvl < DEF[to].tier) {
-        nope('Rebuild the keep in stone first.')
-        return
-    }
-    const list = all ? palLine(b) : [b],
-        cost = {}
-    for (const [r, n] of Object.entries<any>(DEF[to].cost)) {
-        cost[r] = n * list.length
-    }
-    if (!afford(soleHuman(), cost)) {
-        nope('That needs ' + costText(cost) + '.')
-        return
-    }
-    pay(soleHuman(), cost)
-    let nb = null
-    for (const p of list) {
-        removeB(p)
-        nb = addB(to, p.x, p.y, false, soleHuman())
-        puff(p.x, p.y, 4)
-    }
-    GV.selected = all ? null : nb
-    note(
-        list.length > 1
-            ? list.length + ' sections of palisade are rebuilt in stone.'
-            : 'Rebuilt in stone.'
-    )
-}
 export function toggleFlag() {
     GV.moveBn = 0
     if (GV.armed === 'flag') {
@@ -1351,16 +1259,16 @@ $('#inspect').addEventListener('click', (e?) => {
         return
     }
     const b = GV.selected,
-        act = a.dataset.act
+        act = a.dataset.act,
+        // The chosen building, by its tile: commands carry plain data (cmd.ts).
+        at = b && typeof b.t === 'string' ? { x: b.x, y: b.y } : {}
     if (act.startsWith('train:')) {
-        const k = act.slice(6)
-        b.trainKind = k
-        train(b, false, k)
+        issue('train', { ...at, k: act.slice(6) })
         hud()
         return
     }
     if (act.startsWith('stance:')) {
-        player(soleHuman()).stance = act.slice(7)
+        issue('stance', { st: act.slice(7) })
         hud()
         return
     }
@@ -1373,7 +1281,8 @@ $('#inspect').addEventListener('click', (e?) => {
         hud()
         return
     }
-    if (gwAct(act, b)) {
+    if (act === 'gw') {
+        issue('gw', at)
         hud()
         return
     }
@@ -1382,30 +1291,27 @@ $('#inspect').addEventListener('click', (e?) => {
             GV.selected = null
             break
         case 'up':
-            upgradeKeep()
+            issue('upKeep')
             break
         case 'demo':
-            demolish(b)
+            issue('demo', at)
             break
         case 'auto':
-            b.auto = a.checked
+            issue('gate', { ...at, op: 'auto', v: a.checked })
             break
         case 'shut':
-            b.auto = false
-            b.shut = !b.shut
-            GV.flowDirty = true
-            break
         case 'lift':
-            b.auto = false
-            b.up = !b.up
-            GV.flowDirty = true
+            issue('gate', { ...at, op: act })
             break
         case 'stone1':
-            rebuildStone(b, false)
+        case 'stoneAll': {
+            const all = act === 'stoneAll',
+                nb = issue('stone', { ...at, all })
+            if (nb) {
+                GV.selected = all ? null : nb
+            }
             break
-        case 'stoneAll':
-            rebuildStone(b, true)
-            break
+        }
         case 'army':
             GV.selected = { kind: 'army' }
             break
@@ -1413,44 +1319,27 @@ $('#inspect').addEventListener('click', (e?) => {
             toggleFlag()
             return
         case 'recall':
-            recallAll()
-            note('The banners come down. Your soldiers return to their posts.')
+            issue('recall')
             break
         case 'cry':
-            warCry()
+            issue('cry')
             break
         case 'fire':
-            fireArrows()
+            issue('fire')
             break
-        case 'hunt': {
-            const n = b.u && !b.u.dead ? huntDown(b.u) : 0
-            toast(
-                n
-                    ? n +
-                          (n === 1 ? ' soldier rides' : ' soldiers ride') +
-                          ' after the rider.'
-                    : 'You have no soldiers to send after him.'
-            )
+        case 'hunt':
+            issue('hunt', { id: b.u ? b.u.id : -1 })
             break
-        }
         case 'scout':
-            if (sendScout(b.rg.id)) {
+            if (issue('scout', { rg: b.rg.id }) || GV.net) {
                 GV.selected = null
             }
             break
         case 'siege': {
-            const bn = plantBanner(clampN(b.cx), clampN(b.cy + b.s))
+            const id = issue('siege', at),
+                bn = id ? bannerById(GV.me, id) : null
             if (bn) {
                 GV.selected = { kind: 'banner', bn }
-                note(
-                    'Banner ' +
-                        bn.id +
-                        ' flies before ' +
-                        (b.t === 'camp'
-                            ? 'the bandit camp'
-                            : 'the walls of ' + rivById(b.o).name) +
-                        '. Its squad marches.'
-                )
             }
             break
         }
@@ -1462,57 +1351,27 @@ $('#inspect').addEventListener('click', (e?) => {
 $('#event').addEventListener('click', (e?) => {
     const a = e.target.closest('[data-ev]')
     if (a) {
-        pickEvent(+a.dataset.ev, GV.me)
+        issue('event', { i: +a.dataset.ev })
         hud()
     }
 })
+/* The buttons of a banner: looking and moving are for this screen, the
+   orders are commands (cmds.ts). */
 export function bannerAct(act?) {
     const [, op, idS, arg] = act.split(':'),
-        b = bannerById(soleHuman(), +idS)
+        b = bannerById(GV.me, +idS)
     if (!b) {
         return
     }
-    const now = GV.S.sold.filter(
-        (s?) =>
-            s.o === soleHuman() &&
-            s.sq === b.id &&
-            s.kind !== 'captain' &&
-            s.kind !== 'eng' &&
-            !UNITS[s.kind].siege
-    ).length
-    switch (op) {
-        case 'less':
-            b.n = Math.max(
-                1,
-                (b.n === null || b.n === undefined ? now : b.n) - 1
-            )
-            break
-        case 'more':
-            b.n = (b.n === null || b.n === undefined ? now : b.n) + 1
-            break
-        case 'auto':
-            b.n = null
-            break
-        case 'st':
-            b.st = arg === 'hold' ? 'hold' : 'charge'
-            break
-        case 'eng':
-            b.eng = arg === 'tunnel' ? 'tunnel' : 'tower'
-            break
-        case 'go':
-            lookAt(b.x, b.y)
-            break
-        case 'move':
-            GV.selected = null
-            arm('flag')
-            GV.moveBn = b.id
-            break
-        case 'rm':
-            removeBanner(b.id)
-            note('Banner ' + b.id + ' is taken down. Its squad returns home.')
-            break
+    if (op === 'go') {
+        lookAt(b.x, b.y)
+    } else if (op === 'move') {
+        GV.selected = null
+        arm('flag')
+        GV.moveBn = b.id
+    } else {
+        issue('bn', { op, id: b.id, arg })
     }
-    GV.sqCd = 0
 }
 export const fmtTime = (s?) => {
     s = Math.max(0, Math.ceil(s))

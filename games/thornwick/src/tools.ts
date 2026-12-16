@@ -2,6 +2,7 @@
    lay a whole ring of wall round a point, and show the reach of towers, wells,
    windmills, chapels and the like while placing them. */
 import { placeErr, tryPlace } from './build'
+import { issue } from './cmd'
 import { highAt } from './combat'
 import { $, DEF, WALLISH } from './config'
 import { hyp } from './detmath'
@@ -157,17 +158,25 @@ export function rowEnd() {
     if (plan.length < 2) {
         return false
     }
+    issue('row', { t: r.t, plan })
+    return true
+}
+/** Player o builds t at each place of plan, as far as the stores reach. */
+export function rowBuild(o: number, t: string, plan: number[][]) {
+    if (!DEF[t] || !Array.isArray(plan) || plan.length > 24) {
+        return
+    }
     let n = 0
     for (const [x, y] of plan) {
         if (
-            !placeErr(r.t, x, y, soleHuman()) &&
-            afford(soleHuman(), costOf(r.t, soleHuman())) &&
-            tryPlace(r.t, x, y, false)
+            !placeErr(t, x, y, o) &&
+            afford(o, costOf(t, o)) &&
+            tryPlace(t, x, y, false, o)
         ) {
             n++
         }
     }
-    const nm = DEF[r.t].name.toLowerCase()
+    const nm = DEF[t].name.toLowerCase()
     toast(
         n === plan.length
             ? 'A row of ' + n + ' is built: ' + nm + '.'
@@ -180,7 +189,6 @@ export function rowEnd() {
                 '). Some places were blocked, or stores ran short.'
               : 'Nothing could be built there.'
     )
-    return true
 }
 
 /* ---------- copying walls, and rings of wall ---------- */
@@ -196,7 +204,7 @@ export function copyWall(b?) {
         for (let dy = -1; dy <= 1; dy++) {
             for (let dx = -1; dx <= 1; dx++) {
                 const o = bAt(c.x + dx, c.y + dy)
-                if (o && o.o === soleHuman() && WALLISH[o.t] && !seen.has(o)) {
+                if (o && o.o === GV.me && WALLISH[o.t] && !seen.has(o)) {
                     seen.add(o)
                     out.push(o)
                 }
@@ -231,7 +239,7 @@ function ringPlan() {
     }
     return out
 }
-const piecesOf = (t?) => (t === 'ring' ? ringPlan() : GV.stamp || [])
+export const piecesOf = (t?) => (t === 'ring' ? ringPlan() : GV.stamp || [])
 export const isTool = (t?) => t === 'ring' || t === 'stamp'
 export function armTool(t?) {
     GV.armed = GV.armed === t && t === 'ring' ? null : t
@@ -250,10 +258,17 @@ function totalCost(pieces?) {
     }
     return c
 }
-/** Build every piece that fits and that the stores can pay for. Called from tryPlace. */
+/** Build every piece of the tool that fits, for the sole human (tryPlace). */
 export function placeTool(t?, x?, y?) {
-    const pieces = piecesOf(t)
-    if (!pieces.length) {
+    return placePieces(soleHuman(), x, y, piecesOf(t))
+}
+/** Player o builds each piece [dx, dy, t] round (x, y) that fits and that
+    the stores can pay for. */
+export function placePieces(o: number, x: number, y: number, pieces: any[]) {
+    if (!Array.isArray(pieces) || !pieces.length || pieces.length > 600) {
+        return false
+    }
+    if (pieces.some((p?) => !Array.isArray(p) || !DEF[p[2]])) {
         return false
     }
     let n = 0,
@@ -267,18 +282,18 @@ export function placeTool(t?, x?, y?) {
                 (b[2] === 'gate' || b[2] === 'tower' ? 1 : 0)
         )
     for (const [dx, dy, pt] of order) {
-        if (DEF[pt].tier > ownKeep(GV.me).lvl) {
+        if (DEF[pt].tier > ownKeep(o).lvl) {
             lock++
             continue
         }
         const old = bAt(x + dx, y + dy)
-        if (old && old.o === soleHuman() && old.t === pt) {
+        if (old && old.o === o && old.t === pt) {
             continue
         }
         if (
-            !placeErr(pt, x + dx, y + dy, soleHuman()) &&
-            afford(soleHuman(), costOf(pt, soleHuman())) &&
-            tryPlace(pt, x + dx, y + dy, false)
+            !placeErr(pt, x + dx, y + dy, o) &&
+            afford(o, costOf(pt, o)) &&
+            tryPlace(pt, x + dx, y + dy, false, o)
         ) {
             n++
         }
@@ -379,8 +394,8 @@ export function drawToolGhost(c?, ghostT?) {
                 x,
                 y,
                 !lockT(pt) &&
-                    ((old && old.o === soleHuman() && old.t === pt) ||
-                        !placeErr(pt, x, y, soleHuman()))
+                    ((old && old.o === GV.me && old.t === pt) ||
+                        !placeErr(pt, x, y, GV.me))
             )
         }
         return true
@@ -395,9 +410,9 @@ export function drawToolGhost(c?, ghostT?) {
     }
     let money = { ...me().res }
     for (const [x, y] of plan) {
-        const cost = costOf(r.t, soleHuman()),
+        const cost = costOf(r.t, GV.me),
             rich = Object.entries<any>(cost).every(([k, n]) => money[k] >= n),
-            ok = !placeErr(r.t, x, y, soleHuman()) && rich
+            ok = !placeErr(r.t, x, y, GV.me) && rich
         if (ok) {
             money = { ...money }
             for (const [k, n] of Object.entries<any>(cost)) {

@@ -81,17 +81,20 @@ function gwTickC(c: any, dt: number) {
     }
 }
 
-function startStage(c: any) {
+function startStage(c: any, o = soleHuman()) {
     const k = c.stage || 0,
         S = STAGES[k]
     if (!S || c.work) {
         return
     }
-    if (!afford(soleHuman(), S.cost)) {
+    if (c.o !== o) {
+        return
+    }
+    if (!afford(o, S.cost)) {
         nope('Not enough stores for the ' + S.name.toLowerCase() + '.')
         return
     }
-    pay(soleHuman(), S.cost)
+    pay(o, S.cost)
     c.work = true
     c.prog = 0
     // A rising cathedral makes the lords uneasy: they march sooner.
@@ -165,11 +168,11 @@ export function gwInspect(b: any, costHTML: (c: any) => string) {
         ' Finish all four stages and the realm is yours. If raiders bring it down, the work is lost.</p>'
     return h
 }
-export function gwAct(act: string, b: any) {
+export function gwAct(act: string, b: any, o = soleHuman()) {
     if (act !== 'gw' || !b || b.t !== 'cathedral') {
         return false
     }
-    startStage(b)
+    startStage(b, o)
     return true
 }
 /* Only one cathedral can rise in a realm: player o may have one. */

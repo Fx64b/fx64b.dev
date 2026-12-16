@@ -114,6 +114,8 @@ export function nightF() {
 }
 export const isNight = () => nightF() > 0.5
 export const rivById = (id?) => GV.S.riv.find((r?) => r.id === id)
+/** A new id for a unit or traveller that a command can name (cmds.ts). */
+export const nextId = () => (GV.S.nid = (GV.S.nid || 0) + 1)
 export function applyTerrain() {
     terrain.set(baseTerr)
     for (const k in GV.S.tmod) {

@@ -192,6 +192,10 @@ export const MSG_GOOD =
 const tone = (msg?, t?) =>
     t || (MSG_WARN.test(msg) ? 'warn' : MSG_GOOD.test(msg) ? 'good' : '')
 export function note(msg?, t?) {
+    // A command of another player runs here too, without its messages (cmd.ts).
+    if (GV.mute) {
+        return
+    }
     logMsg(msg, tone(msg, t))
 }
 export function msgTimer(el?: any, ms?) {
@@ -278,6 +282,9 @@ export function tellNote(msg?, t?) {
     }
 }
 export function toast(msg?, opts?) {
+    if (GV.mute) {
+        return
+    }
     opts = opts || {}
     const cls = tone(msg, opts.tone)
     logMsg(opts.log || msg, cls)

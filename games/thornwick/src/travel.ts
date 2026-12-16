@@ -9,7 +9,15 @@ import { door, frontTile, search, terrCost, trace } from './path'
 import { addSoldier, follow, goTo, goToB } from './people'
 import { me, ownKeep, pickHuman, player } from './player'
 import { rnd } from './rng'
-import { anyKnows, bmap, clampN, ownedT, rivById, seenAt } from './state'
+import {
+    anyKnows,
+    bmap,
+    clampN,
+    nextId,
+    ownedT,
+    rivById,
+    seenAt,
+} from './state'
 import { costHTML } from './ui'
 import { GV } from './vars'
 
@@ -209,6 +217,8 @@ export function spawnTraveller(kind?) {
         return
     }
     const t: any = {
+        // So a command can name it (cmds.ts).
+        id: nextId(),
         o,
         k,
         x: e.p[0] + 0.5,
@@ -339,8 +349,8 @@ export function hireKnight(t: any, who: number) {
     }
     return true
 }
-export function sendOn(t?) {
-    if (t && !t.gone && t.st !== 'out') {
+export function sendOn(t?, o?) {
+    if (t && !t.gone && t.st !== 'out' && (o === undefined || t.o === o)) {
         leave(t)
     }
 }

@@ -429,8 +429,9 @@ function installScript(T, log, scenario, HID) {
     if (!plan) {
         throw new Error('unknown scenario: ' + scenario)
     }
-    /* A village for each other human, built straight for its owner (the
-       commands of the script act for the first human only). */
+    /* A village for each other human, built with the commands of that human
+       (cmd.ts runCmd), as a peer runs them. Each result must belong to that
+       human: a command that still acts for the first human shows here. */
     const others = GV.S.pl.slice(1)
     if (others.length) {
         const first = plan[1]
@@ -459,8 +460,16 @@ function installScript(T, log, scenario, HID) {
                             const t = types[n],
                                 x = P.kx + dx,
                                 y = P.ky + dy
-                            if (!T.placeErr(t, x, y, P.id)) {
-                                T.addB(t, x, y, true, P.id)
+                            if (
+                                T.runCmd(P.id, {
+                                    k: 'place',
+                                    a: { t, x, y, loud: false },
+                                })
+                            ) {
+                                const b = T.bmap[x + y * N]
+                                if (!b || b.o !== P.id) {
+                                    log.cover.leak = (log.cover.leak || 0) + 1
+                                }
                                 n++
                             }
                         }
@@ -469,6 +478,30 @@ function installScript(T, log, scenario, HID) {
                 for (let i = 0; i < 8; i++) {
                     T.spawnVillager(P.id, false)
                 }
+                // More commands of this human, each checked for its owner.
+                const rb = P.res.gold
+                T.runCmd(P.id, { k: 'boon', a: { id: 'iron' } })
+                T.runCmd(P.id, { k: 'rs', a: { id: 'crop' } })
+                T.runCmd(P.id, { k: 'stance', a: { st: 'hold' } })
+                const bk = GV.S.b.find(
+                    (b) => b.o === P.id && b.t === 'barracks'
+                )
+                const s0 = GV.S.sold.filter((s) => s.o === P.id).length
+                if (bk) {
+                    T.runCmd(P.id, { k: 'train', a: { x: bk.x, y: bk.y } })
+                }
+                const ok =
+                    P.boon === 'iron' &&
+                    P.rs &&
+                    P.rs.id === 'crop' &&
+                    P.stance === 'hold' &&
+                    (!bk ||
+                        GV.S.sold.filter((s) => s.o === P.id).length > s0) &&
+                    P.res.gold < rb
+                if (!ok) {
+                    log.cover.leak = (log.cover.leak || 0) + 1
+                }
+                log.cover.cmds = (log.cover.cmds || 0) + 1
                 for (let i = 0; i < 6; i++) {
                     T.addSoldier(
                         GV.keeps[P.id],
@@ -726,6 +759,8 @@ let goldenBad = false
 const coverBad =
     (SCENARIO === 'war' && !A.cover.soldLost) ||
     (SCENARIO === 'pvp' && (!A.cover.pvpHurt || !A.cover.pvpLost)) ||
+    A.cover.leak ||
+    (HUMANS > 1 && !A.cover.cmds) ||
     (SCENARIO === 'town' &&
         TICKS >= 1000 &&
         (!A.cover.boon || !A.cover.scout || !A.cover.trade))

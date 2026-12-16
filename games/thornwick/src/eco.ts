@@ -479,9 +479,9 @@ export const RESEARCH = [
     },
 ]
 export const RES_BY = Object.fromEntries(RESEARCH.map((r?) => [r.id, r]))
-export function startResearch(id?) {
+export function startResearch(id?, o = soleHuman()) {
     const R = RES_BY[id],
-        P = player(soleHuman())
+        P = player(o)
     if (!R || P.tech[id]) {
         return false
     }
@@ -489,11 +489,11 @@ export function startResearch(id?) {
         nope('Your scholars are busy with ' + RES_BY[P.rs.id].name + '.')
         return false
     }
-    if (!afford(soleHuman(), R.cost)) {
+    if (!afford(o, R.cost)) {
         nope('Not enough stores to study ' + R.name.toLowerCase() + '.')
         return false
     }
-    pay(soleHuman(), R.cost)
+    pay(o, R.cost)
     P.rs = { id, p: 0 }
     note('Your scholars begin to study ' + R.name.toLowerCase() + '.')
     return true
@@ -564,10 +564,10 @@ export const ROUTE_COST = 20
 function newRoute(r?, s?, b?) {
     return { r, s, b, st: 'home', t: 2, c: null, note: '', last: '' }
 }
-export function openRoute(id?) {
-    const P = player(soleHuman()),
+export function openRoute(id?, o = soleHuman()) {
+    const P = player(o),
         rv = rivById(id)
-    if (!rv || rv.dead || !known(soleHuman(), rv)) {
+    if (!rv || rv.dead || !known(o, rv)) {
         return false
     }
     if (P.trade.some((r?) => r.r === id)) {
@@ -599,8 +599,8 @@ export function openRoute(id?) {
     )
     return true
 }
-export function closeRoute(id?) {
-    const P = player(soleHuman()),
+export function closeRoute(id?, o = soleHuman()) {
+    const P = player(o),
         r = P.trade.find((q?) => q.r === id)
     if (!r) {
         return

@@ -1,5 +1,6 @@
 /* The living world: weather, wildlife, travellers, tales and build helpers.
    This module holds their saved state and the small hooks the rest of the game calls. */
+import { issue } from './cmd'
 import { DEF, DF, FCOL, WALLISH } from './config'
 import { me } from './player'
 import { R, sprite, unitSprite } from './sprites'
@@ -7,7 +8,7 @@ import { animalSprite } from './sprites-wild'
 import { reduceMotion, seenAt, wx, wy } from './state'
 import { talesTick } from './tales'
 import { copyWall } from './tools'
-import { hireKnight, sendOn, travelHTML, travelTick } from './travel'
+import { travelHTML, travelTick } from './travel'
 import { GV } from './vars'
 import {
     WX,
@@ -327,12 +328,12 @@ export function livingHowMore(b?, P?, now?) {
 export function livingAct(act?, sel?) {
     switch (act) {
         case 'hireKnight':
-            if (hireKnight(sel.u, GV.me)) {
+            if (issue('knight', { id: sel.u.id }) || GV.net) {
                 GV.selected = null
             }
             return true
         case 'sendOn':
-            sendOn(sel.u)
+            issue('sendOn', { id: sel.u.id })
             GV.selected = null
             return true
         case 'copyWall':

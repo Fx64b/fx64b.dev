@@ -1,6 +1,7 @@
 /* Screens for the deeper economy: the goods row in the top bar, the realm
    sheet (overview, charts, needs, trade), and the parts of the inspect panel
    for workshops, the scriptorium and the market. */
+import { issue } from './cmd'
 import { $, DEF, ICON } from './config'
 import { deedsHTML } from './deeds'
 import {
@@ -14,7 +15,6 @@ import {
     TRADE_GOODS,
     buyPrice,
     capOf,
-    closeRoute,
     estimate,
     foodReserve,
     growMul,
@@ -23,12 +23,10 @@ import {
     mineYield,
     moodWord,
     myMarkets,
-    openRoute,
     scholars,
     sellPrice,
     siteLeft,
     specOf,
-    startResearch,
     toolBonus,
 } from './eco'
 import { GOOD, GOODS, amountText } from './goods'
@@ -239,17 +237,17 @@ export function researchHTML() {
 }
 /** Handles the inspect panel's economy buttons. True when it did something. */
 export function ecoAct(act?, b?, el?) {
+    // The changes are commands (cmd.ts): a building by its tile.
     if (act === 'off') {
-        b.off = !el.checked
-        GV.jobCd = 0
+        issue('off', { x: b.x, y: b.y, v: el.checked })
         return true
     }
     if (act.startsWith('mk:')) {
-        b.mk = act.slice(3)
+        issue('mk', { x: b.x, y: b.y, v: act.slice(3) })
         return true
     }
     if (act.startsWith('rs:')) {
-        startResearch(act.slice(3))
+        issue('rs', { id: act.slice(3) })
         return true
     }
     if (act === 'trade') {
@@ -889,11 +887,11 @@ $('#realmBody').addEventListener('click', (e?) => {
     const o = e.target.closest('[data-open]'),
         c = e.target.closest('[data-close]')
     if (o) {
-        openRoute(+o.dataset.open)
+        issue('route', { id: +o.dataset.open, open: true })
         renderRealm()
         hud()
     } else if (c) {
-        closeRoute(+c.dataset.close)
+        issue('route', { id: +c.dataset.close, open: false })
         renderRealm()
         hud()
     }
@@ -903,9 +901,8 @@ $('#realmBody').addEventListener('change', (e?) => {
     if (!s) {
         return
     }
-    const rt = player(GV.me).trade.find((r?) => r.r === +s.dataset.rt)
-    if (rt && TRADE_GOODS.includes(s.value)) {
-        rt[s.dataset.k] = s.value
+    if (TRADE_GOODS.includes(s.value)) {
+        issue('routeGood', { id: +s.dataset.rt, k: s.dataset.k, v: s.value })
         renderRealm()
     }
 })

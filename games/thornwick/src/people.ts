@@ -1383,10 +1383,11 @@ export function train(b?, auto?, kind?) {
         }
         return
     }
-    let u = GV.S.vill.find((u?) => !u.job)
+    // A villager of the owner of the building.
+    let u = GV.S.vill.find((u?) => !u.job && u.o === b.o)
     if (!u && !auto) {
         u = GV.S.vill
-            .slice()
+            .filter((u?) => u.o === b.o)
             .sort((a?, c?) => (c.job ? c.job.w : 0) - (a.job ? a.job.w : 0))[0]
     }
     if (!u) {
@@ -1399,30 +1400,37 @@ export function train(b?, auto?, kind?) {
     GV.S.vill.splice(GV.S.vill.indexOf(u), 1)
     addSoldier(b, u.x, u.y, kind)
 }
-export function sendScout(rgId?) {
+export function sendScout(rgId?, o = soleHuman()) {
     const rg = GV.regs[rgId]
-    if (knows(soleHuman(), rgId)) {
+    if (!rg) {
+        return false
+    }
+    if (knows(o, rgId)) {
         nope('That land is already known.')
         return false
     }
-    if (!rg.adj.some((a?) => knows(soleHuman(), a))) {
+    if (!rg.adj.some((a?) => knows(o, a))) {
         nope('Too deep in the unknown. Scout the lands next to it first.')
         return false
     }
-    if (GV.S.sold.some((s?) => s.kind === 'scout' && s.goal === rgId)) {
+    if (
+        GV.S.sold.some(
+            (s?) => s.kind === 'scout' && s.o === o && s.goal === rgId
+        )
+    ) {
         nope('A scout is already riding there.')
         return false
     }
-    const R = resOf(soleHuman())
+    const R = resOf(o)
     if (R.gold < 15) {
         nope('A scout needs 15 gold for the road.')
         return false
     }
     R.gold -= 15
     const s = addSoldier(
-        ownKeep(soleHuman()),
-        player(soleHuman()).kx + 0.5,
-        player(soleHuman()).ky + 2.6,
+        ownKeep(o),
+        player(o).kx + 0.5,
+        player(o).ky + 2.6,
         'scout'
     )
     s.goal = rgId
@@ -1433,8 +1441,8 @@ export function sendScout(rgId?) {
     )
     return true
 }
-export function warCry() {
-    const P = player(soleHuman())
+export function warCry(o = soleHuman()) {
+    const P = player(o)
     if (!captain(P.id)) {
         nope('The captain must be alive to sound the war cry.')
         return
@@ -1445,7 +1453,7 @@ export function warCry() {
     P.cry = 15
     P.cryCd = 90
     for (const s of GV.S.sold) {
-        if (UNITS[s.kind].dmg && !UNITS[s.kind].siege) {
+        if (s.o === o && UNITS[s.kind].dmg && !UNITS[s.kind].siege) {
             puff(s.x, s.y, 3, '#e8c45a')
         }
     }
@@ -1453,8 +1461,8 @@ export function warCry() {
         'The captain sounds the war cry. Your soldiers strike harder for fifteen seconds.'
     )
 }
-export function fireArrows() {
-    const P = player(soleHuman()),
+export function fireArrows(o = soleHuman()) {
+    const P = player(o),
         R = P.res
     if (P.burnCd > 0) {
         return
@@ -1472,10 +1480,11 @@ export function fireArrows() {
 }
 
 /* Send the nearest free soldiers after an enemy rider: knights first, then the rest. */
-export function huntDown(e?) {
+export function huntDown(e?, o = soleHuman()) {
     const pool = GV.S.sold.filter(
         (s?) =>
             !s.dead &&
+            s.o === o &&
             s.kind !== 'scout' &&
             s.kind !== 'captain' &&
             !UNITS[s.kind].siege &&

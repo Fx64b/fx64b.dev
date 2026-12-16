@@ -4,6 +4,7 @@
  * - The chronicle: the great moments of the realm, with the day they came.
  * - Renown: a score for the realm, shown with the chronicle at the end.
  */
+import { issue } from './cmd'
 import { $, DAYLEN, DIFF_KEY, SEASONLEN, SEASONS } from './config'
 import { pop, puff } from './helpers'
 import { mulberry } from './noise'
@@ -226,14 +227,18 @@ export function showBoons() {
     $('#boon').hidden = false
     ;($('#boonCards').querySelector('button') as HTMLElement)?.focus()
 }
-export function applyBoon(id: string) {
+export function applyBoon(id: string, o = soleHuman()) {
     const S = GV.S,
         b = boonOf(id)
     if (!S || !b) {
         return
     }
-    const P = player(soleHuman()),
+    const P = player(o),
         R = P.res
+    // One boon for each realm.
+    if (P.boon) {
+        return
+    }
     P.boon = id
     if (id === 'iron') {
         R.tools = (R.tools || 0) + 10
@@ -242,8 +247,17 @@ export function applyBoon(id: string) {
         R.stone += 100
         R.wood += 100
     }
-    chron('Thornwick was founded, blessed with ' + b.name.toLowerCase() + '.')
-    puff(me().kx + 0.5, me().ky + 0.5, 12, '#e0b23a')
+    chron(
+        P.name + ' was founded, blessed with ' + b.name.toLowerCase() + '.',
+        o
+    )
+    puff(P.kx + 0.5, P.ky + 0.5, 12, '#e0b23a')
+    if (o === GV.me) {
+        closeBoons()
+    }
+}
+/** The boon cards go away. */
+export function closeBoons() {
     GV.boonOpen = false
     $('#boon').hidden = true
     GV.hud?.()
@@ -251,6 +265,8 @@ export function applyBoon(id: string) {
 $('#boonCards').addEventListener('click', (e) => {
     const c = (e.target as HTMLElement).closest<HTMLElement>('[data-boon]')
     if (c) {
-        applyBoon(c.dataset.boon)
+        issue('boon', { id: c.dataset.boon })
+        // In a shared game the command runs later; the cards go now.
+        closeBoons()
     }
 })

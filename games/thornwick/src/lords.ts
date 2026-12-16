@@ -56,6 +56,7 @@ import {
     isNight,
     kMul,
     landOwner,
+    nextId,
     rebuildProps,
     reg,
     rivById,
@@ -914,6 +915,8 @@ export function spawnEnemy(fac?, type?, tk?, pw?, x?, y?, mode?) {
                               : 1) *
                   D.hp
     const e: any = {
+        // So a command can name it (cmds.ts).
+        id: nextId(),
         x,
         y,
         side: 1,
