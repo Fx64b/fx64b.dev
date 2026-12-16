@@ -7,7 +7,7 @@ import { GOOD } from './goods'
 import { afford, gain, nope, note, pay, puff, toast } from './helpers'
 import { door, frontTile, search, terrCost, trace } from './path'
 import { addSoldier, follow, goTo, goToB } from './people'
-import { me, soleHuman } from './player'
+import { me, player, soleHuman } from './player'
 import { rnd } from './rng'
 import { bmap, clampN, inMap, knows, ownedT, rivById, seenAt } from './state'
 import { costHTML } from './ui'
@@ -156,7 +156,8 @@ const KNIGHTS = [
     'Sir Piers of Lindhurst',
 ]
 export const KNIGHT_COST = 70
-export const knightCost = () => KNIGHT_COST + 5 * Math.min(10, GV.S.wave)
+export const knightCost = () =>
+    KNIGHT_COST + 5 * Math.min(10, player(soleHuman()).wave)
 const mineOf = (t?) => GV.S.b.filter((b?) => b.o === 0 && b.t === t)
 /* An owned tile at the edge of your land, in a random direction, that has a way to the keep. */
 function edgeSpot(away?) {

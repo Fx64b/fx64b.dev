@@ -57,7 +57,7 @@ export const EVENTS = {
         }
     },
     mercs() {
-        const g = 70 + 8 * GV.S.wave
+        const g = 70 + 8 * player(soleHuman()).wave
         return {
             title: 'Swords for hire',
             text: 'Three hard-eyed swordsmen offer to fight under your banner.',

@@ -2,7 +2,8 @@
  * The human players. Each player has a record in GV.S.pl with the state that
  * belongs to that player and not to the realm as a whole: the stores, the
  * economy (research, trade routes, needs, history, the founding boon), the
- * fog of war, the captain, the war orders and the banners. More moves here step by step, see MULTIPLAYER.md.
+ * fog of war, the captain, the war orders, the banners, the deeds and the
+ * chronicle. More moves here step by step, see MULTIPLAYER.md.
  *
  * Owner ids today: 0 is the human (Thornwick), 1 to 8 are the AI lords, 9 is
  * the bandits, -1 is land of no one. The ids of a second and later human are
@@ -56,6 +57,13 @@ export type Player = {
     burnCd: number
     /** War banners, ids 1 to 4. A soldier's sq names a banner of its owner. */
     banners: any[]
+    /** Attacks beaten back, and rival keeps taken. */
+    wave: number
+    taken: number
+    /** Deeds done (id -> 1), milestones of the chronicle, and the chronicle. */
+    deeds: Record<string, number>
+    marks: Record<string, number>
+    chron: { t: number; text: string }[]
     /** The regions this player has found (region id -> 1). The simulation
      *  asks knows() in state.ts; rg.disc is only the fog of the viewer. */
     disc: Record<number, number>
@@ -95,6 +103,11 @@ export function newPlayer(id: number): Player {
         burnT: 0,
         burnCd: 0,
         banners: [],
+        wave: 0,
+        taken: 0,
+        deeds: {},
+        marks: {},
+        chron: [],
         disc: {},
     }
 }

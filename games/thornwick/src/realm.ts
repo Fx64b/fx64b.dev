@@ -61,12 +61,13 @@ function when(t: number) {
         SEASONS[((t / SEASONLEN) | 0) % 4].toLowerCase()
     )
 }
+/** Add a line to the chronicle of the human player. The callers tell the story
+    of Thornwick, so this writes to soleHuman() until a second human exists. */
 export function chron(text: string) {
     if (!GV.S) {
         return
     }
-    GV.S.chron = GV.S.chron || []
-    GV.S.chron.push({ t: GV.S.t, text })
+    player(soleHuman()).chron.push({ t: GV.S.t, text })
 }
 GV.chron = chron
 
@@ -78,18 +79,18 @@ export function chronTick() {
     if (!S || S.over || !player(soleHuman()).boon) {
         return
     }
-    S.marks = S.marks || {}
+    const marks = player(soleHuman()).marks
     const p = pop()
     for (const m of POP_MARKS) {
-        if (p >= m && !S.marks['p' + m]) {
-            S.marks['p' + m] = 1
+        if (p >= m && !marks['p' + m]) {
+            marks['p' + m] = 1
             chron(m + ' people now lived in Thornwick.')
         }
     }
     const lands = GV.regs.reduce((n, rg) => n + (rg.owner === 0 ? 1 : 0), 0)
     for (const m of LAND_MARKS) {
-        if (lands >= m && !S.marks['l' + m]) {
-            S.marks['l' + m] = 1
+        if (lands >= m && !marks['l' + m]) {
+            marks['l' + m] = 1
             chron('The banner of Thornwick flew over ' + m + ' lands.')
         }
     }
@@ -102,13 +103,14 @@ export function renown() {
     if (!S) {
         return 0
     }
-    const deeds = Object.keys(S.deeds || {}).length,
+    const P = me(),
+        deeds = Object.keys(P.deeds).length,
         lands = GV.regs.reduce((n, rg) => n + (rg.owner === 0 ? 1 : 0), 0),
         cath = S.b.find((b) => b.o === 0 && b.t === 'cathedral' && !b.dead),
         raw =
             20 * deeds +
-            15 * S.wave +
-            100 * (S.taken || 0) +
+            15 * P.wave +
+            100 * P.taken +
             10 * lands +
             Math.floor(pop() / 2) +
             40 * ((GV.keep ? GV.keep.lvl : 1) - 1) +
@@ -132,7 +134,7 @@ function bestRenown(now: number) {
 
 export function chronicleHTML(final?: boolean) {
     const S = GV.S,
-        list = (S && S.chron) || [],
+        list = S ? me().chron : [],
         r = renown(),
         best = final ? bestRenown(r) : 0,
         b = boonOf(S ? me().boon : '')

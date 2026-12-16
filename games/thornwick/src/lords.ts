@@ -20,7 +20,7 @@ import {
 import { baileyOf } from './land'
 import { blocks, enemyCost, rivWalk, search, terrCost, trace } from './path'
 import { follow, goTo, hitSold } from './people'
-import { captain, player, resOf, soleHuman } from './player'
+import { captain, me, player, resOf, soleHuman } from './player'
 import { rnd } from './rng'
 import {
     addB,
@@ -1017,7 +1017,7 @@ export function rivalFall(rv?, by?) {
         }
     }
     GV.S.conq[rv.r] = 1
-    GV.S.taken = (GV.S.taken || 0) + 1
+    player(soleHuman()).taken++
     GV.chron?.('The keep of ' + rv.name + ' fell to Thornwick.')
     const g = 120 * rv.tier
     resOf(soleHuman()).gold += g
@@ -1140,7 +1140,7 @@ export function rivalsTick(dt?) {
             rv.nextFoe === 0 &&
             rv.awake &&
             rv.truce <= 0 &&
-            GV.S.wave >= 2 &&
+            player(rv.nextFoe).wave >= 2 &&
             rv.atkIn < 55 &&
             rv.atkIn > 15 &&
             rv.keepB &&
@@ -1270,15 +1270,16 @@ export function rivalsTick(dt?) {
                 DF().atk *
                 P.agg
             if (rv.foe === 0) {
-                GV.S.wave++
-                if (GV.S.wave === 1) {
+                const H = player(rv.foe)
+                H.wave++
+                if (H.wave === 1) {
                     GV.chron?.(
                         'The first host, sent by ' +
                             rv.name +
                             ', was beaten back.'
                     )
-                } else if (GV.S.wave % 5 === 0) {
-                    GV.chron?.(GV.S.wave + ' attacks had been beaten back.')
+                } else if (H.wave % 5 === 0) {
+                    GV.chron?.(H.wave + ' attacks had been beaten back.')
                 }
                 const bonus = 10 + 5 * Math.round(rv.pw)
                 resOf(soleHuman()).gold += bonus
@@ -1309,7 +1310,7 @@ export function rivalsTick(dt?) {
                         9,
                         k ? 'looter' : 'raider',
                         'loot',
-                        2 + GV.S.wave * 0.3,
+                        2 + player(soleHuman()).wave * 0.3,
                         b.x + 0.6,
                         b.y + 0.6 + k * 0.3
                     )
@@ -2318,17 +2319,17 @@ export function endScreen(won?) {
     $('#overText').textContent =
         won === 'wonder'
             ? 'The bells of the great cathedral ring over Thornwick, and the lords of the realm come to kneel before it. You broke ' +
-              GV.S.wave +
+              me().wave +
               ' attacks along the way. You may rule on in peace, or begin again.'
             : won
               ? 'Every rival keep has fallen and all the land flies the banner of Thornwick. You broke ' +
-                GV.S.wave +
+                me().wave +
                 ' attacks along the way. You may rule on in peace, or begin again.'
-              : GV.S.wave === 0
+              : me().wave === 0
                 ? 'The first host broke through. Next time, raise a palisade and a watchtower, or train soldiers, before the pennant runs out.'
                 : 'Thornwick broke ' +
-                  GV.S.wave +
-                  (GV.S.wave === 1 ? ' attack' : ' attacks') +
+                  me().wave +
+                  (me().wave === 1 ? ' attack' : ' attacks') +
                   ' and sheltered ' +
                   pop() +
                   ' people at the end.'
