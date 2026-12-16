@@ -15,6 +15,10 @@ export function rnd(): number {
     if (!S) {
         return Math.random()
     }
+    if (!GV.inTick) {
+        // A draw outside a tick is only safe while a new realm is made.
+        GV.rnOut = (GV.rnOut || 0) + 1
+    }
     S.rn++
     const a = (S.rs = (S.rs + 0x6d2b79f5) | 0)
     let t = Math.imul(a ^ (a >>> 15), 1 | a)

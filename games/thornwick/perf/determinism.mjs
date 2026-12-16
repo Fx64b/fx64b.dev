@@ -19,7 +19,7 @@
  *   node games/thornwick/perf/determinism.mjs [--ticks 9000] [--seed 12345] [--url ...]
  * Exits with 1 when the hashes differ.
  */
-/* global console, process, window, document */
+/* global console, process, window, document, setTimeout */
 import { chromium } from 'playwright'
 
 const args = process.argv.slice(2)
@@ -138,6 +138,9 @@ async function run(kind, drawsFrom, drawsTo) {
                 : { width: 1920, height: 1080 },
         deviceScaleFactor: 1,
     })
+    if (kind === 'B') {
+        await page.emulateMedia({ reducedMotion: 'reduce' })
+    }
     // The test drives the frames itself.
     await page.addInitScript(() => {
         window.requestAnimationFrame = () => 0
@@ -152,7 +155,7 @@ async function run(kind, drawsFrom, drawsTo) {
         { timeout: 60000, polling: 100 }
     )
     const res = await page.evaluate(
-        ({
+        async ({
             kind,
             SEED,
             TICKS,
@@ -176,6 +179,8 @@ async function run(kind, drawsFrom, drawsTo) {
             }
             GV.nextDiff = 2
             T.newGame(SEED)
+            // Draws made while the realm is set up are the same on all peers.
+            GV.rnOut = 0
             const log = {
                 every: CHECK,
                 hashes: [],
@@ -217,12 +222,20 @@ async function run(kind, drawsFrom, drawsTo) {
                     if (f % 7 === 0) {
                         T.render()
                     }
+                    if (f % 8 === 0) {
+                        T.hud()
+                    }
+                    // Let timers, workers and observers run between frames.
+                    if (f % 5 === 0) {
+                        await new Promise((r) => setTimeout(r, 0))
+                    }
                     f++
                 }
             }
             return {
                 tn: GV.S.tn,
                 rn: GV.S.rn,
+                rnOut: GV.rnOut,
                 over: GV.S.over,
                 pop: GV.S.vill.length,
                 soldiers: GV.S.sold.length,
@@ -254,6 +267,11 @@ const info = (r) =>
 console.log('A:', info(A))
 console.log('B:', info(B))
 
+if (A.rnOut || B.rnOut) {
+    console.log(
+        `random draws outside a tick: A ${A.rnOut}, B ${B.rnOut} (each is a desync in lockstep)`
+    )
+}
 let bad = -1
 const n = Math.min(A.hashes.length, B.hashes.length)
 for (let i = 0; i < n; i++) {
@@ -263,7 +281,7 @@ for (let i = 0; i < n; i++) {
     }
 }
 // Page B runs whole frames, so it can stop a few ticks after page A.
-if (bad < 0 && A.hashes.length === n && n > 0) {
+if (bad < 0 && A.hashes.length === n && n > 0 && !A.rnOut && !B.rnOut) {
     console.log(
         `same state at all ${n} checkpoints (every ${CHECK} ticks) in ${((Date.now() - t0) / 1000).toFixed(0)} s`
     )

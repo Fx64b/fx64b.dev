@@ -32,7 +32,7 @@ import {
     TIERS,
     cv,
 } from './config'
-import { checkDeeds, deedHud } from './deeds'
+import { deedHud } from './deeds'
 import { farmYield, workMul } from './eco'
 import { ecoAct, ecoHow, ecoHowMore, ecoHud, ecoInspect } from './ecoui'
 import { pickEvent } from './events'
@@ -84,7 +84,7 @@ import {
     unitOpen,
     warCry,
 } from './people'
-import { chronTick, showBoons } from './realm'
+import { showBoons } from './realm'
 import { propSprite, sprite } from './sprites'
 import {
     addB,
@@ -1746,9 +1746,7 @@ export function hud() {
         sc.setAttribute('aria-label', 'Game speed ' + st)
     }
     ecoHud()
-    checkDeeds()
     deedHud()
-    chronTick()
     drawMini()
 }
 GV.hud = hud

@@ -1,6 +1,7 @@
 import { assignSquads, nearOwnBanner } from './army'
 import { buildGrid, highAt, inWood, moraleTick } from './combat'
 import { DEF, KEEP_DMG, KX, KY } from './config'
+import { checkDeeds } from './deeds'
 import { hyp } from './detmath'
 import {
     eat,
@@ -40,6 +41,7 @@ import {
     train,
     vUpdate,
 } from './people'
+import { chronTick } from './realm'
 import { rnd } from './rng'
 import { bAt, clampN, isNight, regAt, season, wx, wy } from './state'
 import { GV } from './vars'
@@ -47,12 +49,27 @@ import { rangeMul } from './weather'
 import { worldTick } from './world'
 
 export function tick(dt?) {
+    // rng.ts counts the draws made outside a tick: in lockstep each is a desync.
+    GV.inTick = true
+    try {
+        runTick(dt)
+    } finally {
+        GV.inTick = false
+    }
+}
+function runTick(dt?) {
     // The tick number. Multiplayer peers apply each command at a fixed tick.
     GV.S.tn = (GV.S.tn || 0) + 1
     if (GV.onTick) {
         GV.onTick(GV.S.tn)
     }
     GV.S.t += dt
+    // Deeds pay resources and the chronicle marks milestones. They change the
+    // realm, so they run in the tick and not with the HUD (once per frame).
+    if (GV.S.tn % 8 === 0) {
+        checkDeeds()
+        chronTick()
+    }
     const se = season()
     if (se !== GV.curSeason) {
         if (GV.curSeason >= 0) {
