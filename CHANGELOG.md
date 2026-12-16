@@ -28,6 +28,20 @@
 * migrate site from Next.js to Vite + React-TS with SSG ([39f441a](https://github.com/Fx64b/fx64b.dev/commit/39f441a746b83f702dbe5765360bdc142af89914))
 * several improvements to the ui ([43d9a25](https://github.com/Fx64b/fx64b.dev/commit/43d9a256e4ef772cf1a269c3fc6ea69985570ae3))
 
+## [5.14.0](https://github.com/Fx64b/fx64b.dev/compare/fx64b.dev-v5.13.0...fx64b.dev-v5.14.0) (2026-12-16)
+
+
+### Features
+
+* **thornwick:** buildings claim a perimeter of wild land ([6dd2673](https://github.com/Fx64b/fx64b.dev/commit/6dd2673c80bb360eda3090409454717fdd1fb674))
+* **thornwick:** rival lords fortify better as the game goes on ([8a4ddf3](https://github.com/Fx64b/fx64b.dev/commit/8a4ddf371b8a2b208faca72c7f4e3aa652329d3e))
+* **thornwick:** stronger rival fortifications and building land claims ([660e917](https://github.com/Fx64b/fx64b.dev/commit/660e91767c0672ebf34e16a31d479bc8b03a65e0))
+
+
+### Bug Fixes
+
+* **deps:** match vite range in package.json to the lockfile ([c83efae](https://github.com/Fx64b/fx64b.dev/commit/c83efae62e2366b1d6c884c225231c77404adb5e))
+
 ## [5.13.0](https://github.com/Fx64b/fx64b.dev/compare/fx64b.dev-v5.12.0...fx64b.dev-v5.13.0) (2026-12-15)
 
 
