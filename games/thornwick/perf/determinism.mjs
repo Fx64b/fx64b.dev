@@ -158,6 +158,7 @@ function installScript(T, log, scenario) {
         return false
     }
     const town = {
+        10: () => T.applyBoon('merchants'),
         20: () => {
             const R = pv('res')
             for (const k of Object.keys(R)) {
@@ -175,6 +176,20 @@ function installScript(T, log, scenario) {
         240: () => placeNear('range', 6),
         300: () => placeNear('market', 7),
         400: () => placeNear('house', 6),
+        500: () => {
+            const rg = GV.regs.find(
+                (r) => !r.disc && r.adj.some((a) => GV.regs[a].disc)
+            )
+            log.cover.scout = rg ? T.sendScout(rg.id) : false
+        },
+        700: () => {
+            for (const rv of GV.S.riv) {
+                if (T.eco.openRoute(rv.id)) {
+                    log.cover.route = rv.id
+                    break
+                }
+            }
+        },
         420: () => placeNear('house', 6),
         900: () => T.upgradeKeep(),
         // Research needs a scriptorium (tier 2). The test raises the keep
@@ -228,6 +243,7 @@ function installScript(T, log, scenario) {
     }
     const riv = (i) => GV.S.riv[i % GV.S.riv.length]
     const war = {
+        1: () => T.applyBoon('warriors'),
         2: () => {
             const R = pv('res')
             for (const k of Object.keys(R)) {
@@ -293,7 +309,7 @@ function installScript(T, log, scenario) {
                 'sword sword pike archer archer knight shield xbow pram pcat eng'.split(
                     ' '
                 )
-            for (let i = 0; i < 160; i++) {
+            for (let i = 0; i < 90; i++) {
                 T.addSoldier(
                     keep(),
                     KX - 10 + (i % 20) + 0.5,
@@ -312,16 +328,20 @@ function installScript(T, log, scenario) {
             T.assignSquads()
         },
         600: () => T.launch(riv(0), 0),
+        900: () => T.launch(riv(3), 0),
         1200: () => T.eco.startResearch('crop'),
         1500: () => T.launch(riv(1), 0),
+        2100: () => T.launch(riv(4), 0),
         2400: () => {
-            const rv = riv(0)
+            // A siege of a strong lord's keep.
+            const rv = riv(5)
             T.plantBanner(rv.kx + 3, rv.ky + 3)
             T.assignSquads()
         },
         3000: () => T.warCry(),
         3300: () => T.fireArrows(),
         3600: () => T.launch(riv(2), 0),
+        4200: () => T.launch(riv(3), 0),
         4500: () => {
             const rv = riv(1)
             T.plantBanner(
@@ -342,6 +362,16 @@ function installScript(T, log, scenario) {
             }
             log.hashes.push([tn, T.simHash()])
             log.fps.push([tn, fp()])
+            const n = GV.S.sold.length
+            if (log.lastSold !== undefined && n < log.lastSold) {
+                log.cover.soldLost =
+                    (log.cover.soldLost || 0) + log.lastSold - n
+            }
+            log.lastSold = n
+            log.cover.trade = Math.max(
+                log.cover.trade || 0,
+                (pv('trade') || []).length
+            )
         }
         if (log.drawsFrom >= 0 && tn > log.drawsFrom && !GV.rndLog) {
             GV.rndLog = (n, v) => {
@@ -416,7 +446,9 @@ async function run(kind, drawsFrom, drawsTo) {
             ]) {
                 GV[k] = false
             }
-            GV.nextDiff = 2
+            // The war scenario plays on the hardest difficulty, so the army
+            // takes losses.
+            GV.nextDiff = SCENARIO === 'war' ? 4 : 2
             T.newGame(SEED)
             // Draws made while the realm is set up are the same on all peers.
             GV.rnOut = 0
@@ -424,6 +456,7 @@ async function run(kind, drawsFrom, drawsTo) {
                 every: CHECK,
                 hashes: [],
                 fps: [],
+                cover: {},
                 draws: [],
                 drawsFrom,
                 drawsTo,
@@ -493,6 +526,7 @@ async function run(kind, drawsFrom, drawsTo) {
                 buildings: GV.S.b.filter((b) => b.o === 0).length,
                 hashes: log.hashes,
                 fps: log.fps,
+                cover: { ...log.cover, boon: log.pv('boon') || '' },
                 draws: log.draws,
             }
         },
@@ -514,7 +548,18 @@ async function run(kind, drawsFrom, drawsTo) {
 
 const t0 = Date.now()
 const [A, B] = await Promise.all([run('A', -1, -1), run('B', -1, -1)])
+// The scenario must reach the code it is meant to test.
+console.log('coverage:', JSON.stringify(A.cover))
 let goldenBad = false
+const coverBad =
+    (SCENARIO === 'war' && !A.cover.soldLost) ||
+    (SCENARIO === 'town' &&
+        TICKS >= 1000 &&
+        (!A.cover.boon || !A.cover.scout || !A.cover.trade))
+if (coverBad) {
+    console.log('the scenario did not reach the code it is meant to test')
+    goldenBad = true
+}
 if (GOLDEN) {
     const fs = await import('node:fs')
     if (!fs.existsSync(GOLDEN)) {

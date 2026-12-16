@@ -31,6 +31,7 @@ import {
     train,
     warCry,
 } from './people'
+import { applyBoon } from './realm'
 import { cam, render } from './render'
 import { tick } from './sim'
 import { simHash } from './simhash'
@@ -268,6 +269,7 @@ export async function boot() {
         hud()
     },
     openRealm,
+    applyBoon,
     closeRealm,
     plantBanner,
     removeBanner,
