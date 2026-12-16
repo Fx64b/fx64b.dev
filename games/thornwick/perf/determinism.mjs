@@ -37,6 +37,13 @@ const ENGINES = {
 // Negative control: page B changes one bit of the random state at this tick,
 // so the test must report a difference.
 const SABOTAGE = +opt('--sabotage', -1)
+// town: a small village that grows, studies and is raided (the default).
+// war: a large realm with walls and an army that besieges a rival.
+const SCENARIO = opt('--scenario', 'town')
+// A golden trace: the behaviour at each checkpoint, recorded once and then
+// compared, so that a refactor that must not change the game can prove it.
+// The file is written when it does not exist.
+const GOLDEN = opt('--golden', '')
 
 for (const e of Object.values(ENGINES)) {
     if (!['chromium', 'firefox', 'webkit'].includes(e)) {
@@ -50,11 +57,87 @@ const closeAll = () =>
 
 /* The commands of the "player", the same on both pages. Each runs at the start
    of its tick, before the simulation moves, as lockstep will run them. */
-function installScript(T, log) {
+function installScript(T, log, scenario) {
     const GV = T.GV
     const N = 315,
         KX = 157,
         KY = 157
+    // A field of the human player: in the player record when it has moved
+    // there (S.pl[0]), else in GV.S. The golden trace must not depend on where
+    // a field lives, so that a refactor that moves it keeps the same trace.
+    const pv = (k) => {
+        const P = GV.S.pl && GV.S.pl[0]
+        return P && k in P ? P[k] : GV.S[k]
+    }
+    const keep = () => pv('keep') || GV.keep
+    log.pv = pv
+    /* The behaviour at a checkpoint, as plain numbers. */
+    const fp = () => {
+        const S = GV.S,
+            o = {}
+        const f64 = new Float64Array(1),
+            u32 = new Uint32Array(f64.buffer)
+        const H = () => {
+            let h = 0x811c9dc5 | 0
+            return {
+                n(v) {
+                    f64[0] = +v || 0
+                    h = Math.imul(h ^ u32[0], 16777619)
+                    h = Math.imul(h ^ u32[1], 16777619)
+                },
+                s(v) {
+                    v = String(v)
+                    for (let i = 0; i < v.length; i++) {
+                        h = Math.imul(h ^ v.charCodeAt(i), 16777619)
+                    }
+                },
+                get v() {
+                    return h >>> 0
+                },
+            }
+        }
+        const list = (name, arr, nums, strs = []) => {
+            const h = H()
+            for (const u of arr) {
+                for (const f of nums) {
+                    h.n(u[f])
+                }
+                for (const f of strs) {
+                    h.s(u[f])
+                }
+            }
+            o[name + '.n'] = arr.length
+            o[name + '.h'] = h.v
+        }
+        o.tn = S.tn
+        o.t = S.t
+        o.rngN = S.rngN
+        o.rngS = S.rngS
+        const res = pv('res')
+        for (const k of Object.keys(res).sort()) {
+            o['res.' + k] = res[k]
+        }
+        list('b', S.b, ['x', 'y', 'hp', 'o', 'lvl', 'fire'], ['t'])
+        list('vill', S.vill, ['x', 'y'], ['state'])
+        list('sold', S.sold, ['x', 'y', 'hp', 'mor'], ['kind'])
+        list('en', S.en, ['x', 'y', 'hp', 'fac'], ['type', 'mode'])
+        list('shots', S.shots, ['x', 'y'])
+        list('banners', pv('banners'), ['x', 'y', 'id'])
+        list('regs', GV.regs, ['owner', 'disc'])
+        list('riv', S.riv, ['wealth', 'tier', 'dead', 'atkIn', 'pi'])
+        for (const k of ['capLvl', 'capXp', 'wave', 'cry', 'cryCd']) {
+            o[k] = pv(k)
+        }
+        o.over = S.over ? 1 : 0
+        o.won = S.won ? 1 : 0
+        o.keepHp = keep().hp
+        o.keepLvl = keep().lvl
+        o.capHp = GV.capU ? GV.capU.hp : -1
+        o.tech = Object.keys(pv('tech') || {}).length
+        o.study = pv('rs') ? pv('rs').p : -1
+        o.disc = Object.keys(pv('disc') || {}).length
+        return o
+    }
     const placeNear = (t, r0) => {
         const size = T.DEF[t].size || 1
         for (let r = r0; r < r0 + 14; r++) {
@@ -74,9 +157,9 @@ function installScript(T, log) {
         }
         return false
     }
-    const plan = {
+    const town = {
         20: () => {
-            const R = GV.S.res
+            const R = pv('res')
             for (const k of Object.keys(R)) {
                 R[k] += 600
             }
@@ -97,7 +180,7 @@ function installScript(T, log) {
         // Research needs a scriptorium (tier 2). The test raises the keep
         // itself when the village is too small to do it the normal way.
         1000: () => {
-            GV.keep.lvl = Math.max(GV.keep.lvl, 2)
+            keep().lvl = Math.max(keep().lvl, 2)
             placeNear('scriptorium', 6)
         },
         1100: () => T.eco.startResearch('crop'),
@@ -124,12 +207,141 @@ function installScript(T, log) {
         4800: () => T.warCry(),
         6000: () => T.launch(GV.S.riv[1] || GV.S.riv[0], 0),
     }
+    /* A late-game realm that survives and fights: many buildings, a wall
+       ring, a large army, banners, a siege of a rival keep and raids. */
+    const free = (x, y, sz) => {
+        for (let j = 0; j < sz; j++) {
+            for (let i = 0; i < sz; i++) {
+                const k = x + i + (y + j) * N
+                if (x + i >= N - 1 || y + j >= N - 1 || T.bmap[k]) {
+                    return false
+                }
+                if (T.terrain[k] === 3 || T.terrain[k] >= 4) {
+                    return false
+                }
+                if (GV.regs[T.reg[k]].owner !== 0) {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+    const riv = (i) => GV.S.riv[i % GV.S.riv.length]
+    const war = {
+        2: () => {
+            const R = pv('res')
+            for (const k of Object.keys(R)) {
+                R[k] = 1e5
+            }
+            for (const rg of GV.regs) {
+                const dx = rg.sx - KX,
+                    dy = rg.sy - KY
+                if (dx * dx + dy * dy < 45 * 45 && rg.owner === -1) {
+                    pv('conq')[rg.id] = 1
+                }
+            }
+            GV.ownDirty = true
+            keep().lvl = 3
+        },
+        3: () => {
+            const types =
+                'house house shouse farm farm lumber quarry well market mill bakery brewery tavern chapel barracks range stables workshop smith tower watch scriptorium'.split(
+                    ' '
+                )
+            let placed = 0
+            for (let r = 3; r < 26 && placed < 140; r++) {
+                for (let y = KY - r; y <= KY + r && placed < 140; y++) {
+                    for (let x = KX - r; x <= KX + r && placed < 140; x++) {
+                        if (
+                            Math.max(Math.abs(x - KX), Math.abs(y - KY)) !==
+                                r ||
+                            x % 3 === 0 ||
+                            y % 3 === 0
+                        ) {
+                            continue
+                        }
+                        const t = types[(x * 7 + y * 13) % types.length]
+                        if (free(x, y, T.DEF[t].size || 1)) {
+                            T.addB(t, x, y, true, 0)
+                            placed++
+                        }
+                    }
+                }
+            }
+            // A square wall ring with a tower every 6 tiles and a gap (gate
+            // way) in the middle of each side.
+            const W = 29
+            for (let i = -W; i <= W; i++) {
+                if (Math.abs(i) <= 1) {
+                    continue
+                }
+                for (const [x, y] of [
+                    [KX + i, KY - W],
+                    [KX + i, KY + W],
+                    [KX - W, KY + i],
+                    [KX + W, KY + i],
+                ]) {
+                    if (free(x, y, 1)) {
+                        T.addB(i % 6 === 0 ? 'tower' : 'wall', x, y, true, 0)
+                    }
+                }
+            }
+            for (let i = 0; i < 80; i++) {
+                T.spawnVillager(false)
+            }
+            const kinds =
+                'sword sword pike archer archer knight shield xbow pram pcat eng'.split(
+                    ' '
+                )
+            for (let i = 0; i < 160; i++) {
+                T.addSoldier(
+                    keep(),
+                    KX - 10 + (i % 20) + 0.5,
+                    KY + 4 + ((i / 20) | 0) + 0.5,
+                    kinds[i % kinds.length]
+                )
+            }
+            GV.ownDirty = GV.pathsDirty = true
+        },
+        300: () => {
+            const rv = riv(0)
+            T.plantBanner(
+                Math.round((KX + rv.kx) / 2),
+                Math.round((KY + rv.ky) / 2)
+            )
+            T.assignSquads()
+        },
+        600: () => T.launch(riv(0), 0),
+        1200: () => T.eco.startResearch('crop'),
+        1500: () => T.launch(riv(1), 0),
+        2400: () => {
+            const rv = riv(0)
+            T.plantBanner(rv.kx + 3, rv.ky + 3)
+            T.assignSquads()
+        },
+        3000: () => T.warCry(),
+        3300: () => T.fireArrows(),
+        3600: () => T.launch(riv(2), 0),
+        4500: () => {
+            const rv = riv(1)
+            T.plantBanner(
+                Math.round((KX + rv.kx) / 2),
+                Math.round((KY + rv.ky) / 2)
+            )
+            T.assignSquads()
+        },
+    }
+    const plan = scenario === 'war' ? war : town
+    if (scenario !== 'war' && scenario !== 'town') {
+        throw new Error('unknown scenario: ' + scenario)
+    }
     GV.onTick = (tn) => {
         if (tn % log.every === 0) {
             if (log.rngOk && !log.rngOk() && !log.rngBad) {
                 log.rngBad = tn
             }
             log.hashes.push([tn, T.simHash()])
+            log.fps.push([tn, fp()])
         }
         if (log.drawsFrom >= 0 && tn > log.drawsFrom && !GV.rndLog) {
             GV.rndLog = (n, v) => {
@@ -187,6 +399,7 @@ async function run(kind, drawsFrom, drawsTo) {
             TICKS,
             CHECK,
             SABOTAGE,
+            SCENARIO,
             drawsFrom,
             drawsTo,
             script,
@@ -210,6 +423,7 @@ async function run(kind, drawsFrom, drawsTo) {
             const log = {
                 every: CHECK,
                 hashes: [],
+                fps: [],
                 draws: [],
                 drawsFrom,
                 drawsTo,
@@ -221,7 +435,7 @@ async function run(kind, drawsFrom, drawsTo) {
             if (!log.rngOk()) {
                 throw new Error('something else wrote the random state')
             }
-            new Function('return ' + script)()(T, log)
+            new Function('return ' + script)()(T, log, SCENARIO)
             if (kind === 'B' && SABOTAGE > 0) {
                 const on = GV.onTick
                 GV.onTick = (tn) => {
@@ -270,14 +484,15 @@ async function run(kind, drawsFrom, drawsTo) {
                 rn: GV.S.rngN,
                 rnOut: GV.rnOut,
                 rngBad: log.rngBad || 0,
-                tech: Object.keys(GV.S.tech || {}).length,
-                study: GV.S.rs ? GV.S.rs.id : '',
+                tech: Object.keys(log.pv('tech') || {}).length,
+                study: log.pv('rs') ? log.pv('rs').id : '',
                 over: GV.S.over,
                 pop: GV.S.vill.length,
                 soldiers: GV.S.sold.length,
                 enemies: GV.S.en.length,
                 buildings: GV.S.b.filter((b) => b.o === 0).length,
                 hashes: log.hashes,
+                fps: log.fps,
                 draws: log.draws,
             }
         },
@@ -287,6 +502,7 @@ async function run(kind, drawsFrom, drawsTo) {
             TICKS,
             CHECK,
             SABOTAGE,
+            SCENARIO,
             drawsFrom,
             drawsTo,
             script: installScript.toString(),
@@ -298,6 +514,60 @@ async function run(kind, drawsFrom, drawsTo) {
 
 const t0 = Date.now()
 const [A, B] = await Promise.all([run('A', -1, -1), run('B', -1, -1)])
+let goldenBad = false
+if (GOLDEN) {
+    const fs = await import('node:fs')
+    if (!fs.existsSync(GOLDEN)) {
+        fs.writeFileSync(
+            GOLDEN,
+            JSON.stringify({ SCENARIO, SEED, TICKS, fps: A.fps })
+        )
+        console.log(
+            `golden trace written: ${GOLDEN} (${A.fps.length} checkpoints)`
+        )
+    } else {
+        const G = JSON.parse(fs.readFileSync(GOLDEN, 'utf8'))
+        if (G.SCENARIO !== SCENARIO || G.SEED !== SEED) {
+            throw new Error('the golden trace is for another scenario or seed')
+        }
+        for (const [who, R] of [
+            ['A', A],
+            ['B', B],
+        ]) {
+            const n = Math.min(G.fps.length, R.fps.length)
+            for (let i = 0; i < n; i++) {
+                const [tn, g] = G.fps[i],
+                    r = R.fps[i][1]
+                const keys = [
+                    ...new Set([...Object.keys(g), ...Object.keys(r)]),
+                ]
+                const diff = keys.filter((k) => g[k] !== r[k])
+                if (diff.length) {
+                    console.log(
+                        `${who} differs from the golden trace at tick ${tn}: ` +
+                            diff
+                                .slice(0, 12)
+                                .map((k) => `${k} ${g[k]} -> ${r[k]}`)
+                                .join(', ')
+                    )
+                    goldenBad = true
+                    break
+                }
+            }
+            if (!goldenBad && R.fps.length < G.fps.length) {
+                console.log(
+                    `${who} has fewer checkpoints than the golden trace`
+                )
+                goldenBad = true
+            }
+        }
+        if (!goldenBad) {
+            console.log(
+                `same behaviour as the golden trace at all ${G.fps.length} checkpoints`
+            )
+        }
+    }
+}
 const info = (r) =>
     `tick ${r.tn}, ${r.rn} draws, ${r.buildings} buildings, ${r.pop} villagers, ${r.soldiers} soldiers, ${r.enemies} enemies, ${r.tech} studies done${r.study ? ', studying ' + r.study : ''}${r.over ? ', game over' : ''}`
 console.log(`A (${ENGINES.A}):`, info(A))
@@ -335,7 +605,7 @@ if (
         `same state at all ${n} checkpoints (every ${CHECK} ticks) in ${((Date.now() - t0) / 1000).toFixed(0)} s`
     )
     await closeAll()
-    process.exit(0)
+    process.exit(goldenBad ? 1 : 0)
 }
 if (bad < 0) {
     console.log('page B has fewer checkpoints than page A')
