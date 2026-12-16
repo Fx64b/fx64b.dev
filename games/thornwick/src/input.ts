@@ -369,7 +369,7 @@ cv.addEventListener('pointermove', (e?) => {
                 GV.armed === 'remove'
                     ? bAt(t[0], t[1]) ||
                       (inMap(t[0], t[1]) && terrain[t[0] + t[1] * N])
-                    : !placeErr(GV.armed, t[0], t[1])
+                    : !placeErr(GV.armed, t[0], t[1], GV.me)
             ) {
                 tryPlace(GV.armed, t[0], t[1], false)
             }

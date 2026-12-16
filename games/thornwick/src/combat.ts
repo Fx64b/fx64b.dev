@@ -219,7 +219,7 @@ export function moraleTick(u?, dt?, bannerAt?) {
         if (bannerAt && bannerAt(u)) {
             d += 3
         }
-        if (ownedT(clampN(u.x), clampN(u.y))) {
+        if (ownedT(u.o, clampN(u.x), clampN(u.y))) {
             d += 2
         }
         if (player(u.o).cry > 0) {

@@ -93,7 +93,9 @@ import {
     newGame,
     regAt,
     rivById,
+    rocksOf,
     season,
+    treesOf,
 } from './state'
 import { toolText } from './tools'
 import { GV } from './vars'
@@ -784,7 +786,7 @@ export function howHTML(b?) {
             )
             now.push(
                 'The next outpost costs ' +
-                    costOf('outpost').gold +
+                    costOf('outpost', GV.me).gold +
                     ' gold, 25 more for each region you hold.'
             )
             break
@@ -964,7 +966,7 @@ export function inspectHTML(sel?) {
             '</h2><p>' +
             P.info +
             '</p><p class="note">' +
-            (rg.owner === 0
+            (rg.owner === GV.me
                 ? 'This land is yours.'
                 : 'Raise an outpost in this land to claim it.') +
             '</p>'
@@ -1094,8 +1096,8 @@ export function inspectHTML(sel?) {
             (b.t === 'farm' && near(b, 'mill', 4.5)
                 ? ' The mill is helping.'
                 : '') +
-            ((b.t === 'lumber' && !GV.myTrees.length) ||
-            (b.t === 'quarry' && !GV.myRocks.length)
+            ((b.t === 'lumber' && !treesOf(b.o).length) ||
+            (b.t === 'quarry' && !rocksOf(b.o).length)
                 ? b.t === 'lumber'
                     ? ' No trees left on your land. Plant trees from the Decor tab, or claim a forest with an outpost.'
                     : ' No rocks left on your land. Claim rocky hills with an outpost.'
@@ -1601,7 +1603,7 @@ export function hud() {
         const el = GV.cards[t],
             d = DEF[t],
             locked = d.tier > ownKeep(GV.me).lvl,
-            cost = costOf(t)
+            cost = costOf(t, GV.me)
         el.classList.toggle('locked', locked)
         el.classList.toggle('poor', !locked && !afford(GV.me, cost))
         el.setAttribute('aria-pressed', String(GV.armed === t))

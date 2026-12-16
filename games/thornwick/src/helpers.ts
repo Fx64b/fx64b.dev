@@ -24,7 +24,8 @@ export const cap = () =>
     KEEP_CAP[ownKeep(soleHuman()).lvl - 1] +
     3 *
         GV.regs.reduce(
-            (n?, rg?) => n + (rg.owner === 0 && rg.poi === 'hamlet' ? 1 : 0),
+            (n?, rg?) =>
+                n + (rg.owner === soleHuman() && rg.poi === 'hamlet' ? 1 : 0),
             0
         ) +
     GV.S.b.reduce(

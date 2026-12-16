@@ -2,7 +2,7 @@ import { DEF, DF, N, NN, WALLISH } from './config'
 import { buildVeil } from './ground'
 import { compass, note, toast } from './helpers'
 import { spawnVillager } from './people'
-import { me, ownKeep, resOf, soleHuman } from './player'
+import { isHuman, isLord, me, ownKeep, resOf, soleHuman } from './player'
 import {
     bailey,
     bmap,
@@ -29,16 +29,18 @@ export function refreshOwn(quiet?) {
     for (const P of GV.S.pl) {
         GV.regs[P.home].owner = P.id
     }
-    for (const k in GV.S.conq) {
-        if (GV.regs[+k].owner === -1) {
-            GV.regs[+k].owner = 0
+    for (const P of GV.S.pl) {
+        for (const k in P.conq) {
+            if (GV.regs[+k].owner === -1) {
+                GV.regs[+k].owner = P.id
+            }
         }
     }
     for (const b of GV.S.b) {
-        if (b.t === 'outpost' && b.o === 0) {
+        if (b.t === 'outpost' && isHuman(b.o)) {
             const rg = regAt(b.x, b.y)
             if (rg.owner === -1) {
-                rg.owner = 0
+                rg.owner = b.o
             }
         }
     }
@@ -49,7 +51,7 @@ export function refreshOwn(quiet?) {
         }
     }
     for (const b of GV.S.b) {
-        if (b.t === 'outpost' && b.o > 0 && b.o < 9) {
+        if (b.t === 'outpost' && isLord(b.o)) {
             const rv = rivById(b.o),
                 rg = regAt(b.x, b.y)
             if (rv && !rv.dead && rg.owner === -1) {
@@ -84,29 +86,32 @@ export function refreshOwn(quiet?) {
                 )
             )
         }
-        if (rg.owner === 0 && rg.poi && !GV.S.loot[rg.id]) {
+        if (isHuman(rg.owner) && rg.poi && !GV.S.loot[rg.id]) {
             GV.S.loot[rg.id] = 1
             if (rg.poi === 'ruins') {
                 resOf(rg.owner).gold += 120
             }
             if (rg.poi === 'hamlet') {
                 for (let i = 0; i < 4; i++) {
-                    spawnVillager(false)
+                    spawnVillager(rg.owner, false)
                 }
             }
-            if (!quiet) {
+            if (!quiet && rg.owner === GV.me) {
                 notes.push(POI[rg.poi].won)
             }
         }
     }
-    GV.blessMul =
-        1 +
-        0.12 *
-            GV.regs.reduce(
-                (n?, rg?) =>
-                    n + (rg.owner === 0 && rg.poi === 'stones' ? 1 : 0),
-                0
-            )
+    // Each circle of standing stones a player holds adds to their soldiers' damage.
+    const stones = {}
+    for (const rg of GV.regs) {
+        if (isHuman(rg.owner) && rg.poi === 'stones') {
+            stones[rg.owner] = (stones[rg.owner] || 0) + 1
+        }
+    }
+    GV.bless = {}
+    for (const o in stones) {
+        GV.bless[o] = 1 + 0.12 * stones[o]
+    }
     for (const rv of GV.S.riv) {
         // A lord who rose later is named the first time their land is found.
         let news = false
@@ -167,20 +172,19 @@ export function claimRadius(b?) {
     }
     const v = Object.values<any>(c).reduce((a?, n?) => a + n, 0),
         base = v < 20 ? 0 : v < 50 ? 1 : v < 100 ? 2 : v < 200 ? 3 : 4
-    return base
-        ? base + (ownKeep(soleHuman()) ? ownKeep(soleHuman()).lvl - 1 : 0)
-        : 0
+    return base ? base + (ownKeep(b.o) ? ownKeep(b.o).lvl - 1 : 0) : 0
 }
-/* Your buildings on your own land claim the wild (unowned, discovered) tiles
-   round them. Buildings that stand on claimed tiles claim nothing more, so the
-   claim cannot creep across the map: outposts still take whole regions. */
+/* A human's buildings on their own land claim the wild (unowned, discovered)
+   tiles round them. Buildings that stand on claimed tiles claim nothing more,
+   so the claim cannot creep across the map: outposts still take whole
+   regions. Where two humans reach the same wild tile, the older building wins. */
 export function refreshClaims() {
     claim.fill(0)
     for (const b of GV.S.b) {
-        if (b.o !== 0 || b.dead) {
+        if (!isHuman(b.o) || b.dead) {
             continue
         }
-        if (GV.regs[reg[b.x + b.y * N]].owner !== 0) {
+        if (GV.regs[reg[b.x + b.y * N]].owner !== b.o) {
             continue
         }
         const r = claimRadius(b)
@@ -200,8 +204,9 @@ export function refreshClaims() {
                     continue
                 }
                 const rg = GV.regs[reg[x + y * N]]
-                if (rg.owner === -1 && knows(soleHuman(), rg.id)) {
-                    claim[x + y * N] = 1
+                const i = x + y * N
+                if (rg.owner === -1 && !claim[i] && knows(b.o, rg.id)) {
+                    claim[i] = b.o + 1
                 }
             }
         }
@@ -233,11 +238,13 @@ export const POI = {
         info: 'Claim this land and four settlers join you, with room for three more.',
     },
 }
-export const ownedCount = () =>
-    GV.regs.reduce((n?, rg?) => n + (rg.owner === 0 ? 1 : 0), 0)
-export function costOf(t?) {
+/** The number of regions owner o holds. */
+export const ownedCount = (o: number) =>
+    GV.regs.reduce((n?, rg?) => n + (rg.owner === o ? 1 : 0), 0)
+/** What building t costs player o. An outpost costs more for each region held. */
+export function costOf(t: string, o: number) {
     if (t === 'outpost') {
-        return { wood: 40, stone: 20, gold: 25 * ownedCount() }
+        return { wood: 40, stone: 20, gold: 25 * ownedCount(o) }
     }
     return DEF[t].cost
 }

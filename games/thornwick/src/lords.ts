@@ -25,6 +25,7 @@ import {
     isHomeKeep,
     isHomeReg,
     isHuman,
+    isLord,
     me,
     ownKeep,
     player,
@@ -43,7 +44,7 @@ import {
     isNight,
     kMul,
     knows,
-    ownedT,
+    landOwner,
     rebuildProps,
     reg,
     rivById,
@@ -510,7 +511,7 @@ export function countRivals() {
         }
     }
     for (const rg of GV.regs) {
-        if (rg.owner > 0 && rg.owner < 9) {
+        if (isLord(rg.owner)) {
             const rv = rivById(rg.owner)
             if (rv) {
                 rv.ng++
@@ -525,9 +526,9 @@ export const keepOf = (id?) =>
     isHuman(id) ? ownKeep(id) : (rivById(id) || {}).keepB
 /* A rough measure of strength, used by the lords to pick fights. */
 export function power(id?) {
-    if (id === 0) {
+    if (isHuman(id)) {
         const land = GV.regs.reduce(
-            (n?, rg?) => n + (rg.owner === 0 ? 1 : 0),
+            (n?, rg?) => n + (rg.owner === id ? 1 : 0),
             0
         )
         return land + GV.S.sold.length / 5 + ownKeep(id).lvl + pop() / 15
@@ -1013,7 +1014,7 @@ export function rivalFall(rv?, by?) {
     }
     for (const k in GV.S.rconq) {
         if (GV.S.rconq[k] === rv.id) {
-            GV.S.conq[k] = 1
+            player(soleHuman()).conq[k] = 1
             delete GV.S.rconq[k]
         }
     }
@@ -1034,7 +1035,7 @@ export function rivalFall(rv?, by?) {
             b.auto = true
         }
     }
-    GV.S.conq[rv.r] = 1
+    player(soleHuman()).conq[rv.r] = 1
     player(soleHuman()).taken++
     GV.chron?.('The keep of ' + rv.name + ' fell to Thornwick.')
     const g = 120 * rv.tier
@@ -1075,7 +1076,7 @@ export function rivalsTick(dt?) {
                 GV.regs.some(
                     (rg?) =>
                         rg.owner === rv.id &&
-                        rg.adj.some((a?) => GV.regs[a].owner === 0)
+                        rg.adj.some((a?) => isHuman(GV.regs[a].owner))
                 ))
         ) {
             rv.awake = true
@@ -1921,7 +1922,7 @@ export function scoutRide(e?, dt?) {
     }
     if ((e.landT = (e.landT || 0) - dt) <= 0) {
         e.landT = 1
-        if (!e.inLand && ownedT(clampN(e.x), clampN(e.y))) {
+        if (!e.inLand && isHuman(landOwner(clampN(e.x), clampN(e.y)))) {
             e.inLand = true
             attackPing(e)
         }
@@ -2002,7 +2003,7 @@ export function eUpdate(e?, dt?) {
         here = bmap[cx + cy * N]
     if ((e.landT = (e.landT || 0) - dt) <= 0) {
         e.landT = 1
-        if (!e.inLand && ownedT(cx, cy)) {
+        if (!e.inLand && isHuman(landOwner(cx, cy))) {
             e.inLand = true
             attackPing(e)
         }

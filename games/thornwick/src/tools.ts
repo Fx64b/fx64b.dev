@@ -160,8 +160,8 @@ export function rowEnd() {
     let n = 0
     for (const [x, y] of plan) {
         if (
-            !placeErr(r.t, x, y) &&
-            afford(soleHuman(), costOf(r.t)) &&
+            !placeErr(r.t, x, y, soleHuman()) &&
+            afford(soleHuman(), costOf(r.t, soleHuman())) &&
             tryPlace(r.t, x, y, false)
         ) {
             n++
@@ -276,8 +276,8 @@ export function placeTool(t?, x?, y?) {
             continue
         }
         if (
-            !placeErr(pt, x + dx, y + dy) &&
-            afford(soleHuman(), costOf(pt)) &&
+            !placeErr(pt, x + dx, y + dy, soleHuman()) &&
+            afford(soleHuman(), costOf(pt, soleHuman())) &&
             tryPlace(pt, x + dx, y + dy, false)
         ) {
             n++
@@ -380,7 +380,7 @@ export function drawToolGhost(c?, ghostT?) {
                 y,
                 !lockT(pt) &&
                     ((old && old.o === 0 && old.t === pt) ||
-                        !placeErr(pt, x, y))
+                        !placeErr(pt, x, y, soleHuman()))
             )
         }
         return true
@@ -395,9 +395,9 @@ export function drawToolGhost(c?, ghostT?) {
     }
     let money = { ...me().res }
     for (const [x, y] of plan) {
-        const cost = costOf(r.t),
+        const cost = costOf(r.t, soleHuman()),
             rich = Object.entries<any>(cost).every(([k, n]) => money[k] >= n),
-            ok = !placeErr(r.t, x, y) && rich
+            ok = !placeErr(r.t, x, y, soleHuman()) && rich
         if (ok) {
             money = { ...money }
             for (const [k, n] of Object.entries<any>(cost)) {

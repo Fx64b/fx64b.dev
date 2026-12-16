@@ -220,7 +220,7 @@ export const EVENTS = {
             return null
         }
         for (let i = 0; i < 3; i++) {
-            spawnVillager(false)
+            spawnVillager(soleHuman(), false)
         }
         note(
             'A family of settlers has heard of Thornwick and joins the village.'

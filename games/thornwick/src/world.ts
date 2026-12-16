@@ -16,7 +16,7 @@ import { buildVeil, staleGround } from './ground'
 import { compass, note } from './helpers'
 import { endScreen, rivalExpand, rivalPlan, rivalStep } from './lords'
 import { hsh, mulberry, vnoise } from './noise'
-import { isHomeKeep, isHomeReg, me, ownKeep } from './player'
+import { isHomeKeep, isHomeReg, isLord, me, ownKeep } from './player'
 import {
     addB,
     anyKnows,
@@ -730,7 +730,7 @@ export function worldTick(dt?) {
         // The lords push the edge back too, but more slowly.
         if (S.gcd <= 0) {
             const edge = GV.regs.filter(
-                (rg?) => rg.gen && rg.owner > 0 && rg.owner < 9 && atEdge(rg)
+                (rg?) => rg.gen && isLord(rg.owner) && atEdge(rg)
             )
             if (edge.length) {
                 const rg = edge[(hsh(S.wo.length, 7, S.seed) * edge.length) | 0]

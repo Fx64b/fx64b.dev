@@ -14,7 +14,7 @@ import { door, frontTile, search, terrCost, trace } from './path'
 import { follow, goTo } from './people'
 import { type Player, player, resOf, soleHuman } from './player'
 import { rnd } from './rng'
-import { bmap, knows, regAt, rivById, terrain } from './state'
+import { bmap, knows, regAt, rivById, rocksOf, terrain, treesOf } from './state'
 import { GV } from './vars'
 import { harvestMul } from './weather'
 
@@ -56,10 +56,14 @@ function clearSite(x?, y?, t?) {
     const other = (p?) => p[0] !== x || p[1] !== y
     if (t === 1) {
         GV.trees = GV.trees.filter(other)
-        GV.myTrees = GV.myTrees.filter(other)
+        for (const o in GV.myTrees) {
+            GV.myTrees[o] = GV.myTrees[o].filter(other)
+        }
     } else {
         GV.rocks = GV.rocks.filter(other)
-        GV.myRocks = GV.myRocks.filter(other)
+        for (const o in GV.myRocks) {
+            GV.myRocks[o] = GV.myRocks[o].filter(other)
+        }
     }
     GV.props = GV.props.filter((p?) => p.x !== x || p.y !== y)
     // Only water and roads blend into the tiles next door, so one repaint will do.
@@ -80,7 +84,7 @@ export function harvest(x?, y?, n?) {
     delete GV.S.amt[i]
     clearSite(x, y, t)
     puff(x, y, 5, t === 1 ? '#6c9a4a' : '#b5b4aa')
-    const few = t === 1 ? GV.myTrees.length : GV.myRocks.length,
+    const few = (t === 1 ? treesOf : rocksOf)(soleHuman()).length,
         user = GV.S.b.some(
             (b?) => b.o === 0 && b.t === (t === 1 ? 'lumber' : 'quarry')
         )

@@ -4,7 +4,7 @@ import { groundTileChanged } from './ground'
 import { computeBailey } from './land'
 import { hsh } from './noise'
 import { isHomeKeep, player, soleHuman } from './player'
-import { bmap, flow, inMap, pathMap, terrain } from './state'
+import { bmap, flow, inMap, pathMap, rocksOf, terrain, treesOf } from './state'
 import { GV } from './vars'
 
 export const dist = new Float32Array(NN),
@@ -387,7 +387,11 @@ export function recomputePaths(skipDraw?) {
         }
         mark(frontTile(b), hub)
         const list =
-            b.t === 'lumber' ? GV.myTrees : b.t === 'quarry' ? GV.myRocks : null
+            b.t === 'lumber'
+                ? treesOf(b.o)
+                : b.t === 'quarry'
+                  ? rocksOf(b.o)
+                  : null
         if (list && list.length) {
             let best = null,
                 bd = 1e9

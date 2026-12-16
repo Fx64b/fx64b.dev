@@ -37,7 +37,7 @@ import { moodBonus } from './livingworld'
 import { power } from './lords'
 import { player, resOf } from './player'
 import { chronicleHTML } from './realm'
-import { rivById } from './state'
+import { rivById, rocksOf, treesOf } from './state'
 import { costHTML, fmtTime, hud } from './ui'
 import { GV } from './vars'
 
@@ -336,7 +336,7 @@ export function ecoHowMore(b?, P?, now?) {
         case 'lumber':
         case 'quarry': {
             const tree = b.t === 'lumber',
-                sites = tree ? GV.myTrees : GV.myRocks
+                sites = tree ? treesOf(b.o) : rocksOf(b.o)
             let n = 0
             for (const p of sites) {
                 n += siteLeft(p[0], p[1])
@@ -455,7 +455,7 @@ function stanceOf(rv?) {
 }
 function overHTML() {
     const S = GV.S,
-        land = GV.regs.filter((rg?) => rg.owner === 0).length,
+        land = GV.regs.filter((rg?) => rg.owner === GV.me).length,
         sold = S.sold.filter((s?) => s.kind !== 'scout').length
     let h =
         '<table class="tbl"><thead><tr><th>Lord</th><th>Regions</th><th>Strength</th><th>Standing</th></tr></thead><tbody>'

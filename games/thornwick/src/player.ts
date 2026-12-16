@@ -72,6 +72,9 @@ export type Player = {
     /** The regions this player has found (region id -> 1). The simulation
      *  asks knows() in state.ts; rg.disc is only the fog of the viewer. */
     disc: Record<number, number>
+    /** Regions won from rival lords (region id -> 1). land.ts refreshOwn
+     *  gives them to this player while no one else holds them. */
+    conq: Record<number, number>
     /** Timers of the economy tick. */
     ecoT: {
         need: number
@@ -122,6 +125,7 @@ export function newPlayer(
         marks: {},
         chron: [],
         disc: {},
+        conq: {},
     }
 }
 

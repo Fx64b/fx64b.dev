@@ -210,8 +210,16 @@ Limits:
    keep (`GV.keep` is now the cache `GV.keeps[o]`, read with `ownKeep(o)`;
    `isHomeKeep(b)` tells a human's keep), and the place of the keep
    (`player(o).kx`, `.ky`, `.home`; the constants are now `MIDX`, `MIDY`,
-   `MIDREG` and only world generation and the first placement use them). Next:
-   the land (`conq`, owner 0 in `ownedT()` and `mine()`).
+   `MIDREG` and only world generation and the first placement use them), and
+   the land (`GV.S.conq` is now `player(o).conq`; `ownedT(o, x, y)` and
+   `landOwner(x, y)` in `state.ts`; a claimed wild tile holds the owner id + 1
+   in `claim`; the trees and rocks on a player's land are `treesOf(o)` and
+   `rocksOf(o)`, and the bonus of the standing stones is `blessOf(o)`; `costOf`
+   and `placeErr` take the player). Next: the buildings of the village
+   (`b.o === 0` in the village ticks become the owner of the building), then
+   the sides in combat and on paths (`b.o !== 0` means "not the human", which
+   becomes `hostile(a, b)` in phase 2), then the UI and render sites, which
+   use the viewer `GV.me`.
    The fall of a keep still ends the game (`damageB`); what it does with two
    humans depends on the victory rule, which is not decided.
    Phase 2 adds the second human.
@@ -225,7 +233,12 @@ Limits:
 4. Snapshot and load, for desync repair and reconnect. A snapshot must also
    carry, or rebuild on all peers at the same tick, the simulation state
    outside `GV.S`: the cooldowns in `GV`, the dirty flags, `GV.curSeason`, and
-   the banner flow cache in `army.ts`, and the caches of each player's keep and
-   captain (`GV.keeps`, `GV.caps`).
+   the banner flow cache in `army.ts`, the caches of each player's keep and
+   captain (`GV.keeps`, `GV.caps`), and the caches of the land: `claim`, the
+   trees and rocks of each player (`GV.myTrees`, `GV.myRocks`) and the bonus of
+   the standing stones (`GV.bless`). `refreshOwn()` rebuilds the land caches.
 5. The relay in Go on Fly: rooms with a 6-character code, public and private
    rooms, the turn clock, and hash checks.
+   The relay is a folder of its own, with its own `fly.toml` and `Dockerfile`,
+   so that it can be imported into Fly.io as it is. When it is ready, the
+   owner gets the full Fly.io config and the steps to deploy it.

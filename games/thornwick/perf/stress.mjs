@@ -85,7 +85,7 @@ const made = await page.evaluate(
         R.gold = R.wood = R.stone = R.food = 1e6
         for (const rg of GV.regs) {
             if (Math.hypot(rg.sx - KX, rg.sy - KY) < 60 && rg.owner === -1) {
-                S.conq[rg.id] = 1
+                ;(S.pl ? S.pl[0] : S).conq[rg.id] = 1
             }
             ;(S.pl ? S.pl[0] : S).disc[rg.id] = 1
         }
@@ -141,7 +141,9 @@ const made = await page.evaluate(
             }
         }
         for (let i = 0; i < 400; i++) {
-            T.spawnVillager(false)
+            T.spawnVillager.length > 1
+                ? T.spawnVillager(0, false)
+                : T.spawnVillager(false)
         }
         const kinds =
             'sword sword pike archer archer knight shield xbow pram pcat eng'.split(

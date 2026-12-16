@@ -87,7 +87,8 @@ export function chronTick() {
             chron(m + ' people now lived in Thornwick.')
         }
     }
-    const lands = GV.regs.reduce((n, rg) => n + (rg.owner === 0 ? 1 : 0), 0)
+    const o = soleHuman(),
+        lands = GV.regs.reduce((n, rg) => n + (rg.owner === o ? 1 : 0), 0)
     for (const m of LAND_MARKS) {
         if (lands >= m && !marks['l' + m]) {
             marks['l' + m] = 1
@@ -105,7 +106,7 @@ export function renown() {
     }
     const P = me(),
         deeds = Object.keys(P.deeds).length,
-        lands = GV.regs.reduce((n, rg) => n + (rg.owner === 0 ? 1 : 0), 0),
+        lands = GV.regs.reduce((n, rg) => n + (rg.owner === P.id ? 1 : 0), 0),
         cath = S.b.find((b) => b.o === 0 && b.t === 'cathedral' && !b.dead),
         raw =
             20 * deeds +

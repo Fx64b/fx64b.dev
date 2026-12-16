@@ -304,7 +304,9 @@ function installScript(T, log, scenario) {
                 }
             }
             for (let i = 0; i < 80; i++) {
-                T.spawnVillager(false)
+                T.spawnVillager.length > 1
+                    ? T.spawnVillager(0, false)
+                    : T.spawnVillager(false)
             }
             const kinds =
                 'sword sword pike archer archer knight shield xbow pram pcat eng'.split(

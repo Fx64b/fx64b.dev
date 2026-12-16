@@ -48,25 +48,28 @@ import {
     pathMap,
     regAt,
     rivById,
+    rocksOf,
     season,
     terrain,
     tileI,
+    treesOf,
 } from './state'
 import { GV } from './vars'
 import { moveMul, rangeMul } from './weather'
 import { hunterUpdate } from './wildlife'
 
-export function spawnVillager(nearKeep?) {
+/** A new villager of human o, near their keep. */
+export function spawnVillager(o: number, nearKeep: boolean) {
     const [x, y] = freeNear(
-        player(soleHuman()).kx + 0.5,
-        player(soleHuman()).ky + 2.5,
+        player(o).kx + 0.5,
+        player(o).ky + 2.5,
         nearKeep ? 2.5 : 5.5
     )
     GV.S.vill.push({
         x,
         y,
         // The owner: the human whose village this is.
-        o: soleHuman(),
+        o,
         v: (rnd() * 5) | 0,
         role: 'idle',
         job: null,
@@ -198,7 +201,10 @@ export const costText = (cost?) =>
     Object.entries<any>(cost)
         .map(([r, n]) => amountText(r, n))
         .join(' and ')
-GV.blessMul = 1
+/* The damage factor of each human's standing stones (land.ts refreshOwn sets
+   it): owner id -> factor. A cache of the simulation, like treesOf() in state.ts. */
+GV.bless = {}
+export const blessOf = (o: number) => GV.bless[o] || 1
 export function addSoldier(home?, x?, y?, kind?) {
     kind = kind || (DEF[home.t].units || ['sword'])[0]
     const U = UNITS[kind],
@@ -278,7 +284,7 @@ export function sDmg(s?, tgt?) {
     if (tgt && ARMOURED[tgt.type] && U.ranged && !U.siege) {
         d *= U.pierce ? 1.6 : 0.7
     }
-    return d * GV.blessMul
+    return d * blessOf(s.o)
 }
 export const sSpeed = (s?, f?) =>
     UNITS[s.kind].sp * (f || 1) * (player(s.o).cry > 0 ? 1.3 : 1)
@@ -582,7 +588,7 @@ export function vUpdate(u?, dt?) {
             } else {
                 const s = pickSite(
                     b,
-                    u.role === 'woodcutter' ? GV.myTrees : GV.myRocks
+                    u.role === 'woodcutter' ? treesOf(u.o) : rocksOf(u.o)
                 )
                 if (!s) {
                     u.timer = 3
@@ -901,7 +907,7 @@ export function siegeUpdate(s?, dt?) {
         }
         return
     }
-    if (!GV.S.en.length || ownedT(clampN(s.x), clampN(s.y))) {
+    if (!GV.S.en.length || ownedT(s.o, clampN(s.x), clampN(s.y))) {
         s.hp = Math.min(s.max, s.hp + 2 * dt)
     }
     idleMove(s, dt)
@@ -1025,7 +1031,7 @@ export function engUpdate(s?, dt?) {
         }
         return
     }
-    if (!GV.S.en.length || ownedT(clampN(s.x), clampN(s.y))) {
+    if (!GV.S.en.length || ownedT(s.o, clampN(s.x), clampN(s.y))) {
         s.hp = Math.min(s.max, s.hp + 2 * dt)
     }
     idleMove(s, dt)
@@ -1082,7 +1088,7 @@ export function sUpdate(s?, dt?) {
                         ? hyp(e.x - flag[0], e.y - flag[1]) < (mopR || 7)
                         : !(arch && s.post) &&
                           d < 24 &&
-                          (ownedT(clampN(e.x), clampN(e.y)) ||
+                          (ownedT(s.o, clampN(e.x), clampN(e.y)) ||
                               hyp(e.x - player(s.o).kx, e.y - player(s.o).ky) <
                                   15))
             }
@@ -1205,7 +1211,7 @@ export function sUpdate(s?, dt?) {
         return
     }
     s.run = Math.max(0, s.run - dt)
-    if (!GV.S.en.length || ownedT(clampN(s.x), clampN(s.y))) {
+    if (!GV.S.en.length || ownedT(s.o, clampN(s.x), clampN(s.y))) {
         s.hp = Math.min(s.max, s.hp + 3 * dt)
     }
     if (s.post && !flag && !s.path) {

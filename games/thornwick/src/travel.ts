@@ -9,7 +9,7 @@ import { door, frontTile, search, terrCost, trace } from './path'
 import { addSoldier, follow, goTo, goToB } from './people'
 import { me, ownKeep, player, soleHuman } from './player'
 import { rnd } from './rng'
-import { bmap, clampN, inMap, knows, ownedT, rivById, seenAt } from './state'
+import { bmap, clampN, knows, ownedT, rivById, seenAt } from './state'
 import { costHTML } from './ui'
 import { GV } from './vars'
 
@@ -168,7 +168,7 @@ function edgeSpot(away?) {
         for (let r = 6; r < 60; r++) {
             const x = clampN(player(soleHuman()).kx + 0.5 + Math.cos(a) * r),
                 y = clampN(player(soleHuman()).ky + 0.5 + Math.sin(a) * r)
-            if (!inMap(x, y) || !ownedT(x, y)) {
+            if (!ownedT(soleHuman(), x, y)) {
                 break
             }
             last = [x, y]

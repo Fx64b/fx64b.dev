@@ -120,7 +120,7 @@ function runTick(dt?) {
             (player(soleHuman()).boon === 'hands' ? 0.75 : 1) *
             growMul(soleHuman())
         if (pop() < cap() && stores() >= 20) {
-            spawnVillager(false)
+            spawnVillager(soleHuman(), false)
         }
     }
     if ((GV.S.eatCd -= dt) <= 0) {
@@ -131,7 +131,7 @@ function runTick(dt?) {
         resOf(K.o).gold +=
             Math.floor(GV.S.vill.length / 10) * (K.lvl >= 3 ? 2 : 1)
         const mines = GV.regs.reduce(
-            (n?, rg?) => n + (rg.owner === 0 && rg.poi === 'mine' ? 1 : 0),
+            (n?, rg?) => n + (rg.owner === K.o && rg.poi === 'mine' ? 1 : 0),
             0
         )
         if (mines) {

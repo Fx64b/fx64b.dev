@@ -8,7 +8,7 @@ import { hyp } from './detmath'
 import { nope, toast } from './helpers'
 import { dist, search, siegeCost } from './path'
 import { UNITS } from './people'
-import { type Player, captain, player, soleHuman } from './player'
+import { type Player, captain, isLord, player, soleHuman } from './player'
 import { regAt, rivById, tileI } from './state'
 import { GV } from './vars'
 
@@ -416,9 +416,9 @@ export function bannerPlace(b?) {
     if (b.target && b.target.o === 9) {
         return 'at the bandit camp'
     }
-    if (rg.owner > 0) {
+    if (isLord(rg.owner)) {
         const rv = rivById(rg.owner)
         return 'in the lands of ' + (rv ? rv.name : 'a rival lord')
     }
-    return rg.owner === 0 ? 'on your land' : 'in the wild lands'
+    return rg.owner === GV.me ? 'on your land' : 'in the wild lands'
 }

@@ -16,7 +16,7 @@ import {
 } from './helpers'
 import { costOf } from './land'
 import { removeB, setTerr } from './lords'
-import { isHomeKeep, me, ownKeep, resOf, soleHuman } from './player'
+import { isHomeKeep, isLord, me, ownKeep, resOf, soleHuman } from './player'
 import {
     addB,
     baseTerr,
@@ -54,7 +54,8 @@ export function rockyAt(x?, y?) {
     }
     return false
 }
-export function placeErr(t?, x?, y?) {
+/** Why player o cannot raise building t at x, y, or '' when they can. */
+export function placeErr(t: string, x: number, y: number, o: number) {
     const ue = gwPlaceErr(t)
     if (ue) {
         return ue
@@ -71,14 +72,14 @@ export function placeErr(t?, x?, y?) {
             const k = X + Y * N,
                 tr = terrain[k],
                 rg = GV.regs[reg[k]]
-            if (!knows(soleHuman(), rg.id)) {
+            if (!knows(o, rg.id)) {
                 return 'That land is unknown. Claim the regions next to it first.'
             }
             if (t === 'outpost') {
-                if (rg.owner === 0) {
+                if (rg.owner === o) {
                     return 'This land is already yours. Raise outposts on the dim land past your border.'
                 }
-                if (rg.owner > 0) {
+                if (isLord(rg.owner)) {
                     return (
                         'That land belongs to ' +
                         rivById(rg.owner).name +
@@ -88,7 +89,7 @@ export function placeErr(t?, x?, y?) {
                 let nearOwn = false
                 for (let b = -3; b <= 3 && !nearOwn; b++) {
                     for (let a = -3; a <= 3; a++) {
-                        if (ownedT(X + a, Y + b)) {
+                        if (ownedT(o, X + a, Y + b)) {
                             nearOwn = true
                             break
                         }
@@ -97,8 +98,8 @@ export function placeErr(t?, x?, y?) {
                 if (!nearOwn) {
                     return 'Too far from home. Raise the outpost within 3 tiles of your border.'
                 }
-            } else if (!ownedT(X, Y)) {
-                return rg.owner > 0
+            } else if (!ownedT(o, X, Y)) {
+                return isLord(rg.owner)
                     ? 'That land belongs to ' + rivById(rg.owner).name + '.'
                     : 'That land is not yours yet. Raise an outpost there to claim it.'
             }
@@ -159,7 +160,13 @@ export function removeAt(x?, y?, loud?) {
         demolish(b)
         return true
     }
-    if (x < 1 || y < 1 || x > N - 2 || y > N - 2 || !ownedT(x, y)) {
+    if (
+        x < 1 ||
+        y < 1 ||
+        x > N - 2 ||
+        y > N - 2 ||
+        !ownedT(soleHuman(), x, y)
+    ) {
         return false
     }
     if (terrain[i] === 1) {
@@ -212,7 +219,7 @@ export function tryPlace(t?, x?, y?, loud?) {
         }
         const rg = regAt(x, y)
         note(
-            rg.owner > 0
+            isLord(rg.owner)
                 ? 'Banner ' +
                       bn.id +
                       ' flies in the lands of ' +
@@ -236,14 +243,14 @@ export function tryPlace(t?, x?, y?, loud?) {
         }
         return false
     }
-    const err = placeErr(t, x, y)
+    const err = placeErr(t, x, y, soleHuman())
     if (err) {
         if (loud) {
             nope(err)
         }
         return false
     }
-    const cost = costOf(t)
+    const cost = costOf(t, soleHuman())
     if (!afford(soleHuman(), cost)) {
         const r = Object.keys(cost).find(
             (r?) => resOf(soleHuman())[r] < cost[r]

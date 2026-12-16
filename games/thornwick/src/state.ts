@@ -64,8 +64,6 @@ GV.regs = []
 GV.rivSpots = []
 GV.trees = []
 GV.rocks = []
-GV.myTrees = []
-GV.myRocks = []
 GV.props = []
 GV.parts = []
 export const reduceMotion =
@@ -78,17 +76,19 @@ export const wx = (x?, y?) => OX + (x - y) * 16,
 export const clampN = (v?) => Math.max(0, Math.min(N - 1, Math.round(v)))
 export const tileI = (x?, y?) => clampN(x) + clampN(y) * N
 export const regAt = (x?, y?) => GV.regs[reg[tileI(x, y)]]
-/* Wild tiles that Thornwick holds because one of its buildings stands near
-   them (land.ts, refreshClaims): 1 where claimed. */
+/* Wild tiles that a human holds because one of their buildings stands near
+   them (land.ts, refreshClaims): the owner id + 1 where claimed, 0 where not. */
 export const claim = new Uint8Array(NN)
-export const ownedT = (x?, y?) => {
-    if (!inMap(x, y)) {
-        return false
-    }
+/** The owner of tile x, y: the owner of its region, or the human who claims
+    the wild tile, or -1. The tile must be on the map. */
+export const landOwner = (x: number, y: number) => {
     const i = x + y * N,
         o = GV.regs[reg[i]].owner
-    return o === 0 || (o === -1 && claim[i] === 1)
+    return o === -1 ? claim[i] - 1 : o
 }
+/** Tile x, y is on the map and belongs to owner o. */
+export const ownedT = (o: number, x: number, y: number) =>
+    inMap(x, y) && landOwner(x, y) === o
 /** The viewer can see tile x, y (the fog of war on screen). Only the UI and
     the render ask this: the simulation asks knows() for a given player. */
 export const seenAt = (x?, y?) => regAt(x, y).disc
@@ -98,7 +98,6 @@ export const knows = (o: number, id: number) => !!player(o).disc[id]
 export const knowsAt = (o: number, x?, y?) => knows(o, regAt(x, y).id)
 /** Some human player has found region id. */
 export const anyKnows = (id: number) => GV.S.pl.some((P) => !!P.disc[id])
-export const mine = (b?) => b.o === 0
 export const fcol = (o?) => (o === 9 ? 10 : GV.fcm[o] || o)
 export const season = () => ((GV.S.t / SEASONLEN) | 0) % 4
 export function nightF() {
@@ -163,9 +162,19 @@ export function rebuildProps() {
     }
     rebuildSites()
 }
+/* The trees and rocks on the land of each human (owner id -> [x, y] list).
+   A cache of the simulation: a snapshot must rebuild it (MULTIPLAYER.md). */
+GV.myTrees = {}
+GV.myRocks = {}
+export const treesOf = (o: number) => GV.myTrees[o] || []
+export const rocksOf = (o: number) => GV.myRocks[o] || []
 export function rebuildSites() {
-    GV.myTrees = GV.trees.filter((p?) => ownedT(p[0], p[1]))
-    GV.myRocks = GV.rocks.filter((p?) => ownedT(p[0], p[1]))
+    GV.myTrees = {}
+    GV.myRocks = {}
+    for (const P of GV.S.pl) {
+        GV.myTrees[P.id] = GV.trees.filter((p?) => ownedT(P.id, p[0], p[1]))
+        GV.myRocks[P.id] = GV.rocks.filter((p?) => ownedT(P.id, p[0], p[1]))
+    }
 }
 /** A new realm. The seed fixes the land and the simulation's random numbers. */
 export function blank(seed = (Math.random() * 1e9) | 0) {
@@ -187,7 +196,6 @@ export function blank(seed = (Math.random() * 1e9) | 0) {
         floats: [],
         tmod: {},
         riv: [],
-        conq: {},
         loot: {},
         evCd: 160,
         ev: null,
@@ -351,7 +359,7 @@ export function newGame(seed?: number) {
     lordCols()
     refreshOwn(true)
     for (let i = 0; i < 6; i++) {
-        spawnVillager(true)
+        spawnVillager(P.id, true)
     }
     addSoldier(
         ownKeep(soleHuman()),

@@ -9,7 +9,7 @@ import { compass, gain, nearestSold, note, puff, toast } from './helpers'
 import { setTerr, spawnEnemy } from './lords'
 import { hsh } from './noise'
 import { goTo, goToB, hitSold } from './people'
-import { me, ownKeep, player, resOf, soleHuman } from './player'
+import { isHuman, me, ownKeep, player, resOf, soleHuman } from './player'
 import { rnd } from './rng'
 import {
     bailey,
@@ -18,7 +18,7 @@ import {
     clampN,
     inMap,
     knowsAt,
-    ownedT,
+    landOwner,
     pathMap,
     season,
     terrain,
@@ -546,15 +546,11 @@ function canGrow(x?, y?) {
     if (terrain[i] !== 0 || bmap[i] || pathMap[i] || bailey[i] > 0) {
         return false
     }
-    const own = ownedT(x, y),
+    // Trees grow more sparsely on a human's land, and never near their keep.
+    const o = landOwner(x, y),
+        own = isHuman(o),
         r = own ? 3 : 1
-    if (
-        own &&
-        hyp(
-            x - player(soleHuman()).kx - 0.5,
-            y - player(soleHuman()).ky - 0.5
-        ) < 9
-    ) {
+    if (own && hyp(x - player(o).kx - 0.5, y - player(o).ky - 0.5) < 9) {
         return false
     }
     let trees = 0
@@ -583,8 +579,9 @@ export function growTree(x?, y?) {
     setTerr(x, y, 1, false)
     resetSite(i)
     GV.trees.push([x, y])
-    if (ownedT(x, y)) {
-        GV.myTrees.push([x, y])
+    const o = landOwner(x, y)
+    if (GV.myTrees[o]) {
+        GV.myTrees[o].push([x, y])
     }
     GV.props.push({
         x,

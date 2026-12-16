@@ -3,7 +3,7 @@ import { $, FCOL, N, OX, OY } from './config'
 import { lookAt } from './input'
 import { me } from './player'
 import { Z, cam } from './render'
-import { bmap, claim, clampN, fcol, reg, seenAt, terrain } from './state'
+import { bmap, clampN, fcol, landOwner, reg, seenAt, terrain } from './state'
 import { GV } from './vars'
 import { fogHides } from './weather'
 
@@ -64,9 +64,9 @@ export function drawMini() {
             }
             const t = terrain[i],
                 b = bmap[i],
-                own = rg.owner === 0 || (rg.owner === -1 && claim[i] === 1)
+                own = landOwner(x, y) === GV.me
             if (b) {
-                if (b.o === 0) {
+                if (b.o === GV.me) {
                     set(x, y, 244, 236, 204)
                 } else {
                     const c = FCOL[fcol(b.o)]

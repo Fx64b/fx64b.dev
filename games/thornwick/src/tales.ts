@@ -29,7 +29,7 @@ export function cheer(amt?, secs?) {
 function settlers(n?) {
     let k = 0
     for (; k < n && pop() < cap(); k++) {
-        spawnVillager(false)
+        spawnVillager(soleHuman(), false)
     }
     return k
 }
