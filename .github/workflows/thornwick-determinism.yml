@@ -93,3 +93,15 @@ jobs:
                     done
                   done
                   exit $status
+
+            # Two humans: page B views the game as the second human. What a
+            # player sees must not change the simulation.
+            - name: Same state with two humans (page B as the second)
+              if: matrix.engine == 'chromium'
+              run: |
+                  status=0
+                  for run in "--seed 1" "--scenario war --seed 7"; do
+                    echo "## $run, two humans"
+                    node games/thornwick/perf/determinism.mjs --ticks 9000 $run --humans 2 || status=1
+                  done
+                  exit $status

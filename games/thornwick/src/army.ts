@@ -8,7 +8,14 @@ import { hyp } from './detmath'
 import { nope, toast } from './helpers'
 import { dist, search, siegeCost } from './path'
 import { UNITS } from './people'
-import { type Player, captain, isLord, player, soleHuman } from './player'
+import {
+    type Player,
+    captain,
+    isHuman,
+    isLord,
+    player,
+    soleHuman,
+} from './player'
 import { regAt, rivById, tileI } from './state'
 import { GV } from './vars'
 
@@ -420,6 +427,9 @@ export function bannerPlace(b?) {
     if (isLord(rg.owner)) {
         const rv = rivById(rg.owner)
         return 'in the lands of ' + (rv ? rv.name : 'a rival lord')
+    }
+    if (isHuman(rg.owner) && rg.owner !== GV.me) {
+        return "in another player's lands"
     }
     return rg.owner === GV.me ? 'on your land' : 'in the wild lands'
 }

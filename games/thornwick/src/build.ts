@@ -32,6 +32,7 @@ import {
     inMap,
     knows,
     knowsAt,
+    landOwner,
     ownedT,
     reg,
     regAt,
@@ -94,6 +95,9 @@ export function placeErr(t: string, x: number, y: number, o: number) {
                         '. Take their keep to win it.'
                     )
                 }
+                if (isHuman(rg.owner)) {
+                    return 'That land belongs to another player.'
+                }
                 let nearOwn = false
                 for (let b = -3; b <= 3 && !nearOwn; b++) {
                     for (let a = -3; a <= 3; a++) {
@@ -109,7 +113,9 @@ export function placeErr(t: string, x: number, y: number, o: number) {
             } else if (!ownedT(o, X, Y)) {
                 return isLord(rg.owner)
                     ? 'That land belongs to ' + rivById(rg.owner).name + '.'
-                    : 'That land is not yours yet. Raise an outpost there to claim it.'
+                    : isHuman(landOwner(X, Y))
+                      ? 'That land belongs to another player.'
+                      : 'That land is not yours yet. Raise an outpost there to claim it.'
             }
             if (bmap[k]) {
                 const ob = bmap[k]
@@ -233,7 +239,11 @@ export function tryPlace(t?, x?, y?, loud?) {
                       ' flies in the lands of ' +
                       rivById(rg.owner).name +
                       '. Its squad marches.'
-                : 'Banner ' + bn.id + ' is planted. Its squad gathers there.'
+                : isHuman(rg.owner) && rg.owner !== soleHuman()
+                  ? 'Banner ' +
+                    bn.id +
+                    " flies in another player's lands. Its squad marches."
+                  : 'Banner ' + bn.id + ' is planted. Its squad gathers there.'
         )
         return true
     }

@@ -347,8 +347,18 @@ export function newGame(seed?: number, ids?: number[]) {
     GV.parts = []
     GV.caps = {}
     GV.keeps = {}
+    // Phase 2, step 1b: a second or third human takes the keep spot of one of
+    // the first lords. Step 2 puts the humans on a ring (MULTIPLAYER.md).
+    for (const Q of GV.S.pl.slice(1)) {
+        const sp = GV.rivSpots.pop()
+        Q.kx = sp.kx
+        Q.ky = sp.ky
+        Q.home = sp.r
+    }
     const P = player(soleHuman())
-    GV.keeps[P.id] = addB('keep', P.kx, P.ky, true, P.id)
+    for (const Q of GV.S.pl) {
+        GV.keeps[Q.id] = addB('keep', Q.kx, Q.ky, true, Q.id)
+    }
     for (let k = 0; k < GV.rivSpots.length; k++) {
         const rv = makeRival(k)
         GV.S.riv.push(rv)
@@ -362,21 +372,22 @@ export function newGame(seed?: number, ids?: number[]) {
             }
         }
     }
-    P.disc[P.home] = 1
-    player(soleHuman()).disc[GV.S.riv[0].r] = 1
+    for (const Q of GV.S.pl) {
+        Q.disc[Q.home] = 1
+    }
+    P.disc[GV.S.riv[0].r] = 1
     GV.S.riv[0].atkIn = FIRST_RAID * DF().first
     GV.S.riv[0].nextFoe = P.id
     lordCols()
     refreshOwn(true)
-    for (let i = 0; i < 6; i++) {
-        spawnVillager(P.id, true)
+    for (const Q of GV.S.pl) {
+        for (let i = 0; i < 6; i++) {
+            spawnVillager(Q.id, true)
+        }
     }
-    addSoldier(
-        ownKeep(soleHuman()),
-        player(soleHuman()).kx + 0.5,
-        player(soleHuman()).ky + 2.6,
-        'captain'
-    )
+    for (const Q of GV.S.pl) {
+        addSoldier(ownKeep(Q.id), Q.kx + 0.5, Q.ky + 2.6, 'captain')
+    }
     GV.selected = null
     GV.armed = null
     GV.curSeason = -1

@@ -48,6 +48,14 @@ const GOLDEN = opt('--golden', '')
 // --human 10) must match the same golden trace: the fingerprint writes the
 // human's id as 0, so each difference is code that still means "owner 0".
 const HID = +opt('--human', 0)
+// More human players (phase 2): --humans 2 adds a second human, owner 10.
+// Page B then views the game as that human, so the test also shows that what
+// a player sees does not change the simulation. The script builds a small
+// village for the second human; the commands still act for the first.
+const HUMANS = +opt('--humans', 1)
+if (HUMANS > 1 && GOLDEN) {
+    throw new Error('the golden traces are for one human')
+}
 
 for (const e of Object.values(ENGINES)) {
     if (!['chromium', 'firefox', 'webkit'].includes(e)) {
@@ -129,7 +137,14 @@ function installScript(T, log, scenario, HID) {
         list('en', S.en, ['x', 'y', 'hp', 'fac'], ['type', 'mode'])
         list('shots', S.shots, ['x', 'y'])
         list('banners', pv('banners'), ['x', 'y', 'id'])
-        list('regs', GV.regs, ['owner', 'disc'])
+        // The fog of the first human (not rg.disc, the fog of the viewer:
+        // page B may view the game as another human).
+        const disc = pv('disc') || {}
+        list(
+            'regs',
+            GV.regs.map((rg) => ({ owner: rg.owner, disc: !!disc[rg.id] })),
+            ['owner', 'disc']
+        )
         list('riv', S.riv, ['wealth', 'tier', 'dead', 'atkIn', 'pi'])
         for (const k of ['capLvl', 'capXp', 'wave', 'cry', 'cryCd']) {
             o[k] = pv(k)
@@ -184,8 +199,10 @@ function installScript(T, log, scenario, HID) {
         300: () => placeNear('market', 7),
         400: () => placeNear('house', 6),
         500: () => {
+            // The fog of the first human, not rg.disc (the fog of the viewer).
+            const disc = pv('disc') || {}
             const rg = GV.regs.find(
-                (r) => !r.disc && r.adj.some((a) => GV.regs[a].disc)
+                (r) => !disc[r.id] && r.adj.some((a) => disc[GV.regs[a].id])
             )
             log.cover.scout = rg ? T.sendScout(rg.id) : false
         },
@@ -367,6 +384,58 @@ function installScript(T, log, scenario, HID) {
     if (scenario !== 'war' && scenario !== 'town') {
         throw new Error('unknown scenario: ' + scenario)
     }
+    /* A village for each other human, built straight for its owner (the
+       commands of the script act for the first human only). */
+    const others = GV.S.pl.slice(1)
+    if (others.length) {
+        const first = plan[1]
+        plan[1] = () => {
+            if (first) {
+                first()
+            }
+            for (const P of others) {
+                for (const k of Object.keys(P.res)) {
+                    P.res[k] = 2000
+                }
+                const types =
+                    'farm lumber quarry house house house well barracks tower farm house'.split(
+                        ' '
+                    )
+                let n = 0
+                for (let r = 4; r < 11 && n < types.length; r++) {
+                    for (let dy = -r; dy <= r && n < types.length; dy++) {
+                        for (let dx = -r; dx <= r && n < types.length; dx++) {
+                            if (
+                                Math.max(Math.abs(dx), Math.abs(dy)) !== r ||
+                                (dx + dy) % 3
+                            ) {
+                                continue
+                            }
+                            const t = types[n],
+                                x = P.kx + dx,
+                                y = P.ky + dy
+                            if (!T.placeErr(t, x, y, P.id)) {
+                                T.addB(t, x, y, true, P.id)
+                                n++
+                            }
+                        }
+                    }
+                }
+                for (let i = 0; i < 8; i++) {
+                    T.spawnVillager(P.id, false)
+                }
+                for (let i = 0; i < 6; i++) {
+                    T.addSoldier(
+                        GV.keeps[P.id],
+                        P.kx + 0.5 + (i % 3),
+                        P.ky + 3.5,
+                        i % 2 ? 'archer' : 'sword'
+                    )
+                }
+            }
+            GV.ownDirty = GV.pathsDirty = true
+        }
+    }
     GV.onTick = (tn) => {
         if (tn % log.every === 0) {
             if (log.rngOk && !log.rngOk() && !log.rngBad) {
@@ -443,6 +512,7 @@ async function run(kind, drawsFrom, drawsTo) {
             SABOTAGE,
             SCENARIO,
             HID,
+            HUMANS,
             drawsFrom,
             drawsTo,
             script,
@@ -462,7 +532,21 @@ async function run(kind, drawsFrom, drawsTo) {
             // The war scenario plays on the hardest difficulty, so the army
             // takes losses.
             GV.nextDiff = SCENARIO === 'war' ? 4 : 2
-            T.newGame(SEED, HID ? [HID] : undefined)
+            T.newGame(
+                SEED,
+                HUMANS > 1
+                    ? [HID, ...[10, 11, 12].filter((id) => id !== HID)].slice(
+                          0,
+                          HUMANS
+                      )
+                    : HID
+                      ? [HID]
+                      : undefined
+            )
+            // Page B views the game as the last human.
+            if (kind === 'B' && HUMANS > 1) {
+                GV.me = GV.S.pl[GV.S.pl.length - 1].id
+            }
             // Draws made while the realm is set up are the same on all peers.
             GV.rnOut = 0
             const log = {
@@ -537,6 +621,15 @@ async function run(kind, drawsFrom, drawsTo) {
                 soldiers: GV.S.sold.length,
                 enemies: GV.S.en.length,
                 buildings: GV.S.b.filter((b) => b.o === HID).length,
+                others: GV.S.pl.slice(1).map((P) => ({
+                    id: P.id,
+                    buildings: GV.S.b.filter((b) => b.o === P.id).length,
+                    villagers: GV.S.vill.filter((u) => u.o === P.id).length,
+                    working: GV.S.vill.filter((u) => u.o === P.id && u.job)
+                        .length,
+                    soldiers: GV.S.sold.filter((s) => s.o === P.id).length,
+                    keep: GV.keeps[P.id] && !GV.keeps[P.id].dead,
+                })),
                 hashes: log.hashes,
                 fps: log.fps,
                 cover: { ...log.cover, boon: log.pv('boon') || '' },
@@ -551,6 +644,7 @@ async function run(kind, drawsFrom, drawsTo) {
             SABOTAGE,
             SCENARIO,
             HID,
+            HUMANS,
             drawsFrom,
             drawsTo,
             script: installScript.toString(),
@@ -631,6 +725,11 @@ const info = (r) =>
     `tick ${r.tn}, ${r.rn} draws, ${r.buildings} buildings, ${r.pop} villagers, ${r.soldiers} soldiers, ${r.enemies} enemies, ${r.tech} studies done${r.study ? ', studying ' + r.study : ''}${r.over ? ', game over' : ''}`
 console.log(`A (${ENGINES.A}):`, info(A))
 console.log(`B (${ENGINES.B}):`, info(B))
+for (const Q of A.others) {
+    console.log(
+        `human ${Q.id}: ${Q.buildings} buildings, ${Q.villagers} villagers (${Q.working} at work), ${Q.soldiers} soldiers, keep ${Q.keep ? 'stands' : 'fell'}`
+    )
+}
 
 if (A.rnOut || B.rnOut) {
     console.log(

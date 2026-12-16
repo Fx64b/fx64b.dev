@@ -211,6 +211,34 @@ The owner chose these rules for the first multiplayer version:
   The AI lords keep 1 to 8 and the bandits 9, so the lords and the golden
   trace do not change.
 
+### Phase 2 progress
+
+- Step 1a (done): one human with owner id 10 gives the same golden trace as
+  owner 0. CI runs the golden traces both ways.
+- Step 1b (done): `newGame(seed, [0, 10])` starts a game with two humans.
+  Each human has a keep, 6 villagers and a captain. A second or third human
+  takes the keep spot of one of the first lords for now; step 2 moves the
+  humans onto the ring. `perf/determinism.mjs --humans 2` builds a small
+  village for the second human, and page B views the game as that human
+  (`GV.me = 10`). Both pages compute the same state for 9000 ticks in all 3
+  runs, so what a player sees does not change the simulation. The test
+  script itself read the viewer's fog (`rg.disc`) to choose a region to
+  scout; it now reads the fog of the first human. Placing on the land of
+  another human gives "That land belongs to another player."
+  What a run with two humans shows, for step 3: the first human pays the food
+  of both villages, and the population cap (`cap()`) and `pop()` count all
+  villagers against the first human. The villages are not yet separate.
+- Step 1c: combat between humans. Soldiers and towers fight only `GV.S.en`,
+  and the fall of any human keep ends the game for all. This needs the
+  victory rule (step 4) and a design for `hostile(a, b)`.
+- Step 2: the ring of start places in world generation. One human keeps the
+  keep in the middle.
+- Step 3: a village for each player: the ticks and events, `pop()`, `cap()`,
+  the food, the lords' choice of a human, and a path cost for each player.
+- Step 4: the victory rule, last keep standing.
+- Step 5: the command queue (next steps, item 3).
+- Step 6: the relay (next steps, item 5).
+
 ## Next steps
 
 1. Keep the determinism test green in Firefox and WebKit (it passes now). The
@@ -271,8 +299,8 @@ The owner chose these rules for the first multiplayer version:
    the UI.
    State that is only for the viewer (`rg.disc`, `seenAt()`, `me()`) must not
    reach the simulation or `simHash()`: each peer has a different viewer.
-   `simHash()` leaves `rg.disc` out. The fingerprint in `perf/determinism.mjs`
-   still lists `regs.disc`; change that when page B plays as the second human.
+   `simHash()` leaves `rg.disc` out, and the fingerprint in
+   `perf/determinism.mjs` reads the fog of the first human, not `rg.disc`.
 4. Snapshot and load, for desync repair and reconnect. A snapshot must also
    carry, or rebuild on all peers at the same tick, the simulation state
    outside `GV.S`: the cooldowns in `GV`, the dirty flags, `GV.curSeason`, and
