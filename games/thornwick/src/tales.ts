@@ -1,6 +1,5 @@
 /* Stories of the living world: new random events with choices that matter.
    events.ts picks them next to its own; delayed results live in S.wld.later. */
-import { KX, KY } from './config'
 import { cap, compass, flam, pop, puff, toast } from './helpers'
 import { ignite } from './lords'
 import { addSoldier, spawnVillager } from './people'
@@ -314,7 +313,10 @@ export const TALES = {
             title: 'Fire in a rival town',
             text:
                 'Smoke rises to the ' +
-                compass(rv.kx - KX, rv.ky - KY) +
+                compass(
+                    rv.kx - player(soleHuman()).kx,
+                    rv.ky - player(soleHuman()).ky
+                ) +
                 ': a fire is raging through the town of ' +
                 rv.name +
                 '.',
@@ -377,7 +379,12 @@ export function talesTick() {
             const rv = rivById(q.id)
             if (rv && !rv.dead) {
                 resOf(soleHuman()).gold += 100
-                addSoldier(ownKeep(soleHuman()), KX + 0.5, KY + 2.6, 'knight')
+                addSoldier(
+                    ownKeep(soleHuman()),
+                    player(soleHuman()).kx + 0.5,
+                    player(soleHuman()).ky + 2.6,
+                    'knight'
+                )
                 toast(
                     'Friends of the heir you sheltered send 100 gold, and a knight rides in to serve you.'
                 )
@@ -387,7 +394,12 @@ export function talesTick() {
                     'The heir you sheltered sends 150 gold as thanks, then leaves to rebuild his house.'
                 )
             }
-            puff(KX + 0.5, KY + 2, 6, '#e8c45a')
+            puff(
+                player(soleHuman()).kx + 0.5,
+                player(soleHuman()).ky + 2,
+                6,
+                '#e8c45a'
+            )
         }
     }
 }

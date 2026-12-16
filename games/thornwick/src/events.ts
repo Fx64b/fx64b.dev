@@ -1,4 +1,4 @@
-import { HOME, KX, KY, N } from './config'
+import { N } from './config'
 import { hyp } from './detmath'
 import {
     afford,
@@ -14,7 +14,14 @@ import {
 import { lookAt } from './input'
 import { ignite, setTerr } from './lords'
 import { addSoldier, spawnVillager } from './people'
-import { isHomeKeep, ownKeep, player, resOf, soleHuman } from './player'
+import {
+    isHomeKeep,
+    isHomeReg,
+    ownKeep,
+    player,
+    resOf,
+    soleHuman,
+} from './player'
 import { rnd } from './rng'
 import { addB, bmap, knows, reg, season, terrain } from './state'
 import { TALES } from './tales'
@@ -69,8 +76,8 @@ export const EVENTS = {
                         for (let i = 0; i < 3; i++) {
                             addSoldier(
                                 ownKeep(soleHuman()),
-                                KX + 0.5 + i * 0.3,
-                                KY + 2.6,
+                                player(soleHuman()).kx + 0.5 + i * 0.3,
+                                player(soleHuman()).ky + 2.6,
                                 'sword'
                             )
                         }
@@ -123,7 +130,7 @@ export const EVENTS = {
     bandits() {
         const cand = GV.regs.filter(
             (rg?) =>
-                knows(soleHuman(), rg.id) && rg.owner <= 0 && rg.id !== HOME
+                knows(soleHuman(), rg.id) && rg.owner <= 0 && !isHomeReg(rg.id)
         )
         if (!cand.length || GV.S.b.some((b?) => b.t === 'camp')) {
             return null
@@ -140,7 +147,7 @@ export const EVENTS = {
                 reg[x + y * N] !== rg.id ||
                 bmap[x + y * N] ||
                 terrain[x + y * N] >= 3 ||
-                hyp(x - KX, y - KY) < 9
+                hyp(x - player(soleHuman()).kx, y - player(soleHuman()).ky) < 9
             ) {
                 continue
             }
@@ -153,7 +160,10 @@ export const EVENTS = {
                 title: 'Bandits in the wild',
                 text:
                     'Outlaws have pitched a camp to the ' +
-                    compass(x - KX, y - KY) +
+                    compass(
+                        x - player(soleHuman()).kx,
+                        y - player(soleHuman()).ky
+                    ) +
                     '. They will raid your village until the camp is burned out.',
                 opts: [
                     {

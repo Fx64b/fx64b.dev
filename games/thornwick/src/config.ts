@@ -6,12 +6,15 @@ export const $ = (s: string): any => document.querySelector(s)
    (see world.ts). N is the largest the world can grow to. */
 export const N = 315,
     NN = N * N,
-    KX = 157,
-    KY = 157,
+    // The middle of the map, where the keep of the first human stands, and its
+    // home region. Only world generation and the first placement use these:
+    // code that means the keep of a player asks player(o).kx, .ky and .home.
+    MIDX = 157,
+    MIDY = 157,
     STEP = 1 / 30,
     GRID = 21,
     CS = N / GRID,
-    HOME = 220,
+    MIDREG = 220,
     NRIV = 8
 export const OX = N * 16,
     OY = 12,

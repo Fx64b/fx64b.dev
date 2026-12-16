@@ -1,6 +1,6 @@
 /* Travellers and the roads between realms: merchant caravans of the rival lords,
    and pilgrims, minstrels and wandering knights passing through Thornwick. */
-import { DEF, KX, KY, N } from './config'
+import { DEF, N } from './config'
 import { hyp } from './detmath'
 import { specOf } from './eco'
 import { GOOD } from './goods'
@@ -166,8 +166,8 @@ function edgeSpot(away?) {
             away === undefined ? rnd() * 6.283 : away + (rnd() - 0.5) * 1.2
         let last = null
         for (let r = 6; r < 60; r++) {
-            const x = clampN(KX + 0.5 + Math.cos(a) * r),
-                y = clampN(KY + 0.5 + Math.sin(a) * r)
+            const x = clampN(player(soleHuman()).kx + 0.5 + Math.cos(a) * r),
+                y = clampN(player(soleHuman()).ky + 0.5 + Math.sin(a) * r)
             if (!inMap(x, y) || !ownedT(x, y)) {
                 break
             }

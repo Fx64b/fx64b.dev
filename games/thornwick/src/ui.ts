@@ -25,8 +25,6 @@ import {
     KEEP_DMG,
     KEEP_POP,
     KEEP_UP,
-    KX,
-    KY,
     RES,
     SEASONS,
     TIERS,
@@ -294,7 +292,7 @@ export function arm(t?) {
     GV.hoverPick = null
     if (GV.armed) {
         if (!GV.hover) {
-            GV.hover = [KX + 1, KY + 3]
+            GV.hover = [me().kx + 1, me().ky + 3]
         }
         if (
             t !== 'remove' &&
@@ -943,7 +941,7 @@ export function inspectHTML(sel?) {
         return (
             close +
             '<h2>Unknown land</h2><p>No one from Thornwick has been there. It lies to the ' +
-            compass(rg.sx - KX, rg.sy - KY) +
+            compass(rg.sx - me().kx, rg.sy - me().ky) +
             '.</p>' +
             (going
                 ? '<p class="note">A scout is on the way.</p>'
@@ -1575,7 +1573,7 @@ export function hud() {
                 'from the ' +
                 (next.atkDir !== null && next.atkDir !== undefined
                     ? compass(Math.cos(next.atkDir), Math.sin(next.atkDir))
-                    : compass(next.kx - KX, next.ky - KY))
+                    : compass(next.kx - me().kx, next.ky - me().ky))
             soon = next.atkIn < 30
         } else if (live.some((r?) => r.truce > 0)) {
             p1 = 'Truce'

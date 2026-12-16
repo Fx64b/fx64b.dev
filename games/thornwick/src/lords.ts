@@ -1,6 +1,6 @@
 import { attackPing, firePing } from './alerts'
 import { flankMul, fleeStep, inWood, shock } from './combat'
-import { $, DEF, DF, DIFFS, HOME, KX, KY, N, WALLISH } from './config'
+import { $, DEF, DF, DIFFS, N, WALLISH } from './config'
 import { hyp } from './detmath'
 import { wallDmgMul } from './eco'
 import { rivalFortify, rivalSkill } from './fortify'
@@ -23,6 +23,7 @@ import { follow, goTo, hitSold } from './people'
 import {
     captain,
     isHomeKeep,
+    isHomeReg,
     isHuman,
     me,
     ownKeep,
@@ -58,8 +59,8 @@ import { VOID, worldDone } from './world'
 export function rivalPlan(rv?) {
     const P = [],
         a = (t?, dx?, dy?) => P.push([t, rv.kx + dx, rv.ky + dy])
-    const dxp = KX - rv.kx,
-        dyp = KY - rv.ky
+    const dxp = player(soleHuman()).kx - rv.kx,
+        dyp = player(soleHuman()).ky - rv.ky
     const side =
         Math.abs(dxp) >= Math.abs(dyp) ? (dxp > 0 ? 0 : 1) : dyp > 0 ? 2 : 3
     const gate = [
@@ -372,7 +373,7 @@ export function rivalExpand(rv?) {
     for (const rg of own) {
         for (const a of rg.adj) {
             const c = GV.regs[a]
-            if (c.owner !== -1 || c.id === HOME) {
+            if (c.owner !== -1 || isHomeReg(c.id)) {
                 continue
             }
             let sc = rnd() * 0.8 - hyp(c.sx - rv.kx, c.sy - rv.ky) / 18
@@ -388,7 +389,10 @@ export function rivalExpand(rv?) {
             if (c.poi) {
                 sc += 1
             }
-            const dp = hyp(c.sx - KX, c.sy - KY)
+            const dp = hyp(
+                c.sx - player(soleHuman()).kx,
+                c.sy - player(soleHuman()).ky
+            )
             if (dp < 24) {
                 sc -= ((24 - dp) / 6) * (P.agg < 1 ? 0.5 : 1.2)
             }
@@ -427,7 +431,7 @@ export function rivalExpand(rv?) {
                 ' claims the ' +
                 best.type +
                 ' lands to the ' +
-                compass(best.sx - KX, best.sy - KY) +
+                compass(best.sx - me().kx, best.sy - me().ky) +
                 '.'
         )
     }
@@ -696,8 +700,8 @@ export function launch(rv?, foe?) {
         ladders ? 'ladders' : '',
         cats ? 'a catapult' : '',
     ].filter(Boolean)
-    const from = compass(rv.kx - KX, rv.ky - KY),
-        hit = rv.wp ? compass(rv.wp[0] - KX, rv.wp[1] - KY) : ''
+    const from = compass(rv.kx - me().kx, rv.ky - me().ky),
+        hit = rv.wp ? compass(rv.wp[0] - me().kx, rv.wp[1] - me().ky) : ''
     // The card says who, how many and where they strike; the log keeps the rest.
     toast(
         rv.name +
@@ -748,8 +752,8 @@ export function addHero(rv?, q?, big?) {
 /* Where a host gathers before it strikes from direction a (an angle from the keep). */
 export function approachPoint(a?, rads?) {
     for (const r of rads || [16, 14, 18, 12]) {
-        const x = KX + 0.5 + Math.cos(a) * r,
-            y = KY + 0.5 + Math.sin(a) * r
+        const x = player(soleHuman()).kx + 0.5 + Math.cos(a) * r,
+            y = player(soleHuman()).ky + 0.5 + Math.sin(a) * r
         const p = freeNear(x, y, 2)
         if (
             inMap(p[0], p[1]) &&
@@ -763,7 +767,10 @@ export function approachPoint(a?, rads?) {
 }
 /* The scout's report: the side of Thornwick with the least wall, towers and soldiers. */
 export function weakSide(rv?) {
-    const base = Math.atan2(rv.ky - KY, rv.kx - KX)
+    const base = Math.atan2(
+        rv.ky - player(soleHuman()).ky,
+        rv.kx - player(soleHuman()).kx
+    )
     const shooters = GV.S.b.filter(
         (b?) => b.o === 0 && (DEF[b.t].range || b.t === 'keep')
     )
@@ -776,8 +783,8 @@ export function weakSide(rv?) {
             sa = Math.sin(a)
         let sc = Math.min(k, 8 - k) * 0.8
         for (let r = 3; r <= 15; r++) {
-            const x = clampN(KX + 0.5 + ca * r),
-                y = clampN(KY + 0.5 + sa * r),
+            const x = clampN(player(soleHuman()).kx + 0.5 + ca * r),
+                y = clampN(player(soleHuman()).ky + 0.5 + sa * r),
                 b = bmap[x + y * N]
             if (b && b.o === 0 && blocks(b)) {
                 sc += b.hp / 60
@@ -787,8 +794,8 @@ export function weakSide(rv?) {
             }
         }
         for (const r of [7, 11]) {
-            const px = KX + 0.5 + ca * r,
-                py = KY + 0.5 + sa * r
+            const px = player(soleHuman()).kx + 0.5 + ca * r,
+                py = player(soleHuman()).ky + 0.5 + sa * r
             for (const t of shooters) {
                 const d = DEF[t.t],
                     rg = t.t === 'keep' ? 4.5 : d.range
@@ -1158,7 +1165,10 @@ export function rivalsTick(dt?) {
             !rv.keepB.dead
         ) {
             rv.scoutOut = true
-            const a = Math.atan2(rv.ky - KY, rv.kx - KX),
+            const a = Math.atan2(
+                    rv.ky - player(soleHuman()).ky,
+                    rv.kx - player(soleHuman()).kx
+                ),
                 goal = approachPoint(a, [11, 13, 9]),
                 m = muster(rv, 0),
                 p = freeNear(m[0], m[1], 2)
@@ -1547,7 +1557,9 @@ export function flowNext(cx?, cy?) {
             opts.push([nx, ny])
         }
     }
-    return opts.length ? opts[(rnd() * opts.length) | 0] : [KX, KY]
+    return opts.length
+        ? opts[(rnd() * opts.length) | 0]
+        : [player(soleHuman()).kx, player(soleHuman()).ky]
 }
 /* Units of other lords that march on lord `fac`, or that lord's own units when marching on it. */
 export function warFoes(fac?, x?, y?, maxD?) {

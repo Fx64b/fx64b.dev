@@ -3,7 +3,7 @@
    windmills, chapels and the like while placing them. */
 import { placeErr, tryPlace } from './build'
 import { highAt } from './combat'
-import { $, DEF, KX, KY, WALLISH } from './config'
+import { $, DEF, WALLISH } from './config'
 import { hyp } from './detmath'
 import { CHAPEL_R, reachBonus } from './eco'
 import { afford, toast } from './helpers'
@@ -237,7 +237,7 @@ export function armTool(t?) {
     GV.armed = GV.armed === t && t === 'ring' ? null : t
     GV.selected = null
     GV.hoverPick = null
-    GV.hover = GV.armed ? GV.hover || [KX + 1, KY + 3] : null
+    GV.hover = GV.armed ? GV.hover || [me().kx + 1, me().ky + 3] : null
     setCursor()
     hud()
 }

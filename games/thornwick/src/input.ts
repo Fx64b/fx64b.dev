@@ -1,5 +1,5 @@
 import { placeErr, tryPlace } from './build'
-import { $, DEF, KX, KY, N, OX, OY, PAINT, cv } from './config'
+import { $, DEF, N, OX, OY, PAINT, cv } from './config'
 import { livingPick } from './livingworld'
 import { UNITS } from './people'
 import { me } from './player'
@@ -39,8 +39,11 @@ export function centreCam() {
     const small = GV.W < 720
     GV.K = Math.max(1, Math.round((small ? 1.5 : 2) * GV.DPR))
     const z = Z()
-    cam.x = (small ? GV.W / 2 : (GV.W - 252) / 2) - wx(KX + 0.5, KY + 0.5) * z
-    cam.y = (GV.H + (small ? -70 : 40)) / 2 - wy(KX + 0.5, KY + 0.5) * z
+    cam.x =
+        (small ? GV.W / 2 : (GV.W - 252) / 2) -
+        wx(me().kx + 0.5, me().ky + 0.5) * z
+    cam.y =
+        (GV.H + (small ? -70 : 40)) / 2 - wy(me().kx + 0.5, me().ky + 0.5) * z
 }
 export function setZoom(px?, py?, nk?) {
     nk = Math.max(
@@ -472,7 +475,7 @@ cv.addEventListener('keydown', (e?) => {
         ArrowRight: [1, 0],
     }[e.key]
     if (mv && GV.armed) {
-        GV.hover = GV.hover || [KX + 1, KY + 3]
+        GV.hover = GV.hover || [me().kx + 1, me().ky + 3]
         GV.hover = [
             Math.max(1, Math.min(N - 2, GV.hover[0] + mv[0])),
             Math.max(1, Math.min(N - 2, GV.hover[1] + mv[1])),

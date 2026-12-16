@@ -1,9 +1,9 @@
-import { DEF, KX, KY, N, NN } from './config'
+import { DEF, N, NN } from './config'
 import { hyp } from './detmath'
 import { groundTileChanged } from './ground'
 import { computeBailey } from './land'
 import { hsh } from './noise'
-import { isHomeKeep } from './player'
+import { isHomeKeep, player, soleHuman } from './player'
 import { bmap, flow, inMap, pathMap, terrain } from './state'
 import { GV } from './vars'
 
@@ -367,7 +367,7 @@ export function recomputePaths(skipDraw?) {
     GV.pathsDirty = false
     const old = pathMap.slice()
     pathMap.fill(0)
-    const hub = KX + (KY + 2) * N
+    const hub = player(soleHuman()).kx + (player(soleHuman()).ky + 2) * N
     const mark = (s?, t?) => {
         if (!search([s], t, planCost)) {
             return
@@ -437,10 +437,10 @@ export function computeFlow() {
     GV.flowDirty = false
     search(
         [
-            KX + KY * N,
-            KX + 1 + KY * N,
-            KX + (KY + 1) * N,
-            KX + 1 + (KY + 1) * N,
+            player(soleHuman()).kx + player(soleHuman()).ky * N,
+            player(soleHuman()).kx + 1 + player(soleHuman()).ky * N,
+            player(soleHuman()).kx + (player(soleHuman()).ky + 1) * N,
+            player(soleHuman()).kx + 1 + (player(soleHuman()).ky + 1) * N,
         ],
         -1,
         enemyCost,

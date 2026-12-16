@@ -208,8 +208,10 @@ Limits:
    the banners (a soldier's `sq` names a banner of its own owner), and the
    deeds, the chronicle, the attacks beaten back and the keeps taken, and the
    keep (`GV.keep` is now the cache `GV.keeps[o]`, read with `ownKeep(o)`;
-   `isHomeKeep(b)` tells a human's keep). Next: the place of the keep (`KX`,
-   `KY`, `HOME`), and the land (`conq`, owner 0 in `ownedT()` and `mine()`).
+   `isHomeKeep(b)` tells a human's keep), and the place of the keep
+   (`player(o).kx`, `.ky`, `.home`; the constants are now `MIDX`, `MIDY`,
+   `MIDREG` and only world generation and the first placement use them). Next:
+   the land (`conq`, owner 0 in `ownedT()` and `mine()`).
    The fall of a keep still ends the game (`damageB`); what it does with two
    humans depends on the victory rule, which is not decided.
    Phase 2 adds the second human.

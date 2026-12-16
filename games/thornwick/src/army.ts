@@ -3,7 +3,7 @@
  * by themselves (by the size of the fight at each banner and by distance), unless
  * the player sets a squad size. Soldiers in no squad guard home.
  */
-import { KX, KY, WALLISH } from './config'
+import { WALLISH } from './config'
 import { hyp } from './detmath'
 import { nope, toast } from './helpers'
 import { dist, search, siegeCost } from './path'
@@ -133,8 +133,8 @@ export function sizeUp(b?) {
     }
     b.target = near
     // The squad faces the enemy, or the castle, or away from home.
-    let dx = b.x - (KX + 0.5),
-        dy = b.y - (KY + 0.5)
+    let dx = b.x - (player(soleHuman()).kx + 0.5),
+        dy = b.y - (player(soleHuman()).ky + 0.5)
     if (fw > 0) {
         dx = fx / fw - b.x
         dy = fy / fw - b.y

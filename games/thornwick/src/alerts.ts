@@ -3,9 +3,10 @@
  * villagers, empty workplaces, fires and attacks; a log that keeps every message
  * with the time it came; and pings on the small map where trouble starts.
  */
-import { $, DAYLEN, DEF, KX, KY, SEASONLEN, SEASONS } from './config'
+import { $, DAYLEN, DEF, SEASONLEN, SEASONS } from './config'
 import { toast } from './helpers'
 import { lookAt } from './input'
+import { me } from './player'
 import { rivById } from './state'
 import { hud } from './ui'
 import { GV } from './vars'
@@ -155,7 +156,8 @@ function attackSpots() {
     }
     out.sort(
         (a?, b?) =>
-            Math.hypot(a.x - KX, a.y - KY) - Math.hypot(b.x - KX, b.y - KY)
+            Math.hypot(a.x - me().kx, a.y - me().ky) -
+            Math.hypot(b.x - me().kx, b.y - me().ky)
     )
     if (!out.length) {
         for (const p of GV.atkPings) {

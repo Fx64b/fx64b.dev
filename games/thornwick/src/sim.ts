@@ -1,6 +1,6 @@
 import { assignSquads, nearOwnBanner } from './army'
 import { buildGrid, highAt, inWood, moraleTick } from './combat'
-import { DEF, KEEP_DMG, KX, KY } from './config'
+import { DEF, KEEP_DMG } from './config'
 import { checkDeeds } from './deeds'
 import { hyp } from './detmath'
 import {
@@ -41,7 +41,7 @@ import {
     train,
     vUpdate,
 } from './people'
-import { captain, ownKeep, player, resOf, soleHuman } from './player'
+import { captain, me, ownKeep, player, resOf, soleHuman } from './player'
 import { chronTick } from './realm'
 import { rnd } from './rng'
 import { bAt, clampN, isNight, knows, regAt, season, wx, wy } from './state'
@@ -135,7 +135,13 @@ function runTick(dt?) {
             0
         )
         if (mines) {
-            gain(K.o, 'gold', 4 * mines, KX + 0.5, KY + 0.5)
+            gain(
+                K.o,
+                'gold',
+                4 * mines,
+                player(K.o).kx + 0.5,
+                player(K.o).ky + 0.5
+            )
         }
         if (eat(need)) {
             GV.S.hungry = 0
@@ -182,7 +188,7 @@ function runTick(dt?) {
         P.burnT = Math.max(0, P.burnT - dt)
         P.burnCd = Math.max(0, P.burnCd - dt)
         if (!captain(P.id) && P.capDown > 0 && (P.capDown -= dt) <= 0) {
-            addSoldier(ownKeep(P.id), KX + 0.5, KY + 2.6, 'captain')
+            addSoldier(ownKeep(P.id), P.kx + 0.5, P.ky + 2.6, 'captain')
             note('A new captain takes up the banner of Thornwick.')
         }
     }
@@ -534,7 +540,7 @@ function revealBySoldiers() {
         GV.revealToast = GV.S.t + 20
         note(
             'Your soldiers march into unknown land to the ' +
-                compass(found.sx - KX, found.sy - KY) +
+                compass(found.sx - me().kx, found.sy - me().ky) +
                 '. It is now on your map.'
         )
     }

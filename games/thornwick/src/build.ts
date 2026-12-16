@@ -1,5 +1,5 @@
 import { plantBanner } from './army'
-import { DEF, KEEP_POP, KEEP_UP, KX, KY, N, TIERS } from './config'
+import { DEF, KEEP_POP, KEEP_UP, N, TIERS } from './config'
 import { resetSite } from './eco'
 import { gwPlaceErr } from './greatwork'
 import {
@@ -16,7 +16,7 @@ import {
 } from './helpers'
 import { costOf } from './land'
 import { removeB, setTerr } from './lords'
-import { isHomeKeep, ownKeep, resOf, soleHuman } from './player'
+import { isHomeKeep, me, ownKeep, resOf, soleHuman } from './player'
 import {
     addB,
     baseTerr,
@@ -272,7 +272,7 @@ export function tryPlace(t?, x?, y?, loud?) {
                 'The ' +
                     rg.type +
                     ' lands to the ' +
-                    compass(rg.sx - KX, rg.sy - KY) +
+                    compass(rg.sx - me().kx, rg.sy - me().ky) +
                     ' are claimed for Thornwick.'
             )
         }

@@ -16,10 +16,15 @@
  * "the one human" (commands, rewards of events and tales) calls soleHuman(),
  * so that phase 2 can find each such place with one search.
  */
+import { MIDREG, MIDX, MIDY } from './config'
 import { GV } from './vars'
 
 export type Player = {
     id: number
+    /** The tile of the keep (its corner, like b.x, b.y) and the home region. */
+    kx: number
+    ky: number
+    home: number
     res: Record<string, number>
     /** The founding boon, '' until it is chosen. */
     boon: string
@@ -78,9 +83,17 @@ export type Player = {
 }
 
 /** A new player record. */
-export function newPlayer(id: number): Player {
+export function newPlayer(
+    id: number,
+    kx = MIDX,
+    ky = MIDY,
+    home = MIDREG
+): Player {
     return {
         id,
+        kx,
+        ky,
+        home,
         res: { food: 90, wood: 130, stone: 40, gold: 30 },
         boon: '',
         tech: {},
@@ -133,6 +146,9 @@ export const captain = (o: number) => GV.caps[o] || null
 /** The keep of human player o. GV.keeps is a cache that newGame sets; the
     building is in GV.S.b. For the keep of any owner, lords.ts has keepOf(). */
 export const ownKeep = (o: number) => GV.keeps[o]
+
+/** Region id is the home region of a human player. */
+export const isHomeReg = (id: number) => GV.S.pl.some((P) => P.home === id)
 
 /** Building b is the keep of a human player (not of a lord). */
 export const isHomeKeep = (b?) => !!b && isHuman(b.o) && GV.keeps[b.o] === b

@@ -9,14 +9,14 @@
  * New lords rise in the newly opened land. Land that has not opened has terrain
  * VOID: it is drawn under a pale mist and nothing can walk into it.
  */
-import { CS, GRID, HOME, KX, KY, LORDS, N, NN, NRIV } from './config'
+import { CS, GRID, LORDS, MIDREG, MIDX, MIDY, N, NN, NRIV } from './config'
 import { hyp } from './detmath'
 import { rivalFortify } from './fortify'
 import { buildVeil, staleGround } from './ground'
 import { compass, note } from './helpers'
 import { endScreen, rivalExpand, rivalPlan, rivalStep } from './lords'
 import { hsh, mulberry, vnoise } from './noise'
-import { isHomeKeep, ownKeep } from './player'
+import { isHomeKeep, isHomeReg, me, ownKeep } from './player'
 import {
     addB,
     anyKnows,
@@ -101,9 +101,9 @@ export function genWorld(seed?) {
     for (let gy = 0; gy < GRID; gy++) {
         for (let gx = 0; gx < GRID; gx++) {
             const rg = blankRegion(gx, gy)
-            if (rg.id === HOME) {
-                rg.sx = KX + 0.5
-                rg.sy = KY + 0.5
+            if (rg.id === MIDREG) {
+                rg.sx = MIDX + 0.5
+                rg.sy = MIDY + 0.5
             } else {
                 rg.sx += (hsh(gx, gy, sd + 101) - 0.5) * 4.5
                 rg.sy += (hsh(gx, gy, sd + 102) - 0.5) * 4.5
@@ -126,8 +126,8 @@ export function genWorld(seed?) {
             dx *= 50 / m
             dy *= 50 / m
         }
-        const kx = Math.round(KX + 0.5 + dx) - 1,
-            ky = Math.round(KY + 0.5 + dy) - 1,
+        const kx = Math.round(MIDX + 0.5 + dx) - 1,
+            ky = Math.round(MIDY + 0.5 + dy) - 1,
             rg = cellAt(Math.floor((kx + 1) / CS), Math.floor((ky + 1) / CS))
         const sp = { r: rg.id, kx, ky }
         markLord(sp)
@@ -137,7 +137,7 @@ export function genWorld(seed?) {
         const cy = Math.floor(y / CS)
         for (let x = 0; x < N; x++) {
             const cx = Math.floor(x / CS)
-            let best = HOME,
+            let best = MIDREG,
                 bd = 1e9
             for (let j = cy - 1; j <= cy + 1; j++) {
                 for (let i = cx - 1; i <= cx + 1; i++) {
@@ -155,8 +155,8 @@ export function genWorld(seed?) {
                     }
                 }
             }
-            if (hyp(x - KX - 0.5, y - KY - 0.5) < 6.3) {
-                best = HOME
+            if (hyp(x - MIDX - 0.5, y - MIDY - 0.5) < 6.3) {
+                best = MIDREG
             }
             reg[x + y * N] = best
         }
@@ -193,7 +193,7 @@ export function genWorld(seed?) {
         const cx = (rg.gx + 0.15 + 0.7 * hsh(rg.gx, rg.gy, sd + 8)) * CS,
             cy = (rg.gy + 0.15 + 0.7 * hsh(rg.gx, rg.gy, sd + 9)) * CS,
             rad = 1.3 + hsh(rg.gx, rg.gy, sd + 10) * 1.2
-        if (hyp(cx - KX, cy - KY) < 9) {
+        if (hyp(cx - MIDX, cy - MIDY) < 9) {
             continue
         }
         for (let y = Math.max(2, Math.floor(cy - 5)); y < cy + 5; y++) {
@@ -211,7 +211,7 @@ export function genWorld(seed?) {
         }
     }
     for (const rg of GV.regs) {
-        if (rg.id === HOME || rg.riv) {
+        if (rg.id === MIDREG || rg.riv) {
             continue
         }
         const q = hsh(rg.gx, rg.gy, sd + 11)
@@ -235,9 +235,9 @@ export function genWorld(seed?) {
             placePoi(rg)
         }
     }
-    for (let y = KY - 6; y < KY + 8; y++) {
-        for (let x = KX - 6; x < KX + 8; x++) {
-            if (hyp(x - KX - 0.5, y - KY - 0.5) < 4.7) {
+    for (let y = MIDY - 6; y < MIDY + 8; y++) {
+        for (let x = MIDX - 6; x < MIDX + 8; x++) {
+            if (hyp(x - MIDX - 0.5, y - MIDY - 0.5) < 4.7) {
                 baseTerr[x + y * N] = 0
             }
         }
@@ -278,14 +278,14 @@ function placePoi(rg?) {
 }
 /* Make sure the keep has some trees and rocks close by. */
 function homeWoods(r?) {
-    const x0 = KX - 16,
-        x1 = KX + 18
+    const x0 = MIDX - 16,
+        x1 = MIDX + 18
     const count = (t?) => {
         let n = 0
         for (let y = x0; y < x1; y++) {
             for (let x = x0; x < x1; x++) {
                 const i = x + y * N
-                if (reg[i] === HOME && baseTerr[i] === t) {
+                if (reg[i] === MIDREG && baseTerr[i] === t) {
                     n++
                 }
             }
@@ -294,16 +294,16 @@ function homeWoods(r?) {
     }
     const blobAt = (t?, rad?) => {
         const a = r() * 6.28,
-            cx = KX + 0.5 + Math.cos(a) * 5.6,
-            cy = KY + 0.5 + Math.sin(a) * 5.6
+            cx = MIDX + 0.5 + Math.cos(a) * 5.6,
+            cy = MIDY + 0.5 + Math.sin(a) * 5.6
         for (let y = Math.floor(cy - rad); y <= cy + rad; y++) {
             for (let x = Math.floor(cx - rad); x <= cx + rad; x++) {
                 const i = x + y * N
                 if (
-                    reg[i] === HOME &&
+                    reg[i] === MIDREG &&
                     !baseTerr[i] &&
                     hyp(x - cx, y - cy) < rad &&
-                    hyp(x - KX - 0.5, y - KY - 0.5) >= 4.7
+                    hyp(x - MIDX - 0.5, y - MIDY - 0.5) >= 4.7
                 ) {
                     baseTerr[i] = t
                 }
@@ -500,7 +500,7 @@ export function growAround(rg?, by?) {
     if (!n) {
         return 0
     }
-    const dir = compass(rg.sx - KX, rg.sy - KY)
+    const dir = compass(rg.sx - me().kx, rg.sy - me().ky)
     if (worldFull()) {
         note(
             'The last of the mist lifts. The realm has reached its full size, and the sea lies beyond it.'
@@ -555,7 +555,7 @@ function lordLand() {
             anyKnows(rg.id) ||
             rg.owner !== -1 ||
             rg.riv ||
-            rg.id === HOME ||
+            isHomeReg(rg.id) ||
             rg.gx < 1 ||
             rg.gy < 1 ||
             rg.gx > GRID - 2 ||
@@ -571,7 +571,7 @@ function lordLand() {
                     c.owner !== -1 ||
                     anyKnows(c.id) ||
                     c.riv ||
-                    c.id === HOME
+                    isHomeReg(c.id)
                 ) {
                     ok = false
                 }
@@ -697,7 +697,7 @@ export function newLord() {
     landChanged(kx - 14, ky - 14, kx + 16, ky + 16)
     note(
         'Rumours come of a new lord raising a keep far to the ' +
-            compass(kx - KX, ky - KY) +
+            compass(kx - me().kx, ky - me().ky) +
             '.'
     )
     return rv
@@ -705,7 +705,7 @@ export function newLord() {
 /** The first words about a new lord, once their land is found. */
 export const lordNews = (rv?) =>
     'A new lord rules the land to the ' +
-    compass(rv.kx - KX, rv.ky - KY) +
+    compass(rv.kx - me().kx, rv.ky - me().ky) +
     ': ' +
     rv.name +
     '. ' +

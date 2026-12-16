@@ -1,7 +1,7 @@
 /* Wildlife and the woods: deer and boar roam the forests, hunters bring home their
    meat, wolves come out of the trees in winter, and forests slowly spread again. */
 import { fleeStep } from './combat'
-import { DEF, DF, KX, KY, N, NN } from './config'
+import { DEF, DF, N, NN } from './config'
 import { hyp } from './detmath'
 import { resetSite, workMul } from './eco'
 import { groundTileChanged } from './ground'
@@ -9,7 +9,7 @@ import { compass, gain, nearestSold, note, puff, toast } from './helpers'
 import { setTerr, spawnEnemy } from './lords'
 import { hsh } from './noise'
 import { goTo, goToB, hitSold } from './people'
-import { ownKeep, resOf, soleHuman } from './player'
+import { me, ownKeep, player, resOf, soleHuman } from './player'
 import { rnd } from './rng'
 import {
     bailey,
@@ -85,7 +85,10 @@ export function spawnHerd() {
                       Math.round(lg.cy + (rnd() - 0.5) * 22),
                   ]
                 : T[(rnd() * T.length) | 0],
-            d = hyp(p[0] - KX, p[1] - KY)
+            d = hyp(
+                p[0] - player(soleHuman()).kx,
+                p[1] - player(soleHuman()).ky
+            )
         if (
             !inMap(p[0], p[1]) ||
             terrain[p[0] + p[1] * N] !== 1 ||
@@ -337,8 +340,8 @@ export function spawnWolves() {
         const a = rnd() * 6.283,
             d = 14 + rnd() * 18,
             p = [
-                Math.round(KX + 0.5 + Math.cos(a) * d),
-                Math.round(KY + 0.5 + Math.sin(a) * d),
+                Math.round(player(soleHuman()).kx + 0.5 + Math.cos(a) * d),
+                Math.round(player(soleHuman()).ky + 0.5 + Math.sin(a) * d),
             ]
         if (
             !inMap(p[0], p[1]) ||
@@ -371,7 +374,7 @@ export function spawnWolves() {
             GV.S.wld.wolfSeen = 1
             toast(
                 'Wolves howl to the ' +
-                    compass(p[0] - KX, p[1] - KY) +
+                    compass(p[0] - me().kx, p[1] - me().ky) +
                     '. They hunt lone villagers and sheep. Towers drive them off.',
                 { key: 'wolf' }
             )
@@ -468,8 +471,10 @@ export function wolfUpdate(e?, dt?) {
         e.prey = wolfPrey(e)
         if (!e.prey && (!e.wx || hyp(e.wx - e.x, e.wy - e.y) < 0.8)) {
             const f = 0.15 + rnd() * 0.3
-            e.wx = e.hx + (KX - e.hx) * f + (rnd() - 0.5) * 6
-            e.wy = e.hy + (KY - e.hy) * f + (rnd() - 0.5) * 6
+            e.wx =
+                e.hx + (player(soleHuman()).kx - e.hx) * f + (rnd() - 0.5) * 6
+            e.wy =
+                e.hy + (player(soleHuman()).ky - e.hy) * f + (rnd() - 0.5) * 6
         }
     }
     const q = e.prey
@@ -543,7 +548,13 @@ function canGrow(x?, y?) {
     }
     const own = ownedT(x, y),
         r = own ? 3 : 1
-    if (own && hyp(x - KX - 0.5, y - KY - 0.5) < 9) {
+    if (
+        own &&
+        hyp(
+            x - player(soleHuman()).kx - 0.5,
+            y - player(soleHuman()).ky - 0.5
+        ) < 9
+    ) {
         return false
     }
     let trees = 0

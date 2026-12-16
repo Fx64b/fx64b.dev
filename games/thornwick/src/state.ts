@@ -3,9 +3,6 @@ import {
     DEF,
     DF,
     FIRST_RAID,
-    HOME,
-    KX,
-    KY,
     LORDS,
     N,
     NN,
@@ -332,7 +329,8 @@ export function newGame(seed?: number) {
     GV.parts = []
     GV.caps = {}
     GV.keeps = {}
-    GV.keeps[soleHuman()] = addB('keep', KX, KY, true, soleHuman())
+    const P = player(soleHuman())
+    GV.keeps[P.id] = addB('keep', P.kx, P.ky, true, P.id)
     for (let k = 0; k < GV.rivSpots.length; k++) {
         const rv = makeRival(k)
         GV.S.riv.push(rv)
@@ -346,7 +344,7 @@ export function newGame(seed?: number) {
             }
         }
     }
-    player(soleHuman()).disc[HOME] = 1
+    P.disc[P.home] = 1
     player(soleHuman()).disc[GV.S.riv[0].r] = 1
     GV.S.riv[0].atkIn = FIRST_RAID * DF().first
     GV.S.riv[0].nextFoe = 0
@@ -355,7 +353,12 @@ export function newGame(seed?: number) {
     for (let i = 0; i < 6; i++) {
         spawnVillager(true)
     }
-    addSoldier(ownKeep(soleHuman()), KX + 0.5, KY + 2.6, 'captain')
+    addSoldier(
+        ownKeep(soleHuman()),
+        player(soleHuman()).kx + 0.5,
+        player(soleHuman()).ky + 2.6,
+        'captain'
+    )
     GV.selected = null
     GV.armed = null
     GV.curSeason = -1

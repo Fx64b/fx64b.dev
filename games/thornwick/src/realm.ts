@@ -4,7 +4,7 @@
  * - The chronicle: the great moments of the realm, with the day they came.
  * - Renown: a score for the realm, shown with the chronicle at the end.
  */
-import { $, DAYLEN, DIFF_KEY, KX, KY, SEASONLEN, SEASONS } from './config'
+import { $, DAYLEN, DIFF_KEY, SEASONLEN, SEASONS } from './config'
 import { pop, puff } from './helpers'
 import { mulberry } from './noise'
 import { me, ownKeep, player, soleHuman } from './player'
@@ -233,7 +233,7 @@ export function applyBoon(id: string) {
         R.wood += 100
     }
     chron('Thornwick was founded, blessed with ' + b.name.toLowerCase() + '.')
-    puff(KX + 0.5, KY + 0.5, 12, '#e0b23a')
+    puff(me().kx + 0.5, me().ky + 0.5, 12, '#e0b23a')
     GV.boonOpen = false
     $('#boon').hidden = true
     GV.hud?.()

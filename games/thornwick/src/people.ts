@@ -1,6 +1,6 @@
 import { MOP_R, bannerFlow, bannerOf, slotOf } from './army'
 import { ARMOURED, flankMul, fleeStep, shieldCover, shock } from './combat'
-import { DEF, KX, KY, N, ORDER, TIERS, WALLISH } from './config'
+import { DEF, N, ORDER, TIERS, WALLISH } from './config'
 import { hyp } from './detmath'
 import {
     craftUpdate,
@@ -37,7 +37,7 @@ import {
     trace,
     walkCost,
 } from './path'
-import { captain, ownKeep, player, resOf, soleHuman } from './player'
+import { captain, me, ownKeep, player, resOf, soleHuman } from './player'
 import { rnd } from './rng'
 import {
     bAt,
@@ -57,7 +57,11 @@ import { moveMul, rangeMul } from './weather'
 import { hunterUpdate } from './wildlife'
 
 export function spawnVillager(nearKeep?) {
-    const [x, y] = freeNear(KX + 0.5, KY + 2.5, nearKeep ? 2.5 : 5.5)
+    const [x, y] = freeNear(
+        player(soleHuman()).kx + 0.5,
+        player(soleHuman()).ky + 2.5,
+        nearKeep ? 2.5 : 5.5
+    )
     GV.S.vill.push({
         x,
         y,
@@ -525,7 +529,7 @@ export function vUpdate(u?, dt?) {
         u.timer -= dt
         if (u.timer <= 0) {
             u.timer = 2 + rnd() * 5
-            const t = freeNear(KX + 0.5, KY + 3, 3.5)
+            const t = freeNear(player(u.o).kx + 0.5, player(u.o).ky + 3, 3.5)
             goTo(
                 u,
                 t[0],
@@ -664,7 +668,7 @@ export function pickPost(s?) {
         fd = 1e9
     for (const e of GV.S.en) {
         if (e.mode === 'atk' && !e.dead) {
-            const d = hyp(e.x - KX, e.y - KY)
+            const d = hyp(e.x - player(s.o).kx, e.y - player(s.o).ky)
             if (d < fd) {
                 fd = d
                 foe = e
@@ -803,7 +807,7 @@ export function scoutUpdate(s?, dt?) {
                     'Your scout has mapped the ' +
                     g.type +
                     ' lands to the ' +
-                    compass(g.sx - KX, g.sy - KY) +
+                    compass(g.sx - player(s.o).kx, g.sy - player(s.o).ky) +
                     '.'
                 GV.ownDirty = true
             }
@@ -1079,7 +1083,8 @@ export function sUpdate(s?, dt?) {
                         : !(arch && s.post) &&
                           d < 24 &&
                           (ownedT(clampN(e.x), clampN(e.y)) ||
-                              hyp(e.x - KX, e.y - KY) < 15))
+                              hyp(e.x - player(s.o).kx, e.y - player(s.o).ky) <
+                                  15))
             }
             if (ok && d < bd) {
                 bd = d
@@ -1356,10 +1361,17 @@ export function sendScout(rgId?) {
         return false
     }
     R.gold -= 15
-    const s = addSoldier(ownKeep(soleHuman()), KX + 0.5, KY + 2.6, 'scout')
+    const s = addSoldier(
+        ownKeep(soleHuman()),
+        player(soleHuman()).kx + 0.5,
+        player(soleHuman()).ky + 2.6,
+        'scout'
+    )
     s.goal = rgId
     note(
-        'A scout rides out toward the ' + compass(rg.sx - KX, rg.sy - KY) + '.'
+        'A scout rides out toward the ' +
+            compass(rg.sx - me().kx, rg.sy - me().ky) +
+            '.'
     )
     return true
 }

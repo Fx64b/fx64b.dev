@@ -1,4 +1,4 @@
-import { DEF, DF, HOME, KX, KY, N, NN, WALLISH } from './config'
+import { DEF, DF, N, NN, WALLISH } from './config'
 import { buildVeil } from './ground'
 import { compass, note, toast } from './helpers'
 import { spawnVillager } from './people'
@@ -26,7 +26,9 @@ export function refreshOwn(quiet?) {
             GV.regs[rv.r].owner = rv.id
         }
     }
-    GV.regs[HOME].owner = 0
+    for (const P of GV.S.pl) {
+        GV.regs[P.home].owner = P.id
+    }
     for (const k in GV.S.conq) {
         if (GV.regs[+k].owner === -1) {
             GV.regs[+k].owner = 0
@@ -76,7 +78,10 @@ export function refreshOwn(quiet?) {
         rg.disc = !!me().disc[rg.id]
         if (rg.disc && !was && rg.poi && !quiet) {
             notes.push(
-                POI[rg.poi].seen.replace('#', compass(rg.sx - KX, rg.sy - KY))
+                POI[rg.poi].seen.replace(
+                    '#',
+                    compass(rg.sx - me().kx, rg.sy - me().ky)
+                )
             )
         }
         if (rg.owner === 0 && rg.poi && !GV.S.loot[rg.id]) {
@@ -111,7 +116,7 @@ export function refreshOwn(quiet?) {
             if (news) {
                 notes.push([
                     'A new lord rules the land to the ' +
-                        compass(rv.kx - KX, rv.ky - KY) +
+                        compass(rv.kx - me().kx, rv.ky - me().ky) +
                         ': ' +
                         rv.name +
                         '.',
