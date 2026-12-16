@@ -113,10 +113,62 @@ func TestRoomGame(t *testing.T) {
 	c.next("err")
 	c.send(map[string]any{"t": "rejoin", "code": code, "token": tok})
 	st := c.next("start")
-	if st["me"].(float64) != 10 || len(st["log"].([]any)) == 0 {
+	if st["me"].(float64) != 10 || len(st["log"].([]any)) == 0 || st["turn"].(float64) < 1 {
 		t.Fatalf("bad rejoin: %v", st["me"])
 	}
+	// The log holds only turns with commands.
+	for _, tu := range st["log"].([]any) {
+		if len(tu.(map[string]any)["c"].([]any)) == 0 {
+			t.Fatalf("empty turn in the log: %v", tu)
+		}
+	}
 	a.next("back")
+	// A player who leaves on purpose resigns, in the next turn.
+	c.send(map[string]any{"t": "leave"})
+	for {
+		tu := a.next("turn")
+		if cs := tu["c"].([]any); len(cs) > 0 {
+			cmd := cs[0].(map[string]any)
+			if cmd["o"].(float64) != 10 || cmd["c"].(map[string]any)["k"] != "resign" {
+				t.Fatalf("bad resign: %v", cmd)
+			}
+			break
+		}
+	}
+}
+
+// A player who goes before the start frees the seat; the host can still start.
+func TestLobbyLeave(t *testing.T) {
+	srv := httptest.NewServer(newServerMux())
+	defer srv.Close()
+	h, x, y := dial(t, srv.URL), dial(t, srv.URL), dial(t, srv.URL)
+	h.send(map[string]any{"t": "create", "name": "<b>Host</b>", "pub": false})
+	r := h.next("room")
+	if n := r["players"].([]any)[0].(map[string]any)["name"]; n != "bHostb" {
+		t.Fatalf("name not cleaned: %q", n)
+	}
+	code := r["code"].(string)
+	x.send(map[string]any{"t": "join", "code": code, "name": "X"})
+	h.next("room")
+	y.send(map[string]any{"t": "join", "code": code, "name": "Y"})
+	h.next("room")
+	x.conn.CloseNow()
+	if r = h.next("room"); len(r["players"].([]any)) != 2 {
+		t.Fatalf("lost seat kept: %v", r)
+	}
+	y.send(map[string]any{"t": "leave"})
+	h.next("room")
+	h.send(map[string]any{"t": "start"})
+	h.next("err")
+	z := dial(t, srv.URL)
+	z.send(map[string]any{"t": "join", "code": code, "name": "Z"})
+	if rz := z.next("room"); rz["seat"].(float64) != 1 {
+		t.Fatalf("bad seat: %v", rz)
+	}
+	h.send(map[string]any{"t": "start"})
+	if sh, sz := h.next("start"), z.next("start"); sh["me"].(float64) != 0 || sz["me"].(float64) != 10 {
+		t.Fatalf("bad start: %v %v", sh, sz)
+	}
 }
 
 func TestJoinRules(t *testing.T) {

@@ -5,8 +5,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"math/big"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 // The owner ids of the human seats, in seat order (MULTIPLAYER.md): the first
@@ -92,10 +94,11 @@ func randToken() string {
 	return hex.EncodeToString(b)
 }
 
+// cleanName keeps letters, digits, spaces and a few marks of a name.
 func cleanName(s string) string {
 	out := []rune{}
-	for _, r := range s {
-		if r < 32 || r == 127 {
+	for _, r := range strings.TrimSpace(s) {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(" -_.'", r) {
 			continue
 		}
 		out = append(out, r)
@@ -242,7 +245,11 @@ func (r *Room) clock() {
 			for _, s := range r.Seats {
 				s.sent = 0
 			}
-			r.log = append(r.log, tu)
+			// The log keeps only the turns with commands: a rejoin replays
+			// them, and the turns between are empty.
+			if len(tu.C) > 0 {
+				r.log = append(r.log, tu)
+			}
 			r.broadcast(map[string]any{"t": "turn", "n": tu.N, "c": tu.C})
 			r.mu.Unlock()
 		}

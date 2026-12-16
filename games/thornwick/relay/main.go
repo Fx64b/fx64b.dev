@@ -245,6 +245,7 @@ func (s *Server) handle(c *Client, m msg) {
 		if r.Started {
 			st := r.startMsg(seat)
 			st["log"] = r.log
+			st["turn"] = r.turn
 			c.sendJSON(st)
 			r.broadcast(map[string]any{"t": "back", "seat": seat})
 		}
@@ -275,18 +276,19 @@ func (s *Server) handle(c *Client, m msg) {
 			c.err("At least two players are needed.")
 		} else if c.seat == r.Host && !r.Started {
 			// Seats whose player went away before the start are dropped.
-			kept := []*Seat{}
-			host := 0
+			kept, host := []*Seat{}, 0
 			for i, st := range r.Seats {
 				if st.Conn != nil {
 					if i == r.Host {
 						host = len(kept)
 					}
-					st.Conn.seat = len(kept)
 					kept = append(kept, st)
 				}
 			}
 			if len(kept) >= 2 {
+				for i, st := range kept {
+					st.Conn.seat = i
+				}
 				r.Seats, r.Host = kept, host
 				r.start()
 				r.broadcastRoom()
@@ -327,7 +329,9 @@ func (s *Server) leave(c *Client, purpose bool) {
 		r.mu.Unlock()
 		return
 	}
-	if !r.Started && purpose {
+	// Before the start the seat is free again, also after a lost connection:
+	// there is no game to take back, and the player can join again.
+	if !r.Started {
 		r.Seats = append(r.Seats[:c.seat], r.Seats[c.seat+1:]...)
 		for i, st := range r.Seats {
 			if st.Conn != nil {
@@ -341,6 +345,11 @@ func (s *Server) leave(c *Client, purpose bool) {
 		r.Seats[c.seat].Conn = nil
 		r.Seats[c.seat].Left = purpose
 		if r.Started {
+			// A player who leaves on purpose gives up: the realm falls in
+			// the next turn on every peer. A lost connection keeps the seat.
+			if purpose {
+				r.buf = append(r.buf, Cmd{O: r.IDs[c.seat], C: json.RawMessage(`{"k":"resign"}`)})
+			}
 			r.broadcast(map[string]any{"t": "left", "seat": c.seat, "lost": !purpose})
 		}
 	}
