@@ -1,0 +1,152 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+type tc struct {
+	t    *testing.T
+	conn *websocket.Conn
+	ctx  context.Context
+}
+
+func dial(t *testing.T, url string) *tc {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	t.Cleanup(cancel)
+	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(url, "http")+"/ws", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.CloseNow() })
+	return &tc{t, c, ctx}
+}
+
+func (c *tc) send(v any) {
+	b, _ := json.Marshal(v)
+	if err := c.conn.Write(c.ctx, websocket.MessageText, b); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+// next reads messages until one of type typ comes.
+func (c *tc) next(typ string) map[string]any {
+	for {
+		_, b, err := c.conn.Read(c.ctx)
+		if err != nil {
+			c.t.Fatalf("waiting for %s: %v", typ, err)
+		}
+		var m map[string]any
+		_ = json.Unmarshal(b, &m)
+		if m["t"] == typ {
+			return m
+		}
+	}
+}
+
+func TestRoomGame(t *testing.T) {
+	srv := httptest.NewServer(newServerMux())
+	defer srv.Close()
+	a, b := dial(t, srv.URL), dial(t, srv.URL)
+
+	a.send(map[string]any{"t": "create", "name": "Ann", "pub": true, "diff": 3})
+	ra := a.next("room")
+	code := ra["code"].(string)
+	if len(code) != codeLen || ra["host"] != true {
+		t.Fatalf("bad room: %v", ra)
+	}
+	b.send(map[string]any{"t": "list"})
+	rooms := b.next("rooms")["rooms"].([]any)
+	if len(rooms) != 1 || rooms[0].(map[string]any)["code"] != code {
+		t.Fatalf("public room not listed: %v", rooms)
+	}
+	b.send(map[string]any{"t": "join", "code": strings.ToLower(code), "name": "Bo"})
+	rb := b.next("room")
+	if rb["seat"].(float64) != 1 || len(rb["players"].([]any)) != 2 {
+		t.Fatalf("bad join: %v", rb)
+	}
+	// Only the host can start.
+	b.send(map[string]any{"t": "start"})
+	a.send(map[string]any{"t": "start"})
+	sa, sb := a.next("start"), b.next("start")
+	if sa["seed"] != sb["seed"] || sa["me"].(float64) != 0 || sb["me"].(float64) != 10 {
+		t.Fatalf("bad start: %v %v", sa, sb)
+	}
+	if sa["diff"].(float64) != 3 {
+		t.Fatalf("diff lost: %v", sa)
+	}
+	// Commands come back in a turn, with the owner id the relay gave.
+	b.send(map[string]any{"t": "cmd", "c": map[string]any{"k": "cry", "a": map[string]any{}}})
+	var got []any
+	for got == nil {
+		tu := a.next("turn")
+		if c := tu["c"].([]any); len(c) > 0 {
+			got = c
+		}
+	}
+	cmd := got[0].(map[string]any)
+	if cmd["o"].(float64) != 10 || cmd["c"].(map[string]any)["k"] != "cry" {
+		t.Fatalf("bad command: %v", cmd)
+	}
+	// Equal hashes are fine, a different one is a desync.
+	a.send(map[string]any{"t": "hash", "n": 150, "h": 7})
+	b.send(map[string]any{"t": "hash", "n": 150, "h": 7})
+	a.send(map[string]any{"t": "hash", "n": 300, "h": 7})
+	b.send(map[string]any{"t": "hash", "n": 300, "h": 8})
+	if d := a.next("desync"); d["n"].(float64) != 300 {
+		t.Fatalf("bad desync: %v", d)
+	}
+	// A lost player takes the seat back with the token and gets the log.
+	tok := rb["token"].(string)
+	b.conn.CloseNow()
+	if l := a.next("left"); l["seat"].(float64) != 1 {
+		t.Fatalf("bad left: %v", l)
+	}
+	c := dial(t, srv.URL)
+	c.send(map[string]any{"t": "rejoin", "code": code, "token": "wrong"})
+	c.next("err")
+	c.send(map[string]any{"t": "rejoin", "code": code, "token": tok})
+	st := c.next("start")
+	if st["me"].(float64) != 10 || len(st["log"].([]any)) == 0 {
+		t.Fatalf("bad rejoin: %v", st["me"])
+	}
+	a.next("back")
+}
+
+func TestJoinRules(t *testing.T) {
+	srv := httptest.NewServer(newServerMux())
+	defer srv.Close()
+	h := dial(t, srv.URL)
+	h.send(map[string]any{"t": "create", "name": "\x01Host\x02", "pub": false})
+	r := h.next("room")
+	code := r["code"].(string)
+	if n := r["players"].([]any)[0].(map[string]any)["name"]; n != "Host" {
+		t.Fatalf("name not cleaned: %q", n)
+	}
+	// A private room is not listed.
+	h.send(map[string]any{"t": "list"})
+	if rooms := h.next("rooms")["rooms"].([]any); len(rooms) != 0 {
+		t.Fatalf("private room listed: %v", rooms)
+	}
+	// One player cannot start.
+	h.send(map[string]any{"t": "start"})
+	h.next("err")
+	for i := 0; i < MaxSeats-1; i++ {
+		p := dial(t, srv.URL)
+		p.send(map[string]any{"t": "join", "code": code, "name": "P"})
+		p.next("room")
+	}
+	late := dial(t, srv.URL)
+	late.send(map[string]any{"t": "join", "code": code, "name": "Late"})
+	if e := late.next("err"); !strings.Contains(e["msg"].(string), "full") {
+		t.Fatalf("bad full: %v", e)
+	}
+	late.send(map[string]any{"t": "join", "code": "NOPE99", "name": "X"})
+	late.next("err")
+}

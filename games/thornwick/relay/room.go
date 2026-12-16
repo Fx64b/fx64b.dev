@@ -1,0 +1,289 @@
+package main
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"math/big"
+	"sync"
+	"time"
+)
+
+// The owner ids of the human seats, in seat order (MULTIPLAYER.md): the first
+// human is 0, more humans are 10, 11, 12. The AI lords are 1 to 8.
+var seatIDs = [MaxSeats]int{0, 10, 11, 12}
+
+const (
+	// MaxSeats is the most humans in one room.
+	MaxSeats = 4
+	// TicksPerTurn is the number of simulation ticks (30 a second) in one
+	// turn. The relay sends one turn every TurnMs milliseconds.
+	TicksPerTurn = 3
+	TurnMs       = 100
+	// A command is a small JSON object; a turn can hold many.
+	maxCmdBytes     = 4096
+	maxCmdsPerTurn  = 8
+	maxNameRunes    = 24
+	codeLetters     = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	codeLen         = 6
+	emptyRoomTTL    = 90 * time.Second
+	lobbyRoomTTL    = 30 * time.Minute
+	maxGameDuration = 4 * time.Hour
+	hashKeep        = 8
+)
+
+// Cmd is one player command in a turn: the owner id the relay gave the
+// sender, and the command as the client sent it.
+type Cmd struct {
+	O int             `json:"o"`
+	C json.RawMessage `json:"c"`
+}
+
+// Turn is the list of commands that every peer runs at the first tick of
+// turn N (tick N*TicksPerTurn+1).
+type Turn struct {
+	N int   `json:"n"`
+	C []Cmd `json:"c"`
+}
+
+// Seat is one human place in a room.
+type Seat struct {
+	Name  string
+	Token string // the secret to take the seat back after a lost connection
+	Conn  *Client
+	Left  bool // left on purpose; the seat is not taken back
+	sent  int  // commands in the current turn
+}
+
+// Room is a game of up to MaxSeats humans.
+type Room struct {
+	mu      sync.Mutex
+	srv     *Server
+	Code    string
+	Public  bool
+	Diff    int
+	Seats   []*Seat
+	Host    int // seat of the host
+	Started bool
+	Seed    int64
+	IDs     []int
+	turn    int
+	buf     []Cmd
+	log     []Turn
+	hashes  map[int]map[int]uint32 // tick -> seat -> hash
+	desync  bool
+	created time.Time
+	empty   time.Time // when the last connection went, zero while someone is here
+	stop    chan struct{}
+}
+
+func randCode() string {
+	b := make([]byte, codeLen)
+	for i := range b {
+		n, _ := rand.Int(rand.Reader, big.NewInt(int64(len(codeLetters))))
+		b[i] = codeLetters[n.Int64()]
+	}
+	return string(b)
+}
+
+func randToken() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func cleanName(s string) string {
+	out := []rune{}
+	for _, r := range s {
+		if r < 32 || r == 127 {
+			continue
+		}
+		out = append(out, r)
+		if len(out) >= maxNameRunes {
+			break
+		}
+	}
+	if len(out) == 0 {
+		return "Lord"
+	}
+	return string(out)
+}
+
+// players is the seat list as the lobby shows it.
+func (r *Room) players() []map[string]any {
+	out := []map[string]any{}
+	for i, s := range r.Seats {
+		out = append(out, map[string]any{
+			"seat": i,
+			"name": s.Name,
+			"on":   s.Conn != nil,
+			"left": s.Left,
+			"host": i == r.Host,
+		})
+	}
+	return out
+}
+
+// roomMsg tells one seat the state of the room.
+func (r *Room) roomMsg(seat int) map[string]any {
+	return map[string]any{
+		"t":       "room",
+		"code":    r.Code,
+		"pub":     r.Public,
+		"diff":    r.Diff,
+		"seat":    seat,
+		"host":    seat == r.Host,
+		"token":   r.Seats[seat].Token,
+		"started": r.Started,
+		"players": r.players(),
+	}
+}
+
+// broadcastRoom sends the room state to every connected seat. Call with mu held.
+func (r *Room) broadcastRoom() {
+	for i, s := range r.Seats {
+		if s.Conn != nil {
+			s.Conn.sendJSON(r.roomMsg(i))
+		}
+	}
+}
+
+func (r *Room) broadcast(v any) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return
+	}
+	for _, s := range r.Seats {
+		if s.Conn != nil {
+			s.Conn.send(b)
+		}
+	}
+}
+
+func (r *Room) connected() int {
+	n := 0
+	for _, s := range r.Seats {
+		if s.Conn != nil {
+			n++
+		}
+	}
+	return n
+}
+
+// startMsg is what a peer needs to build the same game.
+func (r *Room) startMsg(seat int) map[string]any {
+	return map[string]any{
+		"t":      "start",
+		"seed":   r.Seed,
+		"ids":    r.IDs,
+		"diff":   r.Diff,
+		"seat":   seat,
+		"me":     r.IDs[seat],
+		"k":      TicksPerTurn,
+		"turnMs": TurnMs,
+		"names":  r.names(),
+	}
+}
+
+func (r *Room) names() []string {
+	out := []string{}
+	for _, s := range r.Seats {
+		out = append(out, s.Name)
+	}
+	return out
+}
+
+// start begins the game: a seed, the owner ids and the turn clock.
+func (r *Room) start() {
+	n, _ := rand.Int(rand.Reader, big.NewInt(1e9))
+	r.Seed = n.Int64()
+	r.IDs = make([]int, len(r.Seats))
+	for i := range r.Seats {
+		r.IDs[i] = seatIDs[i]
+	}
+	r.Started = true
+	r.hashes = map[int]map[int]uint32{}
+	for i, s := range r.Seats {
+		if s.Conn != nil {
+			s.Conn.sendJSON(r.startMsg(i))
+		}
+	}
+	go r.clock()
+}
+
+// clock sends one turn every TurnMs, after a short wait for the peers to
+// build the world.
+func (r *Room) clock() {
+	select {
+	case <-time.After(1500 * time.Millisecond):
+	case <-r.stop:
+		return
+	}
+	t := time.NewTicker(TurnMs * time.Millisecond)
+	defer t.Stop()
+	for {
+		select {
+		case <-r.stop:
+			return
+		case <-t.C:
+			r.mu.Lock()
+			if time.Since(r.created) > maxGameDuration {
+				r.broadcast(map[string]any{"t": "err", "msg": "The game has run for too long and ends here."})
+				r.mu.Unlock()
+				r.srv.drop(r)
+				return
+			}
+			tu := Turn{N: r.turn, C: r.buf}
+			if tu.C == nil {
+				tu.C = []Cmd{}
+			}
+			r.buf = nil
+			r.turn++
+			for _, s := range r.Seats {
+				s.sent = 0
+			}
+			r.log = append(r.log, tu)
+			r.broadcast(map[string]any{"t": "turn", "n": tu.N, "c": tu.C})
+			r.mu.Unlock()
+		}
+	}
+}
+
+// addCmd puts a command of a seat into the next turn.
+func (r *Room) addCmd(seat int, c json.RawMessage) {
+	if !r.Started || len(c) > maxCmdBytes || !json.Valid(c) {
+		return
+	}
+	s := r.Seats[seat]
+	if s.sent >= maxCmdsPerTurn {
+		return
+	}
+	s.sent++
+	r.buf = append(r.buf, Cmd{O: r.IDs[seat], C: c})
+}
+
+// addHash compares the state hash of each peer at a tick. Peers that differ
+// are out of step: all are told.
+func (r *Room) addHash(seat, tick int, h uint32) {
+	if !r.Started || r.desync {
+		return
+	}
+	m := r.hashes[tick]
+	if m == nil {
+		m = map[int]uint32{}
+		r.hashes[tick] = m
+		for k := range r.hashes {
+			if k < tick-hashKeep*150 {
+				delete(r.hashes, k)
+			}
+		}
+	}
+	m[seat] = h
+	for _, v := range m {
+		if v != h {
+			r.desync = true
+			r.broadcast(map[string]any{"t": "desync", "n": tick})
+			return
+		}
+	}
+}
