@@ -239,6 +239,46 @@ function ringPlan() {
     }
     return out
 }
+/** Pieces as a short command: the kinds once, then dx, dy and the number of
+    the kind for each piece, in the same order. A copied wall of 600 pieces
+    fits in about 5 KB. */
+export function packPieces(pieces: any[]) {
+    const t: string[] = [],
+        q: number[] = []
+    for (const [dx, dy, k] of pieces) {
+        let i = t.indexOf(k)
+        if (i < 0) {
+            i = t.push(k) - 1
+        }
+        q.push(dx, dy, i)
+    }
+    return { t, q }
+}
+/** The pieces of a command from packPieces, or null when it is not good. */
+export function unpackPieces(t: any, q: any) {
+    if (
+        !Array.isArray(t) ||
+        !Array.isArray(q) ||
+        t.length > 16 ||
+        q.length % 3 ||
+        q.length > 1800
+    ) {
+        return null
+    }
+    const out = []
+    for (let i = 0; i < q.length; i += 3) {
+        const k = t[q[i + 2]]
+        if (
+            typeof k !== 'string' ||
+            !Number.isInteger(q[i]) ||
+            !Number.isInteger(q[i + 1])
+        ) {
+            return null
+        }
+        out.push([q[i], q[i + 1], k])
+    }
+    return out
+}
 export const piecesOf = (t?) => (t === 'ring' ? ringPlan() : GV.stamp || [])
 export const isTool = (t?) => t === 'ring' || t === 'stamp'
 export function armTool(t?) {

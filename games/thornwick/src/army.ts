@@ -163,7 +163,13 @@ export function sizeUp(b: any, o: number) {
  */
 const FLOW_AGE = 4
 const flows = new Map()
+let flowsS = null
 export function bannerFlow(o: number, id?) {
+    // The fields of the game before do not fit this one.
+    if (flowsS !== GV.S) {
+        flowsS = GV.S
+        flows.clear()
+    }
     const b = bannerById(o, id)
     if (!b) {
         return null

@@ -8,7 +8,9 @@ simulation from the same seed (lockstep). See `../MULTIPLAYER.md`.
 - Rooms are in memory only. A restart ends all games.
 - One small machine is enough for many rooms. A turn is a few bytes.
 - Rooms close by themselves: an empty room after 90 s, a room in the lobby
-  after 30 min, a game after 4 h.
+  after 30 min, a game after 4 h. A seat of a running game with no connection
+  for 3 min resigns.
+- A deploy or a restart of the relay ends all running games.
 
 ## Run it locally
 

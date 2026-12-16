@@ -63,6 +63,7 @@ export type NetEvent =
     | { t: 'left'; seat: number; lost: boolean }
     | { t: 'back'; seat: number }
     | { t: 'pong'; ms: number }
+    | { t: 'ended'; msg: string }
 
 /** The shared game on this screen (GV.net while one runs). */
 export type Game = {
@@ -79,6 +80,8 @@ export type Game = {
     /** Real time owed to the simulation (s). */
     acc: number
     desync: number
+    /** Why the shared game ended on this screen (the relay lost it). */
+    ended?: string
     /** The last hash reports: [tick, hash]. */
     hashes: [number, number][]
     send(c: Cmd): void
@@ -91,6 +94,12 @@ let hiddenT: any = 0
 let retry = 0
 let retryT: any = 0
 let wantOpen = false
+/** Messages sent while the connection was opening. */
+let queue: string[] = []
+/** The difficulty the player chose alone, kept while the room's is used. */
+let ownDiff: number | null = null
+/** A rejoin was sent and has no answer yet. */
+let rejoining = false
 /** The room this screen is in, from the last room message. */
 export let room: RoomInfo | null = null
 
@@ -137,8 +146,12 @@ export function connect(then?: () => void) {
         return
     }
     ws = s
+    queue = []
     s.addEventListener('open', () => {
         retry = 0
+        for (const q of queue.splice(0)) {
+            s.send(q)
+        }
         emit({ t: 'open' })
         clearInterval(pingT)
         pingT = setInterval(ping, PING_MS)
@@ -146,6 +159,7 @@ export function connect(then?: () => void) {
         const g = GV.net as Game | null
         const saved = loadSeat()
         if (g && saved && saved.code === g.code) {
+            rejoining = true
             send({ t: 'rejoin', code: saved.code, token: saved.token })
         }
         if (then) {
@@ -168,7 +182,10 @@ export function connect(then?: () => void) {
         ws = null
         clearInterval(pingT)
         // In a game, try again for a while: the seat waits.
-        const again = wantOpen && !!GV.net && retry < 30
+        const again = wantOpen && !!GV.net && !GV.net.ended && retry < 30
+        if (GV.net && !again) {
+            GV.net.ended = 'lost'
+        }
         emit({ t: 'closed', again })
         if (again) {
             retry++
@@ -180,6 +197,9 @@ export function connect(then?: () => void) {
 export function send(m: any) {
     if (connected()) {
         ws!.send(JSON.stringify(m))
+    } else if (ws && ws.readyState === WebSocket.CONNECTING) {
+        // Sent when the connection opens: a click in the lobby may come first.
+        queue.push(JSON.stringify(m))
     }
 }
 function ping() {
@@ -247,6 +267,16 @@ function onMsg(m: any) {
             onTurn(m.n, m.c)
             break
         case 'err':
+            if (rejoining && GV.net) {
+                // The seat cannot come back (the game ended, or the relay
+                // started again): the shared game is over on this screen.
+                rejoining = false
+                wantOpen = false
+                saveSeat(null)
+                GV.net.ended = String(m.msg || 'gone')
+                emit({ t: 'ended', msg: String(m.msg || '') })
+                break
+            }
             emit({ t: 'err', msg: String(m.msg || 'Error') })
             break
         case 'desync':
@@ -270,6 +300,7 @@ function onMsg(m: any) {
 /** Builds the shared game from the start message: the same world on every
     peer. A rejoin also brings the turns with commands so far. */
 function startMsg(m: any) {
+    rejoining = false
     const g = GV.net as Game | null
     const log: { n: number; c: any[] }[] = Array.isArray(m.log) ? m.log : []
     if (g && g.seed === m.seed && g.code === m.code) {
@@ -310,10 +341,12 @@ function startMsg(m: any) {
     }
     // The difficulty is read while the world is built; the choice of the room
     // is not remembered as the player's own choice.
+    if (ownDiff === null) {
+        ownDiff = GV.nextDiff
+    }
     GV.nextDiff = Math.max(0, Math.min(4, m.diff | 0))
     GV.net = null
-    newGame(m.seed, m.ids)
-    GV.me = m.me
+    newGame(m.seed, m.ids, m.me)
     GV.speed = 1
     GV.net = game
     GV.onTick = onTick
@@ -336,6 +369,10 @@ export function endGame() {
     if (GV.net) {
         GV.net = null
         GV.onTick = null
+    }
+    if (ownDiff !== null) {
+        GV.nextDiff = ownDiff
+        ownDiff = null
     }
 }
 
@@ -399,7 +436,7 @@ export function behind() {
     faster when behind, never past the newest turn. */
 export function netStep(real: number, budget = BUDGET) {
     const g = GV.net as Game | null
-    if (!g || !GV.S || GV.S.over) {
+    if (!g || !GV.S || GV.S.over || g.ended) {
         return
     }
     let gap = behind()
@@ -438,4 +475,9 @@ if (typeof document !== 'undefined') {
             }, 1000)
         }
     })
+}
+
+/** Closes the connection as a network fault would (for the tests). */
+export function dropConnection() {
+    ws?.close()
 }

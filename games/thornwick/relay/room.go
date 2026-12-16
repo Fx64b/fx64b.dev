@@ -23,7 +23,7 @@ const (
 	TicksPerTurn = 3
 	TurnMs       = 100
 	// A command is a small JSON object; a turn can hold many.
-	maxCmdBytes     = 4096
+	maxCmdBytes     = 8192
 	maxCmdsPerTurn  = 8
 	maxNameRunes    = 24
 	codeLetters     = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -32,6 +32,14 @@ const (
 	lobbyRoomTTL    = 30 * time.Minute
 	maxGameDuration = 4 * time.Hour
 	hashKeep        = 8
+)
+
+const (
+	// sweepEvery is how often the relay looks for rooms and seats to close.
+	sweepEvery = 15 * time.Second
+	// lostGrace is how long a seat of a started game waits for its player to
+	// come back. Then the player resigns: a closed tab cannot come back.
+	lostGrace = 3 * time.Minute
 )
 
 // Cmd is one player command in a turn: the owner id the relay gave the
@@ -53,8 +61,10 @@ type Seat struct {
 	Name  string
 	Token string // the secret to take the seat back after a lost connection
 	Conn  *Client
-	Left  bool // left on purpose; the seat is not taken back
+	Left  bool // gone for good: left on purpose, or lost for too long
 	sent  int  // commands in the current turn
+	// lostAt is when a started game lost the connection of this seat.
+	lostAt time.Time
 }
 
 // Room is a game of up to MaxSeats humans.
@@ -257,17 +267,47 @@ func (r *Room) clock() {
 	}
 }
 
-// addCmd puts a command of a seat into the next turn.
-func (r *Room) addCmd(seat int, c json.RawMessage) {
-	if !r.Started || len(c) > maxCmdBytes || !json.Valid(c) {
-		return
+// addCmd puts a command of a seat into the next turn. It returns a message
+// for the sender when it drops the command.
+func (r *Room) addCmd(seat int, c json.RawMessage) string {
+	if !r.Started || r.Seats[seat].Left {
+		return ""
+	}
+	if len(c) > maxCmdBytes || !json.Valid(c) {
+		return "That order is too large, and the game did not take it."
 	}
 	s := r.Seats[seat]
 	if s.sent >= maxCmdsPerTurn {
-		return
+		return "Too many orders at once: the game did not take the last one."
 	}
 	s.sent++
 	r.buf = append(r.buf, Cmd{O: r.IDs[seat], C: c})
+	return ""
+}
+
+// resign gives up the realm of a seat in the next turn, on every peer. Call
+// with mu held, in a started game.
+func (r *Room) resign(seat int) {
+	st := r.Seats[seat]
+	if st.Left {
+		return
+	}
+	st.Left = true
+	r.buf = append(r.buf, Cmd{O: r.IDs[seat], C: json.RawMessage(`{"k":"resign"}`)})
+	r.broadcast(map[string]any{"t": "left", "seat": seat, "lost": false})
+}
+
+// resignLost resigns the seats that have had no connection for grace.
+// Call with mu held.
+func (r *Room) resignLost(grace time.Duration) {
+	if !r.Started {
+		return
+	}
+	for i, st := range r.Seats {
+		if st.Conn == nil && !st.Left && !st.lostAt.IsZero() && time.Since(st.lostAt) > grace {
+			r.resign(i)
+		}
+	}
 }
 
 // addHash compares the state hash of each peer at a tick. Peers that differ

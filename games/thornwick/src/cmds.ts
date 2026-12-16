@@ -16,7 +16,7 @@ import { UNITS, fireArrows, huntDown, sendScout, train, warCry } from './people'
 import { player } from './player'
 import { applyBoon } from './realm'
 import { bAt, clampN, rivById } from './state'
-import { isTool, placePieces, rowBuild } from './tools'
+import { isTool, placePieces, rowBuild, unpackPieces } from './tools'
 import { hireKnight, sendOn } from './travel'
 import { GV } from './vars'
 
@@ -34,7 +34,9 @@ onCmd('place', (o, a) =>
         ? tryPlace(a.t, int(a.x), int(a.y), a.loud !== false, o, int(a.mv))
         : false
 )
-onCmd('pieces', (o, a) => placePieces(o, int(a.x), int(a.y), a.p))
+onCmd('pieces', (o, a) =>
+    placePieces(o, int(a.x), int(a.y), a.q ? unpackPieces(a.t, a.q) : a.p)
+)
 onCmd('row', (o, a) => rowBuild(o, a.t, a.plan))
 onCmd('upKeep', (o) => upgradeKeep(o))
 onCmd('demo', (o, a) => {

@@ -202,3 +202,63 @@ func TestJoinRules(t *testing.T) {
 	late.send(map[string]any{"t": "join", "code": "NOPE99", "name": "X"})
 	late.next("err")
 }
+
+// A seat without a connection for too long resigns; a seat that comes back in
+// time does not. A dropped command gets an answer.
+func TestLostSeat(t *testing.T) {
+	srv := httptest.NewServer(newServerMux(func(s *Server) {
+		s.sweepEvery = 50 * time.Millisecond
+		s.lostGrace = 400 * time.Millisecond
+	}))
+	defer srv.Close()
+	a, b := dial(t, srv.URL), dial(t, srv.URL)
+	a.send(map[string]any{"t": "create", "name": "A"})
+	code := a.next("room")["code"].(string)
+	b.send(map[string]any{"t": "join", "code": code, "name": "B"})
+	tok := b.next("room")["token"].(string)
+	a.send(map[string]any{"t": "start"})
+	a.next("start")
+	b.next("start")
+
+	// Too large, and too many in one turn.
+	b.send(map[string]any{"t": "cmd", "c": map[string]any{"k": "x", "a": strings.Repeat("y", maxCmdBytes)}})
+	if e := b.next("err"); !strings.Contains(e["msg"].(string), "too large") {
+		t.Fatalf("bad err: %v", e)
+	}
+	for i := 0; i <= maxCmdsPerTurn*3; i++ {
+		b.send(map[string]any{"t": "cmd", "c": map[string]any{"k": "cry"}})
+	}
+	b.next("err")
+
+	// Back in time: no resign.
+	b.conn.CloseNow()
+	a.next("left")
+	c := dial(t, srv.URL)
+	c.send(map[string]any{"t": "rejoin", "code": code, "token": tok})
+	c.next("start")
+	a.next("back")
+	// Gone for too long: the seat resigns.
+	c.conn.CloseNow()
+	if l := a.next("left"); l["lost"] != true {
+		t.Fatalf("bad left: %v", l)
+	}
+	if l := a.next("left"); l["lost"] != false || l["seat"].(float64) != 1 {
+		t.Fatalf("no resign after the grace time: %v", l)
+	}
+	for {
+		tu := a.next("turn")
+		found := false
+		for _, x := range tu["c"].([]any) {
+			cm := x.(map[string]any)
+			if cm["o"].(float64) == 10 && cm["c"].(map[string]any)["k"] == "resign" {
+				found = true
+			}
+		}
+		if found {
+			break
+		}
+	}
+	d := dial(t, srv.URL)
+	d.send(map[string]any{"t": "rejoin", "code": code, "token": tok})
+	d.next("err")
+}

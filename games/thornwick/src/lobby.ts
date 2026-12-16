@@ -30,6 +30,7 @@ const NAME_KEY = 'thornwick.name'
 GV.lobbyOpen = false
 let ping = -1
 let lost = false
+let boonLater = false
 
 function el<T extends HTMLElement = HTMLElement>(id: string) {
     return $('#' + id) as T
@@ -61,6 +62,8 @@ function li(text: string, cls?: string) {
 export function openLobby(code?: string) {
     closeTour()
     showHelp(false)
+    $('#over').hidden = true
+    GV.overOpen = false
     GV.lobbyOpen = true
     el('lobby').hidden = false
     try {
@@ -93,6 +96,7 @@ function show() {
     el('lobbyHome').hidden = !!r
     el('lobbyRoom').hidden = !r
     if (!r) {
+        el('lobbyRoomCode').textContent = ''
         return
     }
     el('lobbyRoomCode').textContent = r.code
@@ -166,8 +170,11 @@ function begin(rejoin: boolean, fresh: boolean) {
         centreCam()
         clampCam()
     }
-    // After a rejoin the boon may be in the turns still to run.
-    if (!rejoin) {
+    // After a rejoin the boon may be in the turns still to run: offer it
+    // when the game here has caught up (badge()).
+    if (rejoin) {
+        boonLater = true
+    } else {
         showBoons()
     }
     hud()
@@ -247,6 +254,13 @@ function onEvent(e: NetEvent) {
         case 'pong':
             ping = e.ms
             break
+        case 'ended':
+            toast(
+                (e.msg ? e.msg + ' ' : '') +
+                    'The shared game has ended on this screen. Found a new kingdom to play on.',
+                { tone: 'warn' }
+            )
+            break
     }
     badge()
 }
@@ -261,8 +275,14 @@ function badge() {
         return
     }
     const gap = behind()
+    if (boonLater && gap < 10) {
+        boonLater = false
+        showBoons()
+    }
     let txt = 'Room ' + g.code
-    if (g.desync >= 0) {
+    if (g.ended) {
+        txt += ' · ended'
+    } else if (g.desync >= 0) {
         txt += ' · out of step'
     } else if (lost) {
         txt += ' · connecting…'
@@ -274,7 +294,7 @@ function badge() {
     if (b.textContent !== txt) {
         b.textContent = txt
     }
-    b.classList.toggle('bad', g.desync >= 0 || lost)
+    b.classList.toggle('bad', g.desync >= 0 || lost || !!g.ended)
     b.title = g.names
         .map((n, k) => n + ': ' + (GV.S.pl[k]?.name || ''))
         .join(', ')
@@ -323,7 +343,11 @@ el('lobbyCode').addEventListener('keydown', (e) => {
 el('lobbyRefresh').addEventListener('click', () => send({ t: 'list' }))
 el('lobbyStart').addEventListener('click', () => send({ t: 'start' }))
 el('lobbyLeave').addEventListener('click', () => {
-    disconnect()
+    if (GV.net) {
+        GV.netLeave()
+    } else {
+        disconnect()
+    }
     connect(() => send({ t: 'list' }))
     show()
 })
@@ -342,6 +366,10 @@ el('lobbyCopy').addEventListener('click', () => {
 el('lobbyClose').addEventListener('click', closeLobby)
 el('newkMp').addEventListener('click', () => {
     showNew(false)
+    // A new shared game: leave the one before (its realm falls).
+    if (GV.net) {
+        GV.netLeave()
+    }
     openLobby()
 })
 window.addEventListener('keydown', (e) => {

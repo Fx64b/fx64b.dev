@@ -25,7 +25,7 @@ import {
     spawnEnemy,
     weakSide,
 } from './lords'
-import { netStep } from './net'
+import { dropConnection, netStep } from './net'
 import { recomputePaths } from './path'
 import {
     UNITS,
@@ -214,6 +214,7 @@ export async function boot() {
     issue,
     runCmd,
     openLobby,
+    netDrop: dropConnection,
     tick,
     damageB,
     chooseFoe,

@@ -342,7 +342,9 @@ o)`, `sendScout(rg, o)`, ...). Found on the way: training took any
       lords take the other places. Then a turn goes out every 100 ms (3 ticks),
       with the commands of that time, each stamped with the owner id of its
       sender: a client cannot act for another player. A seat sends at most 8
-      commands a turn, 4 KB each.
+      commands a turn, 8 KB each; the relay tells the sender when it drops
+      one. A copied wall of 600 pieces is about 5.5 KB: `packPieces()` sends
+      the kinds once and three numbers for each piece.
     - Each peer sends the hash of its state every 150 ticks (only when it is
       near the newest turn); when two hashes differ, the relay tells all
       peers, and the game shows "out of step". There is no repair yet (next
@@ -350,9 +352,18 @@ o)`, `sendScout(rg, o)`, ...). Found on the way: training took any
     - A lost connection keeps the seat: the client tries again for some time,
       and a reload takes the seat back with the token in session storage. The
       relay sends the turns with commands so far, and the client runs the
-      game again from the seed, as fast as it can. A player who leaves on
-      purpose resigns: the relay puts a `resign` command in the next turn, and
-      the keep falls on every peer.
+      game again from the seed, as fast as it can. A connection that comes
+      back without a reload gets only the turns it missed. A player who
+      leaves on purpose resigns: the relay puts a `resign` command in the next
+      turn, and the keep falls on every peer. A seat with no connection for 3
+      minutes resigns too (a closed tab cannot come back). When the relay
+      refuses a rejoin (the game is gone, for example after a deploy of the
+      relay), the shared game ends on that screen with a message.
+    - `newGame()` sets the simulation state outside `GV.S` as on a new page
+      (the cooldowns in `GV_SIM`, the fog cooldown, the dirty flags, the
+      flow map, the banner flow cache): a player who played alone before
+      started a shared game out of step. It also takes the viewer, so that
+      the first fog shown is that player's.
     - `src/net.ts` (no DOM): turn n runs at tick n*3+1 (`GV.onTick`). A peer
       runs a tick only when its turn has come. It runs at the pace of the
       relay, 1.5 times as fast when it is more than 4 turns behind, and as many
@@ -369,12 +380,17 @@ o)`, `sendScout(rg, o)`, ...). Found on the way: training took any
     - The relay URL comes from `VITE_THORNWICK_RELAY` at build time (default
       `wss://thornwick-relay.fly.dev/ws`).
       Checks: `go test -race` in `relay/` (rooms, start, commands with owner
-      ids, hash mismatch, rejoin with the log, resign, a seat freed in the
-      lobby). An end-to-end run with the local relay and two browsers: the same
-      hashes at the same ticks after commands from both seats, after one page
-      stalls for 4 seconds, and after a reload with rejoin; the speed buttons do
-      nothing; when one player leaves, the other wins. `simHash()` costs about
-      5 ms, once every 5 seconds.
+      ids, dropped commands, hash mismatch, rejoin with the log, resign, the
+      grace time of a lost seat, a seat freed in the lobby).
+      `perf/netplay.mjs` (CI) with the local relay and two browsers; the host
+      played alone first. The same hashes at the same ticks after commands
+      from both seats, after one page stalls for 4 seconds, after a reload
+      with rejoin, and after a lost connection; the speed buttons do nothing;
+      when one player leaves, the other wins; then a second shared game on
+      the same pages, at another difficulty, and the player's own difficulty
+      comes back after it. With 80 ± 40 ms of network jitter on one page
+      (by hand), the ticks run as smoothly as without it. `simHash()` costs
+      about 5 ms, once every 5 seconds.
 
 ## Next steps
 

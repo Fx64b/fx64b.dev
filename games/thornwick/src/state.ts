@@ -20,7 +20,7 @@ import { recomputePaths } from './path'
 import { addSoldier, spawnVillager } from './people'
 import { REALM_NAMES, isHuman, newPlayer, ownKeep, player } from './player'
 import { rnd } from './rng'
-import { GV } from './vars'
+import { GV, GV_SIM } from './vars'
 import { closeUnopened, genWorld, lordCols, worldInit } from './world'
 
 GV.S = undefined
@@ -338,10 +338,19 @@ export function makeRival(k?, o?) {
         rcd: 0,
     }
 }
-export function newGame(seed?: number, ids?: number[]) {
+export function newGame(seed?: number, ids?: number[], me?: number) {
+    // The simulation state outside GV.S starts as on a new page: a peer that
+    // played alone before must start a shared game like the others.
+    for (const k of [...GV_SIM, 'fogCd']) {
+        GV[k] = 0
+    }
+    GV.flowTick = undefined
+    GV.flowDirty = GV.pathsDirty = GV.ownDirty = true
+    flow.fill(0)
     GV.S = blank(seed, ids)
-    // The player on this screen. A peer of a shared game sets its own.
-    GV.me = GV.S.pl[0].id
+    // The player on this screen: each peer of a shared game has its own. Set
+    // before the land is drawn, so that the fog shown is that player's.
+    GV.me = me ?? GV.S.pl[0].id
     GV.S.diff = GV.nextDiff
     bmap.fill(null)
     genWorld(GV.S.seed, GV.S.pl.length)

@@ -224,6 +224,10 @@ export function showBoons() {
         )
         .join('')
     GV.boonOpen = true
+    $('#boonLead').textContent =
+        'No two realms are alike. Choose one gift for ' +
+        me().name +
+        '. It lasts as long as the realm.'
     $('#boon').hidden = false
     ;($('#boonCards').querySelector('button') as HTMLElement)?.focus()
 }

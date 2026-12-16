@@ -8,7 +8,15 @@ import { me } from './player'
 import { Z, bParams, cam } from './render'
 import { R, sprite } from './sprites'
 import { bAt, inMap, knowsAt, reg, seenAt, terrain, wx, wy } from './state'
-import { isRow, isTool, piecesOf, rowEnd, rowMove, rowStart } from './tools'
+import {
+    isRow,
+    isTool,
+    packPieces,
+    piecesOf,
+    rowEnd,
+    rowMove,
+    rowStart,
+} from './tools'
 import { hud } from './ui'
 import { GV } from './vars'
 import { fogHides } from './weather'
@@ -17,7 +25,7 @@ import { fogHides } from './weather'
     result comes back only in a game alone. */
 export function placeHere(t?, x?, y?, loud?) {
     if (isTool(t)) {
-        return issue('pieces', { x, y, p: piecesOf(t) })
+        return issue('pieces', { x, y, ...packPieces(piecesOf(t)) })
     }
     if (t === 'flag') {
         if (!inMap(x, y) || !knowsAt(GV.me, x, y)) {

@@ -8,12 +8,11 @@
  * simulation keeps in GV. It skips what only the picture uses.
  */
 import { bailey, claim, flow, pathMap, terrain } from './state'
-import { GV } from './vars'
+import { GV, GV_SIM } from './vars'
 
 /** Keys that only the picture uses: they change per frame or per viewer. */
 const SKIP = new Set(['floats', 'drop', 'img', 'cv', 'spr'])
 /** Cooldowns in GV that the simulation counts down in each tick. */
-const GV_SIM = ['jobCd', 'trainCd', 'flowCd', 'gateCd', 'cntCd', 'sqCd', 'wCd']
 
 const f64 = new Float64Array(1),
     u32 = new Uint32Array(f64.buffer)

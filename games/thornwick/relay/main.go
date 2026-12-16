@@ -33,6 +33,8 @@ type Server struct {
 	mu      sync.Mutex
 	rooms   map[string]*Room
 	origins []string
+	// The times of the sweep; the tests make them short.
+	sweepEvery, lostGrace time.Duration
 }
 
 // Client is one browser connection.
@@ -65,8 +67,11 @@ func (c *Client) err(msg string) {
 	c.sendJSON(map[string]any{"t": "err", "msg": msg})
 }
 
-func newServer() *Server {
-	s := &Server{rooms: map[string]*Room{}}
+func newServer(opts ...func(*Server)) *Server {
+	s := &Server{rooms: map[string]*Room{}, sweepEvery: sweepEvery, lostGrace: lostGrace}
+	for _, o := range opts {
+		o(s)
+	}
 	for _, o := range strings.Split(os.Getenv("ALLOWED_ORIGINS"), ",") {
 		if o = strings.TrimSpace(o); o != "" {
 			s.origins = append(s.origins, o)
@@ -78,7 +83,7 @@ func newServer() *Server {
 
 // sweep removes rooms that no one uses any more.
 func (s *Server) sweep() {
-	for range time.Tick(15 * time.Second) {
+	for range time.Tick(s.sweepEvery) {
 		s.mu.Lock()
 		rooms := make([]*Room, 0, len(s.rooms))
 		for _, r := range s.rooms {
@@ -87,6 +92,7 @@ func (s *Server) sweep() {
 		s.mu.Unlock()
 		for _, r := range rooms {
 			r.mu.Lock()
+			r.resignLost(s.lostGrace)
 			gone := (!r.empty.IsZero() && time.Since(r.empty) > emptyRoomTTL) ||
 				(!r.Started && time.Since(r.created) > lobbyRoomTTL)
 			r.mu.Unlock()
@@ -240,6 +246,7 @@ func (s *Server) handle(c *Client, m msg) {
 			old.once.Do(old.close)
 		}
 		r.Seats[seat].Conn = c
+		r.Seats[seat].lostAt = time.Time{}
 		c.room, c.seat = r, seat
 		r.empty = time.Time{}
 		if r.Started {
@@ -300,7 +307,9 @@ func (s *Server) handle(c *Client, m msg) {
 	case "cmd":
 		if r := c.room; r != nil {
 			r.mu.Lock()
-			r.addCmd(c.seat, m.C)
+			if e := r.addCmd(c.seat, m.C); e != "" {
+				c.err(e)
+			}
 			r.mu.Unlock()
 		}
 	case "hash":
@@ -342,15 +351,15 @@ func (s *Server) leave(c *Client, purpose bool) {
 			r.Host = 0
 		}
 	} else {
+		// A started game: a player who leaves on purpose gives up, and the
+		// realm falls in the next turn on every peer. A lost connection keeps
+		// the seat for lostGrace.
 		r.Seats[c.seat].Conn = nil
-		r.Seats[c.seat].Left = purpose
-		if r.Started {
-			// A player who leaves on purpose gives up: the realm falls in
-			// the next turn on every peer. A lost connection keeps the seat.
-			if purpose {
-				r.buf = append(r.buf, Cmd{O: r.IDs[c.seat], C: json.RawMessage(`{"k":"resign"}`)})
-			}
-			r.broadcast(map[string]any{"t": "left", "seat": c.seat, "lost": !purpose})
+		if purpose {
+			r.resign(c.seat)
+		} else if !r.Seats[c.seat].Left {
+			r.Seats[c.seat].lostAt = time.Now()
+			r.broadcast(map[string]any{"t": "left", "seat": c.seat, "lost": true})
 		}
 	}
 	empty := r.connected() == 0
@@ -431,8 +440,8 @@ func (s *Server) ws(w http.ResponseWriter, req *http.Request) {
 	}
 }
 
-func newServerMux() *http.ServeMux {
-	s := newServer()
+func newServerMux(opts ...func(*Server)) *http.ServeMux {
+	s := newServer(opts...)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ws", s.ws)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
