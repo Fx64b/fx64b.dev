@@ -161,9 +161,10 @@ export function rebuildSites() {
 export function blank(seed = (Math.random() * 1e9) | 0) {
     const s = {
         seed,
-        // The simulation's random number state (rng.ts): rs is the state, rn the draws.
-        rs: seed,
-        rn: 0,
+        // The simulation's random number state (rng.ts): rngS is the state,
+        // rngN the number of draws.
+        rngS: seed,
+        rngN: 0,
         // The number of the last tick (sim.ts).
         tn: 0,
         res: { food: 90, wood: 130, stone: 40, gold: 30 },

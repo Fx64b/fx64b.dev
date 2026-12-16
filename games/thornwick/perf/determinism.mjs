@@ -80,6 +80,15 @@ function installScript(T, log) {
         400: () => placeNear('house', 6),
         420: () => placeNear('house', 6),
         900: () => T.upgradeKeep(),
+        // Research needs a scriptorium (tier 2). The test raises the keep
+        // itself when the village is too small to do it the normal way.
+        1000: () => {
+            GV.keep.lvl = Math.max(GV.keep.lvl, 2)
+            placeNear('scriptorium', 6)
+        },
+        1100: () => T.eco.startResearch('crop'),
+        4000: () =>
+            T.eco.startResearch('tools2') || T.eco.startResearch('crop'),
         1500: () => {
             for (const b of GV.S.b) {
                 if (b.o === 0 && (b.t === 'barracks' || b.t === 'range')) {
@@ -103,6 +112,9 @@ function installScript(T, log) {
     }
     GV.onTick = (tn) => {
         if (tn % log.every === 0) {
+            if (log.rngOk && !log.rngOk() && !log.rngBad) {
+                log.rngBad = tn
+            }
             log.hashes.push([tn, T.simHash()])
         }
         if (log.drawsFrom >= 0 && tn > log.drawsFrom && !GV.rndLog) {
@@ -188,12 +200,19 @@ async function run(kind, drawsFrom, drawsTo) {
                 drawsFrom,
                 drawsTo,
             }
+            // The generator state is a counter: seed + draws * step. A module
+            // that wrote the same field (as eco.ts once did with rs) breaks it.
+            log.rngOk = () =>
+                ((SEED + Math.imul(GV.S.rngN, 0x6d2b79f5)) | 0) === GV.S.rngS
+            if (!log.rngOk()) {
+                throw new Error('something else wrote the random state')
+            }
             new Function('return ' + script)()(T, log)
             if (kind === 'B' && SABOTAGE > 0) {
                 const on = GV.onTick
                 GV.onTick = (tn) => {
                     if (tn === SABOTAGE) {
-                        GV.S.rs ^= 1
+                        GV.S.rngS ^= 1
                     }
                     on(tn)
                 }
@@ -234,8 +253,11 @@ async function run(kind, drawsFrom, drawsTo) {
             }
             return {
                 tn: GV.S.tn,
-                rn: GV.S.rn,
+                rn: GV.S.rngN,
                 rnOut: GV.rnOut,
+                rngBad: log.rngBad || 0,
+                tech: Object.keys(GV.S.tech || {}).length,
+                study: GV.S.rs ? GV.S.rs.id : '',
                 over: GV.S.over,
                 pop: GV.S.vill.length,
                 soldiers: GV.S.sold.length,
@@ -263,13 +285,18 @@ async function run(kind, drawsFrom, drawsTo) {
 const t0 = Date.now()
 const [A, B] = await Promise.all([run('A', -1, -1), run('B', -1, -1)])
 const info = (r) =>
-    `tick ${r.tn}, ${r.rn} draws, ${r.buildings} buildings, ${r.pop} villagers, ${r.soldiers} soldiers, ${r.enemies} enemies${r.over ? ', game over' : ''}`
+    `tick ${r.tn}, ${r.rn} draws, ${r.buildings} buildings, ${r.pop} villagers, ${r.soldiers} soldiers, ${r.enemies} enemies, ${r.tech} studies done${r.study ? ', studying ' + r.study : ''}${r.over ? ', game over' : ''}`
 console.log('A:', info(A))
 console.log('B:', info(B))
 
 if (A.rnOut || B.rnOut) {
     console.log(
         `random draws outside a tick: A ${A.rnOut}, B ${B.rnOut} (each is a desync in lockstep)`
+    )
+}
+if (A.rngBad || B.rngBad) {
+    console.log(
+        `something else wrote the random state: A at tick ${A.rngBad}, B at tick ${B.rngBad}`
     )
 }
 let bad = -1
@@ -281,7 +308,15 @@ for (let i = 0; i < n; i++) {
     }
 }
 // Page B runs whole frames, so it can stop a few ticks after page A.
-if (bad < 0 && A.hashes.length === n && n > 0 && !A.rnOut && !B.rnOut) {
+if (
+    bad < 0 &&
+    A.hashes.length === n &&
+    n > 0 &&
+    !A.rnOut &&
+    !B.rnOut &&
+    !A.rngBad &&
+    !B.rngBad
+) {
     console.log(
         `same state at all ${n} checkpoints (every ${CHECK} ticks) in ${((Date.now() - t0) / 1000).toFixed(0)} s`
     )
