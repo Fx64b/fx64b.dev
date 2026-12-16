@@ -9,7 +9,7 @@ import { door, frontTile, search, terrCost, trace } from './path'
 import { addSoldier, follow, goTo, goToB } from './people'
 import { me, soleHuman } from './player'
 import { rnd } from './rng'
-import { bmap, clampN, inMap, ownedT, rivById, seenAt } from './state'
+import { bmap, clampN, inMap, knows, ownedT, rivById, seenAt } from './state'
 import { costHTML } from './ui'
 import { GV } from './vars'
 
@@ -33,7 +33,7 @@ export function sendLordCaravan() {
         return
     }
     // Lords the player knows trade where the player can see it, more often.
-    const known = live.filter((r?) => GV.regs[r.r].disc),
+    const known = live.filter((r?) => knows(soleHuman(), r.r)),
         pool = known.length && rnd() < 0.7 ? known : live,
         a = pool[(rnd() * pool.length) | 0]
     const others = live

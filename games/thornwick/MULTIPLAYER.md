@@ -201,8 +201,10 @@ Limits:
    on the server. Phase 1 (one human, same behaviour) moves the state into
    `GV.S.pl`, one concept for each commit, see `src/player.ts`. Done: the
    stores (`GV.S.res` is now `GV.S.pl[i].res`) and the economy (research, trade
-   routes, needs, history, the founding boon). Next: the fog of war, the keep,
-   the captain, the banners, and the deeds.
+   routes, needs, history, the founding boon) and the fog of war (`disc`; the
+   simulation asks `knows(o, region)`, and `rg.disc` is only the fog on the
+   screen of the viewer). Next: the keep, the captain, the banners, and the
+   deeds.
    Phase 2 adds the second human.
 3. Commands: send each player action (build, train, banner, scout, war cry)
    through a command queue that `GV.onTick` runs, not as a direct call from

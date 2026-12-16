@@ -32,6 +32,7 @@ import {
     inMap,
     isNight,
     kMul,
+    knows,
     ownedT,
     rebuildProps,
     reg,
@@ -504,6 +505,7 @@ export function countRivals() {
         }
     }
 }
+/** The viewer has found the land of lord rv. Only for the wording of notes. */
 export const known = (rv?) => GV.regs[rv.r].disc
 export const keepOf = (id?) => (id === 0 ? GV.keep : (rivById(id) || {}).keepB)
 /* A rough measure of strength, used by the lords to pick fights. */
@@ -1051,7 +1053,7 @@ export function rivalsTick(dt?) {
         if (
             !rv.awake &&
             (GV.S.t > Math.max(900 + rv.id * 150, (rv.born || 0) + 600) ||
-                GV.regs[rv.r].disc ||
+                knows(soleHuman(), rv.r) ||
                 GV.regs.some(
                     (rg?) =>
                         rg.owner === rv.id &&

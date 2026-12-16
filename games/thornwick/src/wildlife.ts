@@ -17,10 +17,10 @@ import {
     bmap,
     clampN,
     inMap,
+    knowsAt,
     ownedT,
     pathMap,
     season,
-    seenAt,
     terrain,
 } from './state'
 import { GV } from './vars'
@@ -91,7 +91,7 @@ export function spawnHerd() {
             terrain[p[0] + p[1] * N] !== 1 ||
             d < 7 ||
             d > 52 ||
-            !seenAt(p[0], p[1])
+            !knowsAt(soleHuman(), p[0], p[1])
         ) {
             continue
         }
@@ -343,7 +343,7 @@ export function spawnWolves() {
         if (
             !inMap(p[0], p[1]) ||
             terrain[p[0] + p[1] * N] !== 1 ||
-            !seenAt(p[0], p[1]) ||
+            !knowsAt(soleHuman(), p[0], p[1]) ||
             bailey[p[0] + p[1] * N] > 0
         ) {
             continue

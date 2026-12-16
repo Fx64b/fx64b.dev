@@ -6,14 +6,14 @@ import { ignite } from './lords'
 import { addSoldier, spawnVillager } from './people'
 import { player, resOf, soleHuman } from './player'
 import { rnd } from './rng'
-import { rivById, season } from './state'
+import { knows, rivById, season } from './state'
 import { GV } from './vars'
 import { startWeather, wxIs } from './weather'
 
 const W = () => GV.S.wld
 const knownLords = () =>
     GV.S.riv.filter(
-        (r?) => !r.dead && r.keepB && !r.keepB.dead && GV.regs[r.r].disc
+        (r?) => !r.dead && r.keepB && !r.keepB.dead && knows(soleHuman(), r.r)
     )
 const pickOne = (a?) => a[(rnd() * a.length) | 0]
 /** Villagers are merrier (or gloomier) for a while: added to their needs. */

@@ -444,7 +444,7 @@ function stanceOf(rv?) {
     if (rv.out && rv.foe > 0) {
         const f = rivById(rv.foe)
         return [
-            'At war with ' + (f && known(f) ? f.name : 'a distant lord'),
+            'At war with ' + (f && known(GV.me, f) ? f.name : 'a distant lord'),
             '',
         ]
     }
@@ -472,7 +472,7 @@ function overHTML() {
         '</td></tr>'
     let unknown = 0
     for (const rv of S.riv) {
-        if (!known(rv)) {
+        if (!known(GV.me, rv)) {
             unknown++
             continue
         }
@@ -638,7 +638,7 @@ function tradeHTML() {
         ' of ' +
         ms +
         '.</b></p>'
-    const lords = S.riv.filter((rv?) => !rv.dead && known(rv))
+    const lords = S.riv.filter((rv?) => !rv.dead && known(GV.me, rv))
     if (!lords.length) {
         h += '<p>You know no other lord yet. Scout the fog to find them.</p>'
     }

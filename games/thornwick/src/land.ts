@@ -2,8 +2,17 @@ import { DEF, DF, HOME, KX, KY, N, NN, WALLISH } from './config'
 import { buildVeil } from './ground'
 import { compass, note, toast } from './helpers'
 import { spawnVillager } from './people'
-import { resOf } from './player'
-import { bailey, bmap, claim, rebuildSites, reg, regAt, rivById } from './state'
+import { me, resOf, soleHuman } from './player'
+import {
+    bailey,
+    bmap,
+    claim,
+    knows,
+    rebuildSites,
+    reg,
+    regAt,
+    rivById,
+} from './state'
 import { GV } from './vars'
 import { lordNews } from './world'
 
@@ -47,11 +56,13 @@ export function refreshOwn(quiet?) {
         }
     }
     refreshClaims()
-    for (const rg of GV.regs) {
-        if (rg.owner === 0) {
-            GV.S.disc[rg.id] = 1
-            for (const a of rg.adj) {
-                GV.S.disc[a] = 1
+    for (const P of GV.S.pl) {
+        for (const rg of GV.regs) {
+            if (rg.owner === P.id) {
+                P.disc[rg.id] = 1
+                for (const a of rg.adj) {
+                    P.disc[a] = 1
+                }
             }
         }
     }
@@ -62,7 +73,7 @@ export function refreshOwn(quiet?) {
     }
     for (const rg of GV.regs) {
         const was = rg.disc
-        rg.disc = !!GV.S.disc[rg.id]
+        rg.disc = !!me().disc[rg.id]
         if (rg.disc && !was && rg.poi && !quiet) {
             notes.push(
                 POI[rg.poi].seen.replace('#', compass(rg.sx - KX, rg.sy - KY))
@@ -94,7 +105,7 @@ export function refreshOwn(quiet?) {
     for (const rv of GV.S.riv) {
         // A lord who rose later is named the first time their land is found.
         let news = false
-        if (rv.nw && !rv.ann && !rv.dead && GV.regs[rv.r].disc) {
+        if (rv.nw && !rv.ann && !rv.dead && knows(soleHuman(), rv.r)) {
             rv.ann = 1
             news = !quiet
             if (news) {
@@ -108,7 +119,7 @@ export function refreshOwn(quiet?) {
                 ])
             }
         }
-        if (!rv.awake && !rv.dead && GV.regs[rv.r].disc) {
+        if (!rv.awake && !rv.dead && knows(soleHuman(), rv.r)) {
             rv.awake = true
             if (rv.id > 1) {
                 rv.atkIn = 100 * DF().atk
@@ -182,7 +193,7 @@ export function refreshClaims() {
                     continue
                 }
                 const rg = GV.regs[reg[x + y * N]]
-                if (rg.owner === -1 && rg.disc) {
+                if (rg.owner === -1 && knows(soleHuman(), rg.id)) {
                     claim[x + y * N] = 1
                 }
             }

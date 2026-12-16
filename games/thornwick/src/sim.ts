@@ -44,7 +44,7 @@ import {
 import { player, resOf, soleHuman } from './player'
 import { chronTick } from './realm'
 import { rnd } from './rng'
-import { bAt, clampN, isNight, regAt, season, wx, wy } from './state'
+import { bAt, clampN, isNight, knows, regAt, season, wx, wy } from './state'
 import { GV } from './vars'
 import { rangeMul } from './weather'
 import { worldTick } from './world'
@@ -521,8 +521,8 @@ function revealBySoldiers() {
             continue
         }
         const rg = regAt(s.x, s.y)
-        if (rg && rg.gen !== false && !GV.S.disc[rg.id]) {
-            GV.S.disc[rg.id] = 1
+        if (rg && rg.gen !== false && !knows(s.o, rg.id)) {
+            player(s.o).disc[rg.id] = 1
             GV.ownDirty = true
             found = rg
         }

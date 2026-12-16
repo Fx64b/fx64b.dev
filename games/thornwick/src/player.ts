@@ -1,8 +1,8 @@
 /*
  * The human players. Each player has a record in GV.S.pl with the state that
- * belongs to that player and not to the realm as a whole: the stores and the
- * economy (research, trade routes, needs, history, the founding boon). More
- * moves here step by step, see MULTIPLAYER.md.
+ * belongs to that player and not to the realm as a whole: the stores, the
+ * economy (research, trade routes, needs, history, the founding boon) and the
+ * fog of war. More moves here step by step, see MULTIPLAYER.md.
  *
  * Owner ids today: 0 is the human (Thornwick), 1 to 8 are the AI lords, 9 is
  * the bandits, -1 is land of no one. The ids of a second and later human are
@@ -43,6 +43,9 @@ export type Player = {
     ateMeat: boolean
     aleCov: number
     clothCov: number
+    /** The regions this player has found (region id -> 1). The simulation
+     *  asks knows() in state.ts; rg.disc is only the fog of the viewer. */
+    disc: Record<number, number>
     /** Timers of the economy tick. */
     ecoT: {
         need: number
@@ -70,6 +73,7 @@ export function newPlayer(id: number): Player {
         aleCov: 0,
         clothCov: 0,
         ecoT: { need: 0, cloth: 10, tools: 10, hist: 10, warn: 0 },
+        disc: {},
     }
 }
 

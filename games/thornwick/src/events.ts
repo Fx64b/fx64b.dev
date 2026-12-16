@@ -16,7 +16,7 @@ import { ignite, setTerr } from './lords'
 import { addSoldier, spawnVillager } from './people'
 import { player, resOf, soleHuman } from './player'
 import { rnd } from './rng'
-import { addB, bmap, reg, season, terrain } from './state'
+import { addB, bmap, knows, reg, season, terrain } from './state'
 import { TALES } from './tales'
 import { GV } from './vars'
 
@@ -122,7 +122,8 @@ export const EVENTS = {
     },
     bandits() {
         const cand = GV.regs.filter(
-            (rg?) => rg.disc && rg.owner <= 0 && rg.id !== HOME
+            (rg?) =>
+                knows(soleHuman(), rg.id) && rg.owner <= 0 && rg.id !== HOME
         )
         if (!cand.length || GV.S.b.some((b?) => b.t === 'camp')) {
             return null

@@ -87,7 +87,7 @@ const made = await page.evaluate(
             if (Math.hypot(rg.sx - KX, rg.sy - KY) < 60 && rg.owner === -1) {
                 S.conq[rg.id] = 1
             }
-            S.disc[rg.id] = 1
+            ;(S.pl ? S.pl[0] : S).disc[rg.id] = 1
         }
         T.markOwn()
         T.step(0)

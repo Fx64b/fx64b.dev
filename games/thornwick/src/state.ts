@@ -21,7 +21,7 @@ import { rivalPlan, rivalStep } from './lords'
 import { hsh } from './noise'
 import { recomputePaths } from './path'
 import { addSoldier, spawnVillager } from './people'
-import { newPlayer } from './player'
+import { newPlayer, player, soleHuman } from './player'
 import { rnd } from './rng'
 import { GV } from './vars'
 import { closeUnopened, genWorld, lordCols, worldInit } from './world'
@@ -90,7 +90,15 @@ export const ownedT = (x?, y?) => {
         o = GV.regs[reg[i]].owner
     return o === 0 || (o === -1 && claim[i] === 1)
 }
+/** The viewer can see tile x, y (the fog of war on screen). Only the UI and
+    the render ask this: the simulation asks knows() for a given player. */
 export const seenAt = (x?, y?) => regAt(x, y).disc
+/** Player o has found region id. */
+export const knows = (o: number, id: number) => !!player(o).disc[id]
+/** Player o has found the region of tile x, y. */
+export const knowsAt = (o: number, x?, y?) => knows(o, regAt(x, y).id)
+/** Some human player has found region id. */
+export const anyKnows = (id: number) => GV.S.pl.some((P) => !!P.disc[id])
 export const mine = (b?) => b.o === 0
 export const fcol = (o?) => (o === 9 ? 10 : GV.fcm[o] || o)
 export const season = () => ((GV.S.t / SEASONLEN) | 0) % 4
@@ -181,7 +189,6 @@ export function blank(seed = (Math.random() * 1e9) | 0) {
         tmod: {},
         riv: [],
         conq: {},
-        disc: {},
         loot: {},
         banners: [],
         capLvl: 1,
@@ -346,8 +353,8 @@ export function newGame(seed?: number) {
             }
         }
     }
-    GV.S.disc[HOME] = 1
-    GV.S.disc[GV.S.riv[0].r] = 1
+    player(soleHuman()).disc[HOME] = 1
+    player(soleHuman()).disc[GV.S.riv[0].r] = 1
     GV.S.riv[0].atkIn = FIRST_RAID * DF().first
     GV.S.riv[0].nextFoe = 0
     lordCols()

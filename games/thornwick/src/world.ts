@@ -18,6 +18,7 @@ import { endScreen, rivalExpand, rivalPlan, rivalStep } from './lords'
 import { hsh, mulberry, vnoise } from './noise'
 import {
     addB,
+    anyKnows,
     baseTerr,
     kMul,
     makeRival,
@@ -550,7 +551,7 @@ function lordLand() {
     for (const rg of GV.regs) {
         if (
             !rg.gen ||
-            rg.disc ||
+            anyKnows(rg.id) ||
             rg.owner !== -1 ||
             rg.riv ||
             rg.id === HOME ||
@@ -565,7 +566,12 @@ function lordLand() {
         for (let j = -1; ok && j <= 1; j++) {
             for (let i = -1; ok && i <= 1; i++) {
                 const c = cellAt(rg.gx + i, rg.gy + j)
-                if (c.owner !== -1 || c.disc || c.riv || c.id === HOME) {
+                if (
+                    c.owner !== -1 ||
+                    anyKnows(c.id) ||
+                    c.riv ||
+                    c.id === HOME
+                ) {
                     ok = false
                 }
             }
@@ -714,9 +720,9 @@ export function worldTick(dt?) {
     S.gcd -= 1
     S.nlCd -= 1
     if (!worldFull()) {
-        // Land Thornwick has found at the edge opens what lies beyond at once.
+        // Land a player has found at the edge opens what lies beyond at once.
         for (const rg of GV.regs) {
-            if (rg.gen && rg.disc && atEdge(rg)) {
+            if (rg.gen && anyKnows(rg.id) && atEdge(rg)) {
                 growAround(rg, 0)
             }
         }

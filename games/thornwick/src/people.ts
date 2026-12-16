@@ -43,6 +43,7 @@ import {
     bAt,
     bmap,
     clampN,
+    knows,
     ownedT,
     pathMap,
     regAt,
@@ -798,9 +799,9 @@ export function scoutUpdate(s?, dt?) {
     }
     if (s.goal !== null) {
         const g = GV.regs[s.goal]
-        if (regAt(s.x, s.y).id === s.goal || g.disc) {
-            if (!GV.S.disc[s.goal]) {
-                GV.S.disc[s.goal] = 1
+        if (regAt(s.x, s.y).id === s.goal || knows(s.o, s.goal)) {
+            if (!knows(s.o, s.goal)) {
+                player(s.o).disc[s.goal] = 1
                 GV.S.scoutNote =
                     'Your scout has mapped the ' +
                     g.type +
@@ -1339,11 +1340,11 @@ export function train(b?, auto?, kind?) {
 }
 export function sendScout(rgId?) {
     const rg = GV.regs[rgId]
-    if (rg.disc) {
+    if (knows(soleHuman(), rgId)) {
         nope('That land is already known.')
         return false
     }
-    if (!rg.adj.some((a?) => GV.regs[a].disc)) {
+    if (!rg.adj.some((a?) => knows(soleHuman(), a))) {
         nope('Too deep in the unknown. Scout the lands next to it first.')
         return false
     }

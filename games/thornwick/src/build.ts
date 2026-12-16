@@ -22,11 +22,12 @@ import {
     baseTerr,
     bmap,
     inMap,
+    knows,
+    knowsAt,
     ownedT,
     reg,
     regAt,
     rivById,
-    seenAt,
     terrain,
 } from './state'
 import { isTool, placeTool } from './tools'
@@ -70,7 +71,7 @@ export function placeErr(t?, x?, y?) {
             const k = X + Y * N,
                 tr = terrain[k],
                 rg = GV.regs[reg[k]]
-            if (!rg.disc) {
+            if (!knows(soleHuman(), rg.id)) {
                 return 'That land is unknown. Claim the regions next to it first.'
             }
             if (t === 'outpost') {
@@ -196,7 +197,7 @@ export function tryPlace(t?, x?, y?, loud?) {
         return placeTool(t, x, y)
     }
     if (t === 'flag') {
-        if (!inMap(x, y) || !seenAt(x, y)) {
+        if (!inMap(x, y) || !knowsAt(soleHuman(), x, y)) {
             if (loud) {
                 nope('Your soldiers will not march into the unknown.')
             }

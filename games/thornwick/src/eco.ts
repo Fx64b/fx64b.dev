@@ -14,7 +14,7 @@ import { door, frontTile, search, terrCost, trace } from './path'
 import { follow, goTo } from './people'
 import { type Player, player, resOf, soleHuman } from './player'
 import { rnd } from './rng'
-import { bmap, regAt, rivById, terrain } from './state'
+import { bmap, knows, regAt, rivById, terrain } from './state'
 import { GV } from './vars'
 import { harvestMul } from './weather'
 
@@ -523,7 +523,8 @@ export const buyPrice = (o: number, rv?, g?) =>
 export const hostile = (rv?) =>
     (rv.out && rv.foe === 0) ||
     GV.S.en.some((e?) => e.fac === rv.id && e.mode === 'atk')
-export const known = (rv?) => GV.regs[rv.r].disc
+/** Player o has found the land of lord rv. */
+export const known = (o: number, rv?) => knows(o, rv.r)
 export const myMarkets = () =>
     GV.S.b.filter((b?) => b.o === 0 && b.t === 'market')
 export const ROUTE_COST = 20
@@ -533,7 +534,7 @@ function newRoute(r?, s?, b?) {
 export function openRoute(id?) {
     const P = player(soleHuman()),
         rv = rivById(id)
-    if (!rv || rv.dead || !known(rv)) {
+    if (!rv || rv.dead || !known(soleHuman(), rv)) {
         return false
     }
     if (P.trade.some((r?) => r.r === id)) {
