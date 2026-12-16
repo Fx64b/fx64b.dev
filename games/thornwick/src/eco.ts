@@ -12,7 +12,7 @@ import { setTerr } from './lords'
 import { hsh } from './noise'
 import { door, frontTile, search, terrCost, trace } from './path'
 import { follow, goTo } from './people'
-import { type Player, player, resOf, soleHuman } from './player'
+import { type Player, isHuman, player, resOf, soleHuman } from './player'
 import { rnd } from './rng'
 import { bmap, knows, regAt, rivById, rocksOf, terrain, treesOf } from './state'
 import { GV } from './vars'
@@ -86,7 +86,8 @@ export function harvest(x?, y?, n?) {
     puff(x, y, 5, t === 1 ? '#6c9a4a' : '#b5b4aa')
     const few = (t === 1 ? treesOf : rocksOf)(soleHuman()).length,
         user = GV.S.b.some(
-            (b?) => b.o === 0 && b.t === (t === 1 ? 'lumber' : 'quarry')
+            (b?) =>
+                b.o === soleHuman() && b.t === (t === 1 ? 'lumber' : 'quarry')
         )
     if (user && !GV.treeTold && t === 1 && few > 8) {
         GV.treeTold = true
@@ -310,11 +311,12 @@ export const stores = () => {
 }
 /** Every 10 seconds: taverns earn gold, more when they pour ale. */
 export function tavernTick() {
+    const o = soleHuman()
     const v = GV.S.vill.length
     let left = v,
         withAle = 0
     for (const b of GV.S.b) {
-        if (b.t !== 'tavern' || b.o !== 0 || left <= 0) {
+        if (b.t !== 'tavern' || b.o !== o || left <= 0) {
             continue
         }
         const n = Math.min(left, 12)
@@ -334,14 +336,15 @@ export function tavernTick() {
     player(soleHuman()).aleCov = v ? withAle / v : 0
 }
 export const CHAPEL_R = 10
-export const homes = () =>
-    GV.S.b.filter((b?) => b.o === 0 && (b.t === 'house' || b.t === 'shouse'))
+/** The houses of human o. */
+export const homes = (o: number) =>
+    GV.S.b.filter((b?) => b.o === o && (b.t === 'house' || b.t === 'shouse'))
 export function needsTick() {
     const S = GV.S,
         P = player(soleHuman()),
         r = P.res,
         n = P.need
-    const fish = S.b.some((b?) => b.o === 0 && b.t === 'fisher' && b.w > 0)
+    const fish = S.b.some((b?) => b.o === P.id && b.t === 'fisher' && b.w > 0)
     // Grain, fish, bread and meat: any three fill the table.
     n.food = Math.min(
         1,
@@ -353,10 +356,10 @@ export function needsTick() {
     )
     n.ale = P.aleCov
     n.cloth = P.clothCov
-    const hs = homes(),
-        ch = S.b.filter((b?) => b.o === 0 && b.t === 'chapel')
+    const hs = homes(P.id),
+        ch = S.b.filter((b?) => b.o === P.id && b.t === 'chapel')
     // From the roof on, the great cathedral serves every home.
-    n.chapel = gwChapel()
+    n.chapel = gwChapel(P.id)
         ? 1
         : hs.length
           ? hs.filter((h?) =>
@@ -490,7 +493,7 @@ export const scholars = () =>
     GV.S.vill.filter((u?) => u.role === 'scholar' && u.state === 'work').length
 /** Masonry: own stone walls, towers and gates take less damage. */
 export const wallDmgMul = (b?) =>
-    b.o === 0 && WALLISH[b.t]
+    isHuman(b.o) && WALLISH[b.t]
         ? (player(b.o).tech.masonry && b.t !== 'palisade' ? 0.75 : 1) *
           (player(b.o).boon === 'masons' ? 0.85 : 1)
         : 1
@@ -529,8 +532,9 @@ export const hostile = (rv?) =>
     GV.S.en.some((e?) => e.fac === rv.id && e.mode === 'atk')
 /** Player o has found the land of lord rv. */
 export const known = (o: number, rv?) => knows(o, rv.r)
-export const myMarkets = () =>
-    GV.S.b.filter((b?) => b.o === 0 && b.t === 'market')
+/** The markets of human o. */
+export const myMarkets = (o: number) =>
+    GV.S.b.filter((b?) => b.o === o && b.t === 'market')
 export const ROUTE_COST = 20
 function newRoute(r?, s?, b?) {
     return { r, s, b, st: 'home', t: 2, c: null, note: '', last: '' }
@@ -544,9 +548,9 @@ export function openRoute(id?) {
     if (P.trade.some((r?) => r.r === id)) {
         return false
     }
-    if (P.trade.length >= myMarkets().length) {
+    if (P.trade.length >= myMarkets(P.id).length) {
         nope(
-            myMarkets().length
+            myMarkets(P.id).length
                 ? 'Each market can run one trade route. Build another market for more.'
                 : 'Build a market first. Caravans set out from there.'
         )
@@ -617,7 +621,7 @@ function roadTo(m?, rv?) {
     return pts
 }
 function sendCaravan(P: Player, rt?, rv?) {
-    const ms = myMarkets()
+    const ms = myMarkets(P.id)
     if (!ms.length) {
         rt.note = 'Needs a market.'
         return false

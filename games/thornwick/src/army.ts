@@ -92,8 +92,9 @@ export function recallAll() {
         removeBanner(b.id)
     }
 }
-/* What the squad at a banner faces: hostile units and rival buildings nearby. */
-export function sizeUp(b?) {
+/* What the squad at banner b of player o faces: hostile units and rival
+   buildings nearby. */
+export function sizeUp(b?, o?: number) {
     let foes = 0,
         bld = 0,
         fx = 0,
@@ -114,16 +115,16 @@ export function sizeUp(b?) {
     }
     let near = null,
         nd = 1e9
-    for (const o of GV.S.b) {
-        if (o.o === 0) {
+    for (const q of GV.S.b) {
+        if (q.o === o) {
             continue
         }
-        const d = hyp(o.cx - b.x, o.cy - b.y)
+        const d = hyp(q.cx - b.x, q.cy - b.y)
         if (d < 8) {
-            bld += o.t === 'keep' ? 2 : WALLISH[o.t] ? 0.3 : 0.15
+            bld += q.t === 'keep' ? 2 : WALLISH[q.t] ? 0.3 : 0.15
             if (d < nd) {
                 nd = d
-                near = o
+                near = q
             }
         }
     }
@@ -181,15 +182,15 @@ export function bannerFlow(o: number, id?) {
 }
 /* After a siege, the squad goes for what is left within this many tiles. */
 export const MOP_R = 13
-/* Hostile units or rival buildings left within MOP_R of a place. */
-export function foesNear(x?, y?) {
+/* Hostile units or rival buildings of player o left within MOP_R of a place. */
+export function foesNear(x?, y?, o?: number) {
     for (const e of GV.S.en) {
         if (!e.dead && hyp(e.x - x, e.y - y) < MOP_R) {
             return true
         }
     }
-    for (const o of GV.S.b) {
-        if (o.o !== 0 && !o.dead && hyp(o.cx - x, o.cy - y) < MOP_R) {
+    for (const q of GV.S.b) {
+        if (q.o !== o && !q.dead && hyp(q.cx - x, q.cy - y) < MOP_R) {
             return true
         }
     }
@@ -199,8 +200,8 @@ export function foesNear(x?, y?) {
  * A siege banner whose buildings have all fallen is lowered. Its squad attacks
  * what is left nearby (troops or buildings), then goes home.
  */
-function endSiege(b?) {
-    const mop = foesNear(b.x, b.y)
+function endSiege(b?, o?: number) {
+    const mop = foesNear(b.x, b.y, o)
     const sq = GV.S.sold.filter((s?) => s.sq === b.id && !s.dead)
     removeBanner(b.id)
     if (mop) {
@@ -228,9 +229,9 @@ export function assignSquads() {
 }
 function squadsOf(P: Player) {
     for (const b of P.banners.slice()) {
-        b.wt = sizeUp(b)
+        b.wt = sizeUp(b, P.id)
         if (b.sg && !b.siege) {
-            endSiege(b)
+            endSiege(b, P.id)
         }
     }
     const B = P.banners,

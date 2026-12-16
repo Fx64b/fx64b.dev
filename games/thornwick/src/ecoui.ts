@@ -172,7 +172,7 @@ export function ecoInspect(b?) {
             '<div class="row"><button class="btn primary" data-act="trade">Trade routes</button><span class="note" style="margin:0">' +
             player(GV.me).trade.length +
             ' of ' +
-            myMarkets().length +
+            myMarkets(GV.me).length +
             ' in use</span></div>'
     }
     if (d.role) {
@@ -522,8 +522,8 @@ function overHTML() {
         player(GV.me).trade.length +
         (player(GV.me).trade.length === 1 ? ' trade route' : ' trade routes') +
         ', ' +
-        myMarkets().length +
-        (myMarkets().length === 1 ? ' market.' : ' markets.') +
+        myMarkets(GV.me).length +
+        (myMarkets(GV.me).length === 1 ? ' market.' : ' markets.') +
         '</li></ul>'
     return h
 }
@@ -627,7 +627,7 @@ function goodOpts(sel?) {
 }
 function tradeHTML() {
     const S = GV.S,
-        ms = myMarkets().length
+        ms = myMarkets(GV.me).length
     let h =
         '<p class="note" style="margin-top:0">Caravans leave your market, sell what you send at the lord’s keep and bring back what you ask for. Each market runs one route; opening one costs ' +
         ROUTE_COST +

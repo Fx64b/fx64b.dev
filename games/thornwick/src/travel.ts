@@ -158,7 +158,7 @@ const KNIGHTS = [
 export const KNIGHT_COST = 70
 export const knightCost = () =>
     KNIGHT_COST + 5 * Math.min(10, player(soleHuman()).wave)
-const mineOf = (t?) => GV.S.b.filter((b?) => b.o === 0 && b.t === t)
+const mineOf = (t?) => GV.S.b.filter((b?) => b.o === soleHuman() && b.t === t)
 /* An owned tile at the edge of your land, in a random direction, that has a way to the keep. */
 function edgeSpot(away?) {
     for (let k = 0; k < 8; k++) {

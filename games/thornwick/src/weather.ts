@@ -4,7 +4,7 @@
 import { DEF, DF, N } from './config'
 import { flam, note, toast } from './helpers'
 import { ignite } from './lords'
-import { isHomeKeep } from './player'
+import { isHomeKeep, isHuman, soleHuman } from './player'
 import { rnd } from './rng'
 import { bmap, clampN, inMap, pathMap, reduceMotion, season } from './state'
 import { GV } from './vars'
@@ -139,7 +139,8 @@ function strike() {
         return
     }
     const c = GV.S.b.filter(
-        (b?) => b.o === 0 && flam(b) && !isHomeKeep(b) && !(b.fire > 0)
+        (b?) =>
+            b.o === soleHuman() && flam(b) && !isHomeKeep(b) && !(b.fire > 0)
     )
     if (!c.length) {
         return
@@ -200,7 +201,7 @@ function ownNear(x?, y?) {
         for (let i = -4; i <= 4; i++) {
             if (inMap(cx + i, cy + j)) {
                 const b = bmap[cx + i + (cy + j) * N]
-                if (b && b.o === 0) {
+                if (b && isHuman(b.o)) {
                     return true
                 }
             }

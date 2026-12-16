@@ -258,10 +258,11 @@ export function addSoldier(home?, x?, y?, kind?) {
     }
     return s
 }
-export const smithBonus = () =>
+/** Extra damage from the blacksmiths of human o (up to 2 smiths count). */
+export const smithBonus = (o: number) =>
     Math.min(
         2,
-        GV.S.b.reduce((n?, b?) => n + (b.t === 'smith' && b.o === 0 ? 1 : 0), 0)
+        GV.S.b.reduce((n?, b?) => n + (b.t === 'smith' && b.o === o ? 1 : 0), 0)
     ) * 2
 export function sDmg(s?, tgt?) {
     const U = UNITS[s.kind]
@@ -269,7 +270,7 @@ export function sDmg(s?, tgt?) {
         cap = captain(s.o)
     let d = s.kind === 'captain' ? 12 + 3 * P.capLvl : U.dmg
     if (!U.siege) {
-        d += smithBonus()
+        d += smithBonus(s.o)
     }
     if (s !== cap && cap && !cap.dead && hyp(cap.x - s.x, cap.y - s.y) < 4.5) {
         d *= 1.2
@@ -301,15 +302,21 @@ export function assignJobs() {
         b.w = 0
     }
     for (const u of GV.S.vill) {
-        if (u.job && (u.job.dead || u.job.o !== 0 || u.job.off)) {
+        if (u.job && (u.job.dead || u.job.o !== u.o || u.job.off)) {
             setJob(u, null)
         }
         if (u.job) {
             u.job.w++
         }
     }
-    const works = GV.S.b.filter((b?) => b.o === 0 && DEF[b.t].role && !b.off)
-    const idle = GV.S.vill.filter((u?) => !u.job)
+    for (const P of GV.S.pl) {
+        jobsFor(P.id)
+    }
+}
+/** Give the idle villagers of human o work in o's buildings. */
+function jobsFor(o: number) {
+    const works = GV.S.b.filter((b?) => b.o === o && DEF[b.t].role && !b.off)
+    const idle = GV.S.vill.filter((u?) => !u.job && u.o === o)
     // The basic jobs (up to the market) are filled first, then the workshops.
     const core = ORDER.indexOf('market') + 1
     for (const group of [ORDER.slice(0, core), ORDER.slice(core)]) {
@@ -684,7 +691,7 @@ export function pickPost(s?) {
     let best = null,
         bd = 1e9
     for (const b of GV.S.b) {
-        if (b.o !== 0 || (b.t !== 'wall' && b.t !== 'gate')) {
+        if (b.o !== s.o || (b.t !== 'wall' && b.t !== 'gate')) {
             continue
         }
         if (b.arch && b.arch !== s && !b.arch.dead) {
@@ -859,7 +866,7 @@ export function siegeUpdate(s?, dt?) {
             let bd = 1e9
             const r = flag[2] || 9
             for (const b of GV.S.b) {
-                if (b.o !== 0 && hyp(b.cx - flag[0], b.cy - flag[1]) < r) {
+                if (b.o !== s.o && hyp(b.cx - flag[0], b.cy - flag[1]) < r) {
                     // Rams go for gates and the keep, catapults for towers.
                     const d =
                         hyp(b.cx - s.x, b.cy - s.y) -
@@ -912,17 +919,19 @@ export function siegeUpdate(s?, dt?) {
     }
     idleMove(s, dt)
 }
-/* Engineers only step round buildings, never through them, and climb walls with a siege tower. */
+/* Engineers only step round buildings, never through them, and climb walls with
+   a siege tower. A path cost has no owner: like the costs in path.ts it is for
+   the side of soleHuman() until each human has their own (phase 2). */
 export const engCost = (i?) => {
     const b = bmap[i]
     if (
         b &&
-        b.o !== 0 &&
+        b.o !== soleHuman() &&
         (b.t === 'gate' || (!DEF[b.t].walk && !(b.stw >= 1)))
     ) {
         return Infinity
     }
-    if (b && b.o === 0 && !DEF[b.t].walk) {
+    if (b && b.o === soleHuman() && !DEF[b.t].walk) {
         return Infinity
     }
     return terrCost(i, b)
@@ -933,7 +942,7 @@ export function engTarget(s?, bn?) {
     let best = null,
         bs = 1e9
     for (const b of GV.S.b) {
-        if (b.o === 0 || b.o === 9 || !ENG_WALL[b.t]) {
+        if (b.o === s.o || b.o === 9 || !ENG_WALL[b.t]) {
             continue
         }
         if (hyp(b.cx - bn.x, b.cy - bn.y) > 9) {
@@ -986,7 +995,7 @@ export function engUpdate(s?, dt?) {
         s.think = 1.2
         s.tb = bn ? engTarget(s, bn) : null
     }
-    const b = bn && s.tb && !s.tb.dead && s.tb.o !== 0 ? s.tb : null
+    const b = bn && s.tb && !s.tb.dead && s.tb.o !== s.o ? s.tb : null
     if (b) {
         const d = hyp(b.cx - s.x, b.cy - s.y)
         if (d <= 1.35) {
@@ -1040,7 +1049,7 @@ export function sUpdate(s?, dt?) {
     if (s.kind === 'scout') {
         return scoutUpdate(s, dt)
     }
-    if (s.home.dead || s.home.o !== 0) {
+    if (s.home.dead || s.home.o !== s.o) {
         s.home = ownKeep(s.o)
     }
     if (s.rout > 0) {
@@ -1103,7 +1112,7 @@ export function sUpdate(s?, dt?) {
             let b2 = 1e9
             for (const b of GV.S.b) {
                 if (
-                    b.o !== 0 &&
+                    b.o !== s.o &&
                     hyp(b.cx - flag[0], b.cy - flag[1]) < (mopR || 8)
                 ) {
                     const ds =
@@ -1229,7 +1238,12 @@ export function sUpdate(s?, dt?) {
 export function sMove(s?, dt?, sp?) {
     const p = s.path[s.pi],
         b = bAt(clampN(p[0]), clampN(p[1]))
-    if (b && rivBlock(b) && b !== s.tb && hyp(b.cx - s.x, b.cy - s.y) < 1.4) {
+    if (
+        b &&
+        rivBlock(b, s.o) &&
+        b !== s.tb &&
+        hyp(b.cx - s.x, b.cy - s.y) < 1.4
+    ) {
         if (s.cd <= 0) {
             attackB(s, b)
         }

@@ -3,7 +3,7 @@ import { hyp } from './detmath'
 import { groundTileChanged } from './ground'
 import { computeBailey } from './land'
 import { hsh } from './noise'
-import { isHomeKeep, player, soleHuman } from './player'
+import { isHomeKeep, isHuman, player, soleHuman } from './player'
 import { bmap, flow, inMap, pathMap, rocksOf, terrain, treesOf } from './state'
 import { GV } from './vars'
 
@@ -281,34 +281,40 @@ export const terrCost = (i?, b?) => {
                 ? 3
                 : 1
 }
+/* The path costs and the road network have no owner yet: they are for the
+   side of soleHuman() (walkCost, siegeCost, planCost, recomputePaths) or of
+   the lords and raiders against every human (rivWalk, enemyCost). Each human
+   gets their own in phase 2 (MULTIPLAYER.md). */
 export const walkCost = (i?) => {
     const b = bmap[i]
-    if (b && (b.o !== 0 || !DEF[b.t].walk)) {
+    if (b && (b.o !== soleHuman() || !DEF[b.t].walk)) {
         return Infinity
     }
     return terrCost(i, b)
 }
-export const rivBlock = (b?) => b.o !== 0 && (!DEF[b.t].walk || b.t === 'gate')
+/** Building b stands in the way of the soldiers of player o. */
+export const rivBlock = (b?, o?: number) =>
+    b.o !== o && (!DEF[b.t].walk || b.t === 'gate')
 export const siegeCost = (i?) => {
     const b = bmap[i]
-    if (b && rivBlock(b)) {
+    if (b && rivBlock(b, soleHuman())) {
         return b.t === 'keep' ? 1 : 3 + b.hp / 12
     }
-    if (b && b.o === 0 && !DEF[b.t].walk) {
+    if (b && b.o === soleHuman() && !DEF[b.t].walk) {
         return Infinity
     }
     return terrCost(i, b)
 }
 export const rivWalk = (i?) => {
     const b = bmap[i]
-    if (b && (b.o === 0 || !DEF[b.t].walk)) {
+    if (b && (isHuman(b.o) || !DEF[b.t].walk)) {
         return Infinity
     }
     return terrCost(i, b)
 }
 export const planCost = (i?) => {
     const b = bmap[i]
-    if (b && (b.o !== 0 || !DEF[b.t].walk)) {
+    if (b && (b.o !== soleHuman() || !DEF[b.t].walk)) {
         return Infinity
     }
     const t = terrain[i]
@@ -344,7 +350,7 @@ export const enemyCost = (i?) => {
                     : 3
                 : 0)
     if (b) {
-        if (b.o !== 0) {
+        if (!isHuman(b.o)) {
             return DEF[b.t].walk ? c : 1e6
         }
         if (isHomeKeep(b)) {
@@ -382,7 +388,7 @@ export function recomputePaths(skipDraw?) {
         pathMap[hub] = 1
     }
     for (const b of GV.S.b) {
-        if (b.o !== 0 || !DEF[b.t].path) {
+        if (b.o !== soleHuman() || !DEF[b.t].path) {
             continue
         }
         mark(frontTile(b), hub)

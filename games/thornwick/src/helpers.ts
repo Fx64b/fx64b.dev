@@ -31,7 +31,7 @@ export const cap = () =>
     GV.S.b.reduce(
         (n?, b?) =>
             n +
-            (b.o !== 0
+            (b.o !== soleHuman()
                 ? 0
                 : b.t === 'house'
                   ? 4 + (near(b, 'well', 3.2) ? 2 : 0)

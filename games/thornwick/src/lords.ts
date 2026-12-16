@@ -494,7 +494,7 @@ export function countRivals() {
         rv.ng = 0
     }
     for (const b of GV.S.b) {
-        if (b.o > 0 && b.o < 9) {
+        if (isLord(b.o)) {
             const rv = rivById(b.o)
             if (!rv) {
                 continue
@@ -588,7 +588,7 @@ export function chooseFoe(rv?) {
                 sc *= 1.6 + (them / (avg + 1) - 1.4)
             }
         }
-        if (id === 0) {
+        if (isHuman(id)) {
             sc *= 1.25
             // When Thornwick outgrows every rival, the lords turn on it together.
             if (pp > top * 1.4) {
@@ -673,7 +673,7 @@ export function launch(rv?, foe?) {
     add('catapult', cats)
     if (
         rv.pers === 'schemer' &&
-        GV.S.b.some((b?) => b.t === 'outpost' && b.o === 0)
+        GV.S.b.some((b?) => b.t === 'outpost' && isHuman(b.o))
     ) {
         add('raider', 2 + Math.floor(pw / 3), 'outpost')
     }
@@ -773,7 +773,7 @@ export function weakSide(rv?) {
         rv.kx - player(soleHuman()).kx
     )
     const shooters = GV.S.b.filter(
-        (b?) => b.o === 0 && (DEF[b.t].range || b.t === 'keep')
+        (b?) => b.o === soleHuman() && (DEF[b.t].range || b.t === 'keep')
     )
     const guards = GV.S.sold.filter((s?) => !s.sq && s.kind !== 'scout')
     let best = base,
@@ -787,7 +787,7 @@ export function weakSide(rv?) {
             const x = clampN(player(soleHuman()).kx + 0.5 + ca * r),
                 y = clampN(player(soleHuman()).ky + 0.5 + sa * r),
                 b = bmap[x + y * N]
-            if (b && b.o === 0 && blocks(b)) {
+            if (b && b.o === soleHuman() && blocks(b)) {
                 sc += b.hp / 60
             }
             if (terrain[x + y * N] === 3) {
@@ -1455,10 +1455,10 @@ export function ignite(b?) {
     }
     b.fire = 20
     b.spread = 1.5
-    if (b.o === 0) {
+    if (b.o === GV.me) {
         firePing(b)
     }
-    if (b.o === 0 && GV.S.t > GV.fireToast) {
+    if (b.o === GV.me && GV.S.t > GV.fireToast) {
         GV.fireToast = GV.S.t + 20
         toast(
             'Fire! The ' +
@@ -1472,7 +1472,7 @@ export function damageB(b?, dmg?, raw?, by?) {
     if (b.dead) {
         return
     }
-    if (b.o === 0 && !raw) {
+    if (isHuman(b.o) && !raw) {
         const d = baileyOf(b)
         dmg *= d >= 2 ? 0.6 : d === 1 ? 0.8 : 1
         if (b.t === 'gate' && b.shut) {
@@ -1499,7 +1499,7 @@ export function damageB(b?, dmg?, raw?, by?) {
             }
             return
         }
-        if (b.o === 0 && b.t !== 'stakes') {
+        if (b.o === GV.me && b.t !== 'stakes') {
             toast(
                 (b.fire > 0 ? 'Fire consumed the ' : 'Raiders destroyed the ') +
                     DEF[b.t].name.toLowerCase() +
@@ -1531,7 +1531,7 @@ export function removeB(b?) {
     }
     GV.S.b.splice(GV.S.b.indexOf(b), 1)
     GV.flowDirty = GV.pathsDirty = true
-    if (b.t === 'outpost' || b.o === 0) {
+    if (b.t === 'outpost' || isHuman(b.o)) {
         GV.ownDirty = true
     }
     if (b.arch) {
@@ -2078,7 +2078,7 @@ export function eUpdate(e?, dt?) {
             // Towers first: they are what keeps the host from the walls.
             let bs = 1e9
             for (const b of GV.S.b) {
-                if (b.o === 0) {
+                if (isHuman(b.o)) {
                     const d = hyp(b.cx - e.x, b.cy - e.y)
                     if (d >= 9.5) {
                         continue
@@ -2123,7 +2123,7 @@ export function eUpdate(e?, dt?) {
             bd = 2.8
         for (const b of GV.S.b) {
             if (
-                b.o !== 0 ||
+                !isHuman(b.o) ||
                 WALLISH[b.t] ||
                 b.t === 'stakes' ||
                 b.t === 'bridge'
@@ -2140,7 +2140,7 @@ export function eUpdate(e?, dt?) {
                     clampN(e.x + ((b.cx - e.x) * k) / 6),
                     clampN(e.y + ((b.cy - e.y) * k) / 6)
                 )
-                if (q && q !== b && q.o === 0 && WALLISH[q.t]) {
+                if (q && q !== b && isHuman(q.o) && WALLISH[q.t]) {
                     clear = false
                 }
             }
@@ -2155,18 +2155,21 @@ export function eUpdate(e?, dt?) {
             e.next = null
         }
     }
-    if (e.tk === 'near' && (!e.target || e.target.dead || e.target.o !== 0)) {
+    if (
+        e.tk === 'near' &&
+        (!e.target || e.target.dead || !isHuman(e.target.o))
+    ) {
         e.tk = null
         e.target = null
         e.next = null
     }
     if (e.tk) {
-        if (!e.target || e.target.dead || e.target.o !== 0) {
+        if (!e.target || e.target.dead || !isHuman(e.target.o)) {
             let best = null,
                 bd = 1e9
             for (const b of GV.S.b) {
                 if (
-                    b.o === 0 &&
+                    isHuman(b.o) &&
                     (e.tk === 'loot' ? DEF[b.t].loot : b.t === 'outpost')
                 ) {
                     const d = hyp(b.cx - e.x, b.cy - e.y)
@@ -2205,7 +2208,7 @@ export function eUpdate(e?, dt?) {
         let best = null,
             bd = 40
         for (const b of GV.S.b) {
-            if (b.o === 0 && b.t === 'gate') {
+            if (isHuman(b.o) && b.t === 'gate') {
                 const d = hyp(b.cx - e.x, b.cy - e.y)
                 if (d < bd) {
                     bd = d
@@ -2248,7 +2251,7 @@ export function eUpdate(e?, dt?) {
             if (
                 !inMap(nx[0], nx[1]) ||
                 terrain[nx[0] + nx[1] * N] >= 4 ||
-                (nb && nb.o !== 0 && !DEF[nb.t].walk)
+                (nb && !isHuman(nb.o) && !DEF[nb.t].walk)
             ) {
                 nx = flowNext(cx, cy)
             }
@@ -2264,7 +2267,7 @@ export function eUpdate(e?, dt?) {
     const dx = nx - e.x,
         dy = ny - e.y,
         d = hyp(dx, dy)
-    if (b && b.o === 0 && blocks(b) && d <= 0.85) {
+    if (b && isHuman(b.o) && blocks(b) && d <= 0.85) {
         if (T === 'ladder' && (b.t === 'wall' || b.t === 'palisade')) {
             b.ladder = 25
             GV.flowDirty = true
@@ -2303,7 +2306,7 @@ export function eUpdate(e?, dt?) {
     } else if (terrain[cx + cy * N] === 1) {
         sp *= 0.7
     }
-    if (here && here.o === 0) {
+    if (here && isHuman(here.o)) {
         if (here.t === 'stakes') {
             sp *= 0.5
             hitEnemy(e, 9 * dt)

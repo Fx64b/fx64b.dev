@@ -78,7 +78,7 @@ export const TALES = {
         }
     },
     comet() {
-        const ch = GV.S.b.some((b?) => b.o === 0 && b.t === 'chapel')
+        const ch = GV.S.b.some((b?) => b.o === soleHuman() && b.t === 'chapel')
         return {
             title: 'A comet in the sky',
             text: 'A star with a burning tail hangs over the valley at night. The village whispers of omens.',
@@ -169,7 +169,7 @@ export const TALES = {
         const se = season()
         if (
             (se !== 0 && se !== 1) ||
-            !GV.S.b.some((b?) => b.o === 0 && b.t === 'farm') ||
+            !GV.S.b.some((b?) => b.o === soleHuman() && b.t === 'farm') ||
             wxIs('drought')
         ) {
             return null

@@ -5,7 +5,7 @@
 import { DEF, N } from './config'
 import { hyp } from './detmath'
 import { note } from './helpers'
-import { captain, player } from './player'
+import { captain, isHuman, player } from './player'
 import { rnd } from './rng'
 import { bAt, clampN, inMap, ownedT, reg, terrain } from './state'
 import { GV } from './vars'
@@ -296,7 +296,7 @@ export function fleeStep(u?, hx?, hy?, dt?, sp?) {
         if (
             b &&
             b !== bAt(tx, ty) &&
-            (!DEF[b.t].walk || (u.side && b.o === 0 && b.t === 'gate'))
+            (!DEF[b.t].walk || (u.side && isHuman(b.o) && b.t === 'gate'))
         ) {
             continue
         }

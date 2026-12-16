@@ -141,9 +141,12 @@ const made = await page.evaluate(
             }
         }
         for (let i = 0; i < 400; i++) {
-            T.spawnVillager.length > 1
-                ? T.spawnVillager(0, false)
-                : T.spawnVillager(false)
+            // An older build takes no owner.
+            if (T.spawnVillager.length > 1) {
+                T.spawnVillager(0, false)
+            } else {
+                T.spawnVillager(false)
+            }
         }
         const kinds =
             'sword sword pike archer archer knight shield xbow pram pcat eng'.split(

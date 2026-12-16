@@ -41,7 +41,15 @@ import {
     train,
     vUpdate,
 } from './people'
-import { captain, me, ownKeep, player, resOf, soleHuman } from './player'
+import {
+    captain,
+    isHuman,
+    me,
+    ownKeep,
+    player,
+    resOf,
+    soleHuman,
+} from './player'
 import { chronTick } from './realm'
 import { rnd } from './rng'
 import { bAt, clampN, isNight, knows, regAt, season, wx, wy } from './state'
@@ -115,7 +123,9 @@ function runTick(dt?) {
 
     if ((GV.S.growCd -= dt) <= 0) {
         GV.S.growCd =
-            (GV.S.b.some((b?) => b.t === 'chapel' && b.o === 0) ? 3.5 : 6) *
+            (GV.S.b.some((b?) => b.t === 'chapel' && b.o === soleHuman())
+                ? 3.5
+                : 6) *
             (se === 3 ? 1.6 : 1) *
             (player(soleHuman()).boon === 'hands' ? 0.75 : 1) *
             growMul(soleHuman())
@@ -177,7 +187,7 @@ function runTick(dt?) {
     if ((GV.trainCd -= dt) <= 0) {
         GV.trainCd = 2
         for (const b of GV.S.b) {
-            if (b.o === 0 && DEF[b.t].garrison && b.auto) {
+            if (isHuman(b.o) && DEF[b.t].garrison && b.auto) {
                 train(b, true)
             }
         }
@@ -210,7 +220,7 @@ function runTick(dt?) {
     if ((GV.gateCd -= dt) <= 0) {
         GV.gateCd = 0.5
         for (const b of GV.S.b) {
-            if (b.o !== 0 || (b.t !== 'gate' && b.t !== 'bridge')) {
+            if (!isHuman(b.o) || (b.t !== 'gate' && b.t !== 'bridge')) {
                 continue
             }
             let n = 0,
@@ -326,7 +336,7 @@ function runTick(dt?) {
             }
         }
         if (b.hp < b.max && b.t !== 'stakes' && !(b.fire > 0)) {
-            if (b.o === 0) {
+            if (isHuman(b.o)) {
                 if (calm) {
                     b.hp = Math.min(b.max, b.hp + b.max * 0.02 * dt)
                 }
@@ -340,15 +350,20 @@ function runTick(dt?) {
             b.cd -= dt
             // Only worked out when the building can shoot, and once per tick per lord.
             const targets =
-                b.cd > 0 ? null : b.o === 0 ? GV.S.en : targetsOf(b.o)
+                b.cd > 0 ? null : isHuman(b.o) ? GV.S.en : targetsOf(b.o)
             if (targets && targets.length) {
                 let range = isKeep
-                    ? b.o === 0 && b.lvl >= 3
+                    ? isHuman(b.o) && b.lvl >= 3
                         ? 5.5
                         : 4.5
                     : d.range +
-                      (b.o === 0 && b.t !== 'mangonel' ? reachBonus(b.o) : 0)
-                if (night && b.o === 0 && !isKeep && !near(b, 'brazier', 4.5)) {
+                      (isHuman(b.o) && b.t !== 'mangonel' ? reachBonus(b.o) : 0)
+                if (
+                    night &&
+                    isHuman(b.o) &&
+                    !isKeep &&
+                    !near(b, 'brazier', 4.5)
+                ) {
                     range *= 0.75
                 }
                 if (!isKeep && highAt(b.cx, b.cy)) {
@@ -356,7 +371,7 @@ function runTick(dt?) {
                 }
                 range *= rangeMul()
                 let e = nearest(targets, b.cx, b.cy, range)
-                const mang = b.t === 'mangonel' && b.o === 0
+                const mang = b.t === 'mangonel' && isHuman(b.o)
                 if (e && mang && hyp(e.x - b.cx, e.y - b.cy) < 2.5) {
                     e = null
                     let bd = range
@@ -396,7 +411,7 @@ function runTick(dt?) {
                             t: 0,
                             dur: 0.28,
                             by: b.o,
-                            burn: b.o === 0 && player(b.o).burnT > 0,
+                            burn: isHuman(b.o) && player(b.o).burnT > 0,
                             dmg: isKeep
                                 ? KEEP_DMG[b.lvl - 1]
                                 : b.t === 'mangonel'
@@ -413,7 +428,8 @@ function runTick(dt?) {
         }
         if (b.fire > 0) {
             const wellNear = near(b, 'well', 4.6)
-            b.fire -= dt * (wellNear ? 3.5 : 1) * (b.o === 0 ? fireMul(b.o) : 1)
+            b.fire -=
+                dt * (wellNear ? 3.5 : 1) * (isHuman(b.o) ? fireMul(b.o) : 1)
             damageB(b, 4.2 * dt, true)
             if (GV.S.over) {
                 return
@@ -463,7 +479,7 @@ function runTick(dt?) {
                     }
                 }
             } else if (a.side) {
-                if (hb && hb.o === 0) {
+                if (hb && isHuman(hb.o)) {
                     damageB(hb, a.dmg)
                     if (!hb.dead && rnd() < 0.35) {
                         ignite(hb)
@@ -480,7 +496,7 @@ function runTick(dt?) {
                         hitEnemy(e, a.dmg)
                     }
                 }
-                if (hb && hb.o !== 0) {
+                if (hb && !isHuman(hb.o)) {
                     damageB(hb, a.dmg)
                     if (!hb.dead && rnd() < 0.3) {
                         ignite(hb)
@@ -494,7 +510,7 @@ function runTick(dt?) {
         } else if (a.b) {
             if (!a.b.dead) {
                 damageB(a.b, a.dmg)
-                if (a.burn && !a.b.dead && a.b.o !== 0 && rnd() < 0.25) {
+                if (a.burn && !a.b.dead && !isHuman(a.b.o) && rnd() < 0.25) {
                     ignite(a.b)
                 }
             }

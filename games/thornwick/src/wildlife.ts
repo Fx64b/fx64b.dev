@@ -73,7 +73,7 @@ function stepTo(a?, tx?, ty?, sp?, dt?) {
 export function spawnHerd() {
     const T = GV.trees,
         // Game is drawn to the woods round a hunter's lodge, so hunters find something.
-        lodges = GV.S.b.filter((b?) => b.o === 0 && b.t === 'lodge'),
+        lodges = GV.S.b.filter((b?) => b.o === soleHuman() && b.t === 'lodge'),
         lg =
             lodges.length && rnd() < 0.6
                 ? lodges[(rnd() * lodges.length) | 0]
@@ -414,7 +414,7 @@ function wolfPrey(e?) {
         }
     }
     for (const b of GV.S.b) {
-        if (b.o === 0 && b.t === 'sheep') {
+        if (isHuman(b.o) && b.t === 'sheep') {
             const d = hyp(b.cx - e.x, b.cy - e.y)
             if (d < Math.min(bd, 11)) {
                 bd = d

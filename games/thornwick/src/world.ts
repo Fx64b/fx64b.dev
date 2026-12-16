@@ -16,7 +16,15 @@ import { buildVeil, staleGround } from './ground'
 import { compass, note } from './helpers'
 import { endScreen, rivalExpand, rivalPlan, rivalStep } from './lords'
 import { hsh, mulberry, vnoise } from './noise'
-import { isHomeKeep, isHomeReg, isLord, me, ownKeep } from './player'
+import {
+    isHomeKeep,
+    isHomeReg,
+    isHuman,
+    isLord,
+    me,
+    ownKeep,
+    soleHuman,
+} from './player'
 import {
     addB,
     anyKnows,
@@ -505,7 +513,7 @@ export function growAround(rg?, by?) {
         note(
             'The last of the mist lifts. The realm has reached its full size, and the sea lies beyond it.'
         )
-    } else if (by === 0 && GV.S.t > GV.growToast) {
+    } else if (isHuman(by) && GV.S.t > GV.growToast) {
         GV.growToast = GV.S.t + 30
         note(
             'The mist draws back beyond the ' +
@@ -724,7 +732,7 @@ export function worldTick(dt?) {
         // Land a player has found at the edge opens what lies beyond at once.
         for (const rg of GV.regs) {
             if (rg.gen && anyKnows(rg.id) && atEdge(rg)) {
-                growAround(rg, 0)
+                growAround(rg, soleHuman())
             }
         }
         // The lords push the edge back too, but more slowly.

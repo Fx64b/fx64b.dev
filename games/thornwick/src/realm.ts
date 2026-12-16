@@ -107,7 +107,7 @@ export function renown() {
     const P = me(),
         deeds = Object.keys(P.deeds).length,
         lands = GV.regs.reduce((n, rg) => n + (rg.owner === P.id ? 1 : 0), 0),
-        cath = S.b.find((b) => b.o === 0 && b.t === 'cathedral' && !b.dead),
+        cath = S.b.find((b) => b.o === P.id && b.t === 'cathedral' && !b.dead),
         raw =
             20 * deeds +
             15 * P.wave +

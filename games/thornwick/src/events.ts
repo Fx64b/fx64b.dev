@@ -17,6 +17,7 @@ import { addSoldier, spawnVillager } from './people'
 import {
     isHomeKeep,
     isHomeReg,
+    isLord,
     ownKeep,
     player,
     resOf,
@@ -93,7 +94,7 @@ export const EVENTS = {
             return null
         }
         if (
-            GV.S.b.some((b?) => b.t === 'chapel' && b.o === 0) ||
+            GV.S.b.some((b?) => b.t === 'chapel' && b.o === soleHuman()) ||
             player(soleHuman()).tech.herbal
         ) {
             note(
@@ -130,7 +131,9 @@ export const EVENTS = {
     bandits() {
         const cand = GV.regs.filter(
             (rg?) =>
-                knows(soleHuman(), rg.id) && rg.owner <= 0 && !isHomeReg(rg.id)
+                knows(soleHuman(), rg.id) &&
+                !isLord(rg.owner) &&
+                !isHomeReg(rg.id)
         )
         if (!cand.length || GV.S.b.some((b?) => b.t === 'camp')) {
             return null
@@ -231,7 +234,9 @@ export const EVENTS = {
         if (season() === 3) {
             return null
         }
-        const c = GV.S.b.filter((b?) => b.o === 0 && flam(b) && !isHomeKeep(b))
+        const c = GV.S.b.filter(
+            (b?) => b.o === soleHuman() && flam(b) && !isHomeKeep(b)
+        )
         if (!c.length) {
             return null
         }
@@ -245,7 +250,7 @@ export const EVENTS = {
     harvest() {
         if (
             season() !== 2 ||
-            !GV.S.b.some((b?) => b.t === 'farm' && b.o === 0)
+            !GV.S.b.some((b?) => b.t === 'farm' && b.o === soleHuman())
         ) {
             return null
         }

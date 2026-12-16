@@ -16,7 +16,15 @@ import {
 } from './helpers'
 import { costOf } from './land'
 import { removeB, setTerr } from './lords'
-import { isHomeKeep, isLord, me, ownKeep, resOf, soleHuman } from './player'
+import {
+    isHomeKeep,
+    isHuman,
+    isLord,
+    me,
+    ownKeep,
+    resOf,
+    soleHuman,
+} from './player'
 import {
     addB,
     baseTerr,
@@ -56,7 +64,7 @@ export function rockyAt(x?, y?) {
 }
 /** Why player o cannot raise building t at x, y, or '' when they can. */
 export function placeErr(t: string, x: number, y: number, o: number) {
-    const ue = gwPlaceErr(t)
+    const ue = gwPlaceErr(t, o)
     if (ue) {
         return ue
     }
@@ -107,7 +115,7 @@ export function placeErr(t: string, x: number, y: number, o: number) {
                 const ob = bmap[k]
                 if (!(
                     s === 1 &&
-                    ob.o === 0 &&
+                    ob.o === o &&
                     UPG[t] &&
                     UPG[t].includes(ob.t)
                 )) {
@@ -145,7 +153,7 @@ export function removeAt(x?, y?, loud?) {
     const i = x + y * N,
         b = bmap[i]
     if (b) {
-        if (b.o !== 0) {
+        if (b.o !== soleHuman()) {
             if (loud) {
                 nope('Not yours to remove. Plant a war banner on it instead.')
             }
@@ -268,7 +276,7 @@ export function tryPlace(t?, x?, y?, loud?) {
         puff(x, y, 4, '#6c9a4a')
     } else {
         const old = bmap[x + y * N]
-        if (old && old.o === 0) {
+        if (old && old.o === soleHuman()) {
             removeB(old)
         }
         const b = addB(t, x, y)
@@ -324,7 +332,7 @@ export function upgradeKeep() {
     )
 }
 export function demolish(b?) {
-    if (isHomeKeep(b) || b.o !== 0) {
+    if (isHomeKeep(b) || !isHuman(b.o)) {
         return
     }
     if (DEF[b.t].cost) {

@@ -18,7 +18,7 @@ import { rivalPlan, rivalStep } from './lords'
 import { hsh } from './noise'
 import { recomputePaths } from './path'
 import { addSoldier, spawnVillager } from './people'
-import { newPlayer, ownKeep, player, soleHuman } from './player'
+import { isHuman, newPlayer, ownKeep, player, soleHuman } from './player'
 import { rnd } from './rng'
 import { GV } from './vars'
 import { closeUnopened, genWorld, lordCols, worldInit } from './world'
@@ -257,13 +257,13 @@ export function addB(t?, x?, y?, quiet?, o?) {
     }
     // The lords build all the time across a large world: their buildings update
     // the raiders' paths a few seconds later, in one go.
-    if (b.o === 0) {
+    if (isHuman(b.o)) {
         GV.flowDirty = GV.pathsDirty = true
     } else {
         GV.flowLazy = true
     }
     // Your buildings claim the wild land near them (land.ts, refreshClaims).
-    if (t === 'outpost' || b.o === 0) {
+    if (t === 'outpost' || isHuman(b.o)) {
         GV.ownDirty = true
     }
     return b

@@ -36,20 +36,23 @@ export const STAGES = [
     },
 ]
 
-export const cathedral = () =>
-    GV.S.b.find((b) => b.o === 0 && b.t === 'cathedral' && !b.dead) || null
-/** Stages done so far (0 to 4) of your cathedral, or -1 when there is none. */
-export const gwStage = () => {
-    const c = cathedral()
+/** The cathedral of human o, or null. */
+export const cathedral = (o: number) =>
+    GV.S.b.find((b) => b.o === o && b.t === 'cathedral' && !b.dead) || null
+/** Stages done so far (0 to 4) of the cathedral of o, or -1 when there is none. */
+export const gwStage = (o: number) => {
+    const c = cathedral(o)
     return c ? c.stage || 0 : -1
 }
 /** From the roof on, the cathedral serves every home as a chapel. */
-export const gwChapel = () => gwStage() >= 2
+export const gwChapel = (o: number) => gwStage(o) >= 2
 
 const pct = (f: number) => Math.round(f * 100) + '%'
 
 export function gwTick(dt: number) {
-    const c = cathedral()
+    // The finished cathedral wins the game: what it does with two humans
+    // depends on the victory rule (MULTIPLAYER.md).
+    const c = cathedral(soleHuman())
     if (!c || !c.work) {
         return
     }
@@ -100,7 +103,7 @@ function startStage(c: any) {
 
 /* The part of the inspect panel that belongs to the cathedral. */
 export function gwInspect(b: any, costHTML: (c: any) => string) {
-    if (b.t !== 'cathedral' || b.o !== 0) {
+    if (b.t !== 'cathedral' || b.o !== GV.me) {
         return ''
     }
     const k = b.stage || 0
@@ -163,12 +166,12 @@ export function gwAct(act: string, b: any) {
     startStage(b)
     return true
 }
-/* Only one cathedral can rise in a realm. */
-export function gwPlaceErr(t: string) {
+/* Only one cathedral can rise in a realm: player o may have one. */
+export function gwPlaceErr(t: string, o: number) {
     if (
         DEF[t] &&
         DEF[t].unique &&
-        GV.S.b.some((b) => b.o === 0 && b.t === t && !b.dead)
+        GV.S.b.some((b) => b.o === o && b.t === t && !b.dead)
     ) {
         return 'Only one ' + DEF[t].name.toLowerCase() + ' can rise in a realm.'
     }

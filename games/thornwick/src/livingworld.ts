@@ -294,7 +294,7 @@ export function livingHow(b?, P?, now?) {
 }
 /** Notes on the weather for farms and towers. */
 export function livingHowMore(b?, P?, now?) {
-    if (b.o !== 0) {
+    if (b.o !== GV.me) {
         return
     }
     if (b.t === 'farm') {

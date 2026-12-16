@@ -255,7 +255,7 @@ export function computeBailey() {
         tl = NN
     const wc = (i?) => {
         const b = bmap[i]
-        return b && b.o === 0 && WALLISH[b.t] ? 1 : 0
+        return b && b.o === soleHuman() && WALLISH[b.t] ? 1 : 0
     }
     for (let k = 0; k < N; k++) {
         for (const i of [k, k + (N - 1) * N, k * N, N - 1 + k * N]) {
