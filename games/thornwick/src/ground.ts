@@ -1,6 +1,7 @@
 import { DEF, FCOL, GH, GW, N, OX, OY } from './config'
 import { paintGround as paintPure, setPaintData } from './groundpaint'
 import { vnoise } from './noise'
+import { isHomeKeep } from './player'
 import { R, toCanvas } from './sprites'
 import {
     bmap,
@@ -436,7 +437,7 @@ export function pathLink(x?, y?) {
         return true
     }
     const b = bmap[i]
-    return !!(b && b.o === 0 && (DEF[b.t].path || b === GV.keep))
+    return !!(b && b.o === 0 && (DEF[b.t].path || isHomeKeep(b)))
 }
 export function drawGroundAll() {
     if (!GV.gcv) {

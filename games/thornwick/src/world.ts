@@ -16,6 +16,7 @@ import { buildVeil, staleGround } from './ground'
 import { compass, note } from './helpers'
 import { endScreen, rivalExpand, rivalPlan, rivalStep } from './lords'
 import { hsh, mulberry, vnoise } from './noise'
+import { isHomeKeep, ownKeep } from './player'
 import {
     addB,
     anyKnows,
@@ -543,7 +544,7 @@ function freeId() {
 function lordLand() {
     const S = GV.S,
         keeps = [
-            GV.keep,
+            ...S.pl.map((P) => ownKeep(P.id)),
             ...S.riv.filter((rv?) => !rv.dead).map((rv?) => rv.keepB),
         ].filter((k?) => k && !k.dead)
     let best = null,
@@ -584,7 +585,7 @@ function lordLand() {
         let dmin = 1e9
         for (const k of keeps) {
             const d = hyp(k.cx - cx, k.cy - cy)
-            if (k === GV.keep ? d < 60 : d < 48) {
+            if (isHomeKeep(k) ? d < 60 : d < 48) {
                 ok = false
                 break
             }

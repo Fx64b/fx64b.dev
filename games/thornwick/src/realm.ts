@@ -7,7 +7,7 @@
 import { $, DAYLEN, DIFF_KEY, KX, KY, SEASONLEN, SEASONS } from './config'
 import { pop, puff } from './helpers'
 import { mulberry } from './noise'
-import { me, player, soleHuman } from './player'
+import { me, ownKeep, player, soleHuman } from './player'
 import { GV } from './vars'
 
 export type Boon = { id: string; name: string; text: string }
@@ -113,7 +113,7 @@ export function renown() {
             100 * P.taken +
             10 * lands +
             Math.floor(pop() / 2) +
-            40 * ((GV.keep ? GV.keep.lvl : 1) - 1) +
+            40 * ((ownKeep(GV.me) ? ownKeep(GV.me).lvl : 1) - 1) +
             60 * (cath ? cath.stage || 0 : 0) +
             (S.won ? 300 : 0)
     return Math.round(raw * (DIFF_MUL[S.diff] ?? 1))

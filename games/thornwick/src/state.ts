@@ -21,7 +21,7 @@ import { rivalPlan, rivalStep } from './lords'
 import { hsh } from './noise'
 import { recomputePaths } from './path'
 import { addSoldier, spawnVillager } from './people'
-import { newPlayer, player, soleHuman } from './player'
+import { newPlayer, ownKeep, player, soleHuman } from './player'
 import { rnd } from './rng'
 import { GV } from './vars'
 import { closeUnopened, genWorld, lordCols, worldInit } from './world'
@@ -29,7 +29,8 @@ import { closeUnopened, genWorld, lordCols, worldInit } from './world'
 GV.S = undefined
 // The owner id of the player who looks at this screen (player.ts, me()).
 GV.me = 0
-GV.keep = undefined
+// The keep of each human player (player.ts, ownKeep()).
+GV.keeps = {}
 // The living captain of each player (player.ts, captain()).
 GV.caps = {}
 GV.flowDirty = true
@@ -330,7 +331,8 @@ export function newGame(seed?: number) {
     applyTerrain()
     GV.parts = []
     GV.caps = {}
-    GV.keep = addB('keep', KX, KY, true, 0)
+    GV.keeps = {}
+    GV.keeps[soleHuman()] = addB('keep', KX, KY, true, soleHuman())
     for (let k = 0; k < GV.rivSpots.length; k++) {
         const rv = makeRival(k)
         GV.S.riv.push(rv)
@@ -353,7 +355,7 @@ export function newGame(seed?: number) {
     for (let i = 0; i < 6; i++) {
         spawnVillager(true)
     }
-    addSoldier(GV.keep, KX + 0.5, KY + 2.6, 'captain')
+    addSoldier(ownKeep(soleHuman()), KX + 0.5, KY + 2.6, 'captain')
     GV.selected = null
     GV.armed = null
     GV.curSeason = -1

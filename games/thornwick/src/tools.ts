@@ -9,7 +9,7 @@ import { CHAPEL_R, reachBonus } from './eco'
 import { afford, toast } from './helpers'
 import { setCursor } from './input'
 import { costOf } from './land'
-import { me, soleHuman } from './player'
+import { me, ownKeep, soleHuman } from './player'
 import { blit, diamondPath } from './render'
 import { R, sprite } from './sprites'
 import { bAt, inMap, wx, wy } from './state'
@@ -267,7 +267,7 @@ export function placeTool(t?, x?, y?) {
                 (b[2] === 'gate' || b[2] === 'tower' ? 1 : 0)
         )
     for (const [dx, dy, pt] of order) {
-        if (DEF[pt].tier > GV.keep.lvl) {
+        if (DEF[pt].tier > ownKeep(GV.me).lvl) {
             lock++
             continue
         }
@@ -368,7 +368,7 @@ export function drawToolGhost(c?, ghostT?) {
         return false
     }
     if (isTool(ghostT)) {
-        const lockT = (pt?) => DEF[pt].tier > GV.keep.lvl
+        const lockT = (pt?) => DEF[pt].tier > ownKeep(GV.me).lvl
         for (const [dx, dy, pt] of piecesOf(ghostT)) {
             const x = h[0] + dx,
                 y = h[1] + dy

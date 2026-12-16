@@ -14,7 +14,7 @@ import {
 import { lookAt } from './input'
 import { ignite, setTerr } from './lords'
 import { addSoldier, spawnVillager } from './people'
-import { player, resOf, soleHuman } from './player'
+import { isHomeKeep, ownKeep, player, resOf, soleHuman } from './player'
 import { rnd } from './rng'
 import { addB, bmap, knows, reg, season, terrain } from './state'
 import { TALES } from './tales'
@@ -68,7 +68,7 @@ export const EVENTS = {
                     act() {
                         for (let i = 0; i < 3; i++) {
                             addSoldier(
-                                GV.keep,
+                                ownKeep(soleHuman()),
                                 KX + 0.5 + i * 0.3,
                                 KY + 2.6,
                                 'sword'
@@ -221,7 +221,7 @@ export const EVENTS = {
         if (season() === 3) {
             return null
         }
-        const c = GV.S.b.filter((b?) => b.o === 0 && flam(b) && b !== GV.keep)
+        const c = GV.S.b.filter((b?) => b.o === 0 && flam(b) && !isHomeKeep(b))
         if (!c.length) {
             return null
         }

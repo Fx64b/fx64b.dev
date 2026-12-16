@@ -130,6 +130,13 @@ export const player = (id: number): Player => pl(id) as Player
     addSoldier and the death of a captain keep; the units are in GV.S.sold. */
 export const captain = (o: number) => GV.caps[o] || null
 
+/** The keep of human player o. GV.keeps is a cache that newGame sets; the
+    building is in GV.S.b. For the keep of any owner, lords.ts has keepOf(). */
+export const ownKeep = (o: number) => GV.keeps[o]
+
+/** Building b is the keep of a human player (not of a lord). */
+export const isHomeKeep = (b?) => !!b && isHuman(b.o) && GV.keeps[b.o] === b
+
 /** The player who looks at this screen. Only the UI and the render use it. */
 export const me = (): Player => pl(GV.me) as Player
 

@@ -2,7 +2,7 @@ import { DEF, DF, HOME, KX, KY, N, NN, WALLISH } from './config'
 import { buildVeil } from './ground'
 import { compass, note, toast } from './helpers'
 import { spawnVillager } from './people'
-import { me, resOf, soleHuman } from './player'
+import { me, ownKeep, resOf, soleHuman } from './player'
 import {
     bailey,
     bmap,
@@ -162,7 +162,9 @@ export function claimRadius(b?) {
     }
     const v = Object.values<any>(c).reduce((a?, n?) => a + n, 0),
         base = v < 20 ? 0 : v < 50 ? 1 : v < 100 ? 2 : v < 200 ? 3 : 4
-    return base ? base + (GV.keep ? GV.keep.lvl - 1 : 0) : 0
+    return base
+        ? base + (ownKeep(soleHuman()) ? ownKeep(soleHuman()).lvl - 1 : 0)
+        : 0
 }
 /* Your buildings on your own land claim the wild (unowned, discovered) tiles
    round them. Buildings that stand on claimed tiles claim nothing more, so the

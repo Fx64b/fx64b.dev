@@ -206,9 +206,12 @@ Limits:
    screen of the viewer), the captain and the war orders (stance, war cry, fire
    arrows; `GV.capU` is now the cache `GV.caps[o]`, read with `captain(o)`),
    the banners (a soldier's `sq` names a banner of its own owner), and the
-   deeds, the chronicle, the attacks beaten back and the keeps taken. Next:
-   the keep and its place (`KX`, `KY`, `HOME`), and the land (`conq`, owner
-   0 in `ownedT()` and `mine()`).
+   deeds, the chronicle, the attacks beaten back and the keeps taken, and the
+   keep (`GV.keep` is now the cache `GV.keeps[o]`, read with `ownKeep(o)`;
+   `isHomeKeep(b)` tells a human's keep). Next: the place of the keep (`KX`,
+   `KY`, `HOME`), and the land (`conq`, owner 0 in `ownedT()` and `mine()`).
+   The fall of a keep still ends the game (`damageB`); what it does with two
+   humans depends on the victory rule, which is not decided.
    Phase 2 adds the second human.
 3. Commands: send each player action (build, train, banner, scout, war cry)
    through a command queue that `GV.onTick` runs, not as a direct call from
@@ -220,6 +223,7 @@ Limits:
 4. Snapshot and load, for desync repair and reconnect. A snapshot must also
    carry, or rebuild on all peers at the same tick, the simulation state
    outside `GV.S`: the cooldowns in `GV`, the dirty flags, `GV.curSeason`, and
-   the banner flow cache in `army.ts`.
+   the banner flow cache in `army.ts`, and the caches of each player's keep and
+   captain (`GV.keeps`, `GV.caps`).
 5. The relay in Go on Fly: rooms with a 6-character code, public and private
    rooms, the turn clock, and hash checks.

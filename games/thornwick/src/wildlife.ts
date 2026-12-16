@@ -9,7 +9,7 @@ import { compass, gain, nearestSold, note, puff, toast } from './helpers'
 import { setTerr, spawnEnemy } from './lords'
 import { hsh } from './noise'
 import { goTo, goToB, hitSold } from './people'
-import { resOf, soleHuman } from './player'
+import { ownKeep, resOf, soleHuman } from './player'
 import { rnd } from './rng'
 import {
     bailey,
@@ -425,7 +425,7 @@ GV.wolfToast = 0
 function bite(e?, u?) {
     u.bites = (u.bites || 0) + 1
     puff(u.x, u.y, 3, '#c8483c')
-    goToB(u, GV.keep)
+    goToB(u, ownKeep(u.o))
     if (u.bites >= 3 && canKill()) {
         const i = GV.S.vill.indexOf(u)
         if (i >= 0) {

@@ -31,7 +31,7 @@ import {
     train,
     warCry,
 } from './people'
-import { captain } from './player'
+import { captain, ownKeep } from './player'
 import { applyBoon } from './realm'
 import { cam, render } from './render'
 import { tick } from './sim'
@@ -259,7 +259,7 @@ export async function boot() {
         return (x?, y?) => terrain[x + y * N]
     },
     get keep() {
-        return GV.keep
+        return ownKeep(GV.me)
     },
     terrain,
     bmap,

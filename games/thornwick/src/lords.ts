@@ -20,7 +20,16 @@ import {
 import { baileyOf } from './land'
 import { blocks, enemyCost, rivWalk, search, terrCost, trace } from './path'
 import { follow, goTo, hitSold } from './people'
-import { captain, me, player, resOf, soleHuman } from './player'
+import {
+    captain,
+    isHomeKeep,
+    isHuman,
+    me,
+    ownKeep,
+    player,
+    resOf,
+    soleHuman,
+} from './player'
 import { rnd } from './rng'
 import {
     addB,
@@ -507,7 +516,9 @@ export function countRivals() {
 }
 /** The viewer has found the land of lord rv. Only for the wording of notes. */
 export const known = (rv?) => GV.regs[rv.r].disc
-export const keepOf = (id?) => (id === 0 ? GV.keep : (rivById(id) || {}).keepB)
+/** The keep of any owner: a human player or a lord. */
+export const keepOf = (id?) =>
+    isHuman(id) ? ownKeep(id) : (rivById(id) || {}).keepB
 /* A rough measure of strength, used by the lords to pick fights. */
 export function power(id?) {
     if (id === 0) {
@@ -515,7 +526,7 @@ export function power(id?) {
             (n?, rg?) => n + (rg.owner === 0 ? 1 : 0),
             0
         )
-        return land + GV.S.sold.length / 5 + GV.keep.lvl + pop() / 15
+        return land + GV.S.sold.length / 5 + ownKeep(id).lvl + pop() / 15
     }
     const rv = rivById(id)
     return (
@@ -588,7 +599,7 @@ export function chooseFoe(rv?) {
     return best
 }
 export function muster(rv?, foe?) {
-    const k = keepOf(foe || 0) || GV.keep,
+    const k = keepOf(foe || 0) || ownKeep(soleHuman()),
         dx = k.x - rv.kx,
         dy = k.y - rv.ky,
         d = hyp(dx, dy) || 1
@@ -1463,7 +1474,7 @@ export function damageB(b?, dmg?, raw?, by?) {
         b.hit = 0.15
     }
     if (b.hp <= 0) {
-        if (b === GV.keep) {
+        if (isHomeKeep(b)) {
             b.hp = 0
             endScreen(false)
             return

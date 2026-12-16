@@ -3,6 +3,7 @@ import { hyp } from './detmath'
 import { groundTileChanged } from './ground'
 import { computeBailey } from './land'
 import { hsh } from './noise'
+import { isHomeKeep } from './player'
 import { bmap, flow, inMap, pathMap, terrain } from './state'
 import { GV } from './vars'
 
@@ -346,7 +347,7 @@ export const enemyCost = (i?) => {
         if (b.o !== 0) {
             return DEF[b.t].walk ? c : 1e6
         }
-        if (b === GV.keep) {
+        if (isHomeKeep(b)) {
             return c
         }
         if (b.t === 'stakes') {

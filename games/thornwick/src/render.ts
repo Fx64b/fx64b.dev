@@ -27,7 +27,7 @@ import {
     livingDrawList,
 } from './livingworld'
 import { hsh } from './noise'
-import { isHuman, me, player } from './player'
+import { isHuman, me, ownKeep, player } from './player'
 import { R, propSprite, sprite, unitSprite } from './sprites'
 import {
     bAt,
@@ -1126,7 +1126,7 @@ export function render() {
             const d = DEF[ghostT],
                 s = d.size || 1,
                 ok =
-                    d.tier <= GV.keep.lvl &&
+                    d.tier <= ownKeep(GV.me).lvl &&
                     !placeErr(ghostT, x, y) &&
                     afford(GV.me, costOf(ghostT))
             c.fillStyle = ok ? 'rgba(120,230,120,.4)' : 'rgba(220,70,60,.45)'

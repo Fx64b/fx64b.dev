@@ -84,7 +84,7 @@ import {
     unitOpen,
     warCry,
 } from './people'
-import { captain, me, player, soleHuman } from './player'
+import { captain, isHomeKeep, me, ownKeep, player, soleHuman } from './player'
 import { showBoons } from './realm'
 import { propSprite, sprite } from './sprites'
 import {
@@ -296,7 +296,11 @@ export function arm(t?) {
         if (!GV.hover) {
             GV.hover = [KX + 1, KY + 3]
         }
-        if (t !== 'remove' && t !== 'flag' && DEF[t].tier > GV.keep.lvl) {
+        if (
+            t !== 'remove' &&
+            t !== 'flag' &&
+            DEF[t].tier > ownKeep(GV.me).lvl
+        ) {
             nope(
                 'Rebuild the keep as a ' +
                     TIERS[DEF[t].tier - 1].toLowerCase() +
@@ -355,7 +359,7 @@ export function placingText() {
     }
     const d = DEF[GV.armed],
         tip = d.tip ? '<small>' + d.tip + '</small>' : ''
-    if (d.tier > GV.keep.lvl) {
+    if (d.tier > ownKeep(GV.me).lvl) {
         return (
             '<b>' +
             d.name +
@@ -1074,7 +1078,7 @@ export function inspectHTML(sel?) {
         )
     }
     let info = d.tip || ''
-    if (b === GV.keep) {
+    if (isHomeKeep(b)) {
         info =
             'Shelters ' +
             KEEP_CAP[b.lvl - 1] +
@@ -1127,7 +1131,7 @@ export function inspectHTML(sel?) {
     let h =
         close +
         '<h2>' +
-        (b === GV.keep ? TIERS[b.lvl - 1] : d.name) +
+        (isHomeKeep(b) ? TIERS[b.lvl - 1] : d.name) +
         '</h2>' +
         bar +
         '<p>' +
@@ -1169,7 +1173,7 @@ export function inspectHTML(sel?) {
     if (b.t === 'palisade' || b.t === 'house') {
         const to = b.t === 'palisade' ? 'wall' : 'shouse',
             tier = DEF[to].tier
-        if (GV.keep.lvl < tier) {
+        if (ownKeep(GV.me).lvl < tier) {
             h +=
                 '<p class="note">A stone keep lets you rebuild this in stone.</p>'
         } else {
@@ -1217,7 +1221,7 @@ export function inspectHTML(sel?) {
             UNITS[tk].plural +
             ' automatically</label>'
     }
-    if (b === GV.keep) {
+    if (isHomeKeep(b)) {
         h +=
             '<div class="row"><button class="btn" data-act="army">Army and orders</button><span class="note" style="margin:0">Difficulty: ' +
             DF().name +
@@ -1282,7 +1286,7 @@ export function palLine(b?) {
 }
 export function rebuildStone(b?, all?) {
     const to = b.t === 'palisade' ? 'wall' : 'shouse'
-    if (GV.keep.lvl < DEF[to].tier) {
+    if (ownKeep(soleHuman()).lvl < DEF[to].tier) {
         nope('Rebuild the keep in stone first.')
         return
     }
@@ -1598,7 +1602,7 @@ export function hud() {
     for (const t in GV.cards) {
         const el = GV.cards[t],
             d = DEF[t],
-            locked = d.tier > GV.keep.lvl,
+            locked = d.tier > ownKeep(GV.me).lvl,
             cost = costOf(t)
         el.classList.toggle('locked', locked)
         el.classList.toggle('poor', !locked && !afford(GV.me, cost))

@@ -2,7 +2,7 @@ import { logMsg } from './alerts'
 import { eachNear } from './combat'
 import { $, DEF, KEEP_CAP, N } from './config'
 import { hyp } from './detmath'
-import { resOf } from './player'
+import { ownKeep, resOf, soleHuman } from './player'
 import { rnd } from './rng'
 import {
     bmap,
@@ -21,7 +21,7 @@ export const near = (b?, t?, rad?) =>
         (o?) => o.t === t && o.o === b.o && hyp(o.cx - b.cx, o.cy - b.cy) <= rad
     )
 export const cap = () =>
-    KEEP_CAP[GV.keep.lvl - 1] +
+    KEEP_CAP[ownKeep(soleHuman()).lvl - 1] +
     3 *
         GV.regs.reduce(
             (n?, rg?) => n + (rg.owner === 0 && rg.poi === 'hamlet' ? 1 : 0),

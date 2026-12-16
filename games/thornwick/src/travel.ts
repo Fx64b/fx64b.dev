@@ -7,7 +7,7 @@ import { GOOD } from './goods'
 import { afford, gain, nope, note, pay, puff, toast } from './helpers'
 import { door, frontTile, search, terrCost, trace } from './path'
 import { addSoldier, follow, goTo, goToB } from './people'
-import { me, player, soleHuman } from './player'
+import { me, ownKeep, player, soleHuman } from './player'
 import { rnd } from './rng'
 import { bmap, clampN, inMap, knows, ownedT, rivById, seenAt } from './state'
 import { costHTML } from './ui'
@@ -182,13 +182,13 @@ function edgeSpot(away?) {
 function goal(t?) {
     if (t.k === 'pilgrim') {
         const ch = mineOf('chapel')
-        return ch.length ? ch[(rnd() * ch.length) | 0] : GV.keep
+        return ch.length ? ch[(rnd() * ch.length) | 0] : ownKeep(soleHuman())
     }
     if (t.k === 'minstrel') {
         const tv = mineOf('tavern')
-        return tv.length ? tv[(rnd() * tv.length) | 0] : GV.keep
+        return tv.length ? tv[(rnd() * tv.length) | 0] : ownKeep(soleHuman())
     }
-    return GV.keep
+    return ownKeep(soleHuman())
 }
 export function spawnTraveller(kind?) {
     const q = rnd(),
@@ -241,7 +241,7 @@ export function spawnTraveller(kind?) {
     }
 }
 function arrive(t?) {
-    const at = t.to && !t.to.dead ? t.to : GV.keep
+    const at = t.to && !t.to.dead ? t.to : ownKeep(soleHuman())
     if (t.k === 'pilgrim') {
         t.timer = 8
         if (at.t === 'chapel') {
@@ -314,7 +314,7 @@ export function hireKnight(t?) {
     }
     pay(soleHuman(), cost)
     t.gone = true
-    addSoldier(GV.keep, t.x, t.y, 'knight')
+    addSoldier(ownKeep(soleHuman()), t.x, t.y, 'knight')
     GV.S.wld.hired = (GV.S.wld.hired || 0) + 1
     puff(t.x, t.y, 5, '#e8c45a')
     toast(t.name + ' joins your army as a knight.')

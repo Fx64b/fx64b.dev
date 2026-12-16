@@ -4,7 +4,7 @@ import { KX, KY } from './config'
 import { cap, compass, flam, pop, puff, toast } from './helpers'
 import { ignite } from './lords'
 import { addSoldier, spawnVillager } from './people'
-import { player, resOf, soleHuman } from './player'
+import { ownKeep, player, resOf, soleHuman } from './player'
 import { rnd } from './rng'
 import { knows, rivById, season } from './state'
 import { GV } from './vars'
@@ -377,7 +377,7 @@ export function talesTick() {
             const rv = rivById(q.id)
             if (rv && !rv.dead) {
                 resOf(soleHuman()).gold += 100
-                addSoldier(GV.keep, KX + 0.5, KY + 2.6, 'knight')
+                addSoldier(ownKeep(soleHuman()), KX + 0.5, KY + 2.6, 'knight')
                 toast(
                     'Friends of the heir you sheltered send 100 gold, and a knight rides in to serve you.'
                 )

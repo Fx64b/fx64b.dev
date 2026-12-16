@@ -5,6 +5,7 @@
 import { DEF, DF, N } from './config'
 import { nearestSold, note } from './helpers'
 import { planCostOf, removeB, setTerr } from './lords'
+import { ownKeep, soleHuman } from './player'
 import { addB, bmap, reg, terrain } from './state'
 import { GV } from './vars'
 import { VOID } from './world'
@@ -31,8 +32,9 @@ const UPGRADE = {
 
 /* The side of the castle that faces Thornwick, as in rivalPlan. */
 export function gateSide(rv?) {
-    const dxp = GV.keep ? GV.keep.x - rv.kx : 0,
-        dyp = GV.keep ? GV.keep.y - rv.ky : 0
+    const home = ownKeep(soleHuman()),
+        dxp = home ? home.x - rv.kx : 0,
+        dyp = home ? home.y - rv.ky : 0
     return Math.abs(dxp) >= Math.abs(dyp) ? (dxp > 0 ? 0 : 1) : dyp > 0 ? 2 : 3
 }
 const GATES = [

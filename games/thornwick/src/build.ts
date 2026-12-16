@@ -16,7 +16,7 @@ import {
 } from './helpers'
 import { costOf } from './land'
 import { removeB, setTerr } from './lords'
-import { resOf, soleHuman } from './player'
+import { isHomeKeep, ownKeep, resOf, soleHuman } from './player'
 import {
     addB,
     baseTerr,
@@ -150,7 +150,7 @@ export function removeAt(x?, y?, loud?) {
             }
             return false
         }
-        if (b === GV.keep) {
+        if (isHomeKeep(b)) {
             if (loud) {
                 nope('The keep cannot be removed.')
             }
@@ -226,7 +226,7 @@ export function tryPlace(t?, x?, y?, loud?) {
         return removeAt(x, y, loud)
     }
     const d = DEF[t]
-    if (d.tier > GV.keep.lvl) {
+    if (d.tier > ownKeep(soleHuman()).lvl) {
         if (loud) {
             nope(
                 'Rebuild the keep as a ' +
@@ -280,47 +280,44 @@ export function tryPlace(t?, x?, y?, loud?) {
     return true
 }
 export function upgradeKeep() {
-    if (GV.keep.lvl >= 3) {
+    const K = ownKeep(soleHuman())
+    if (K.lvl >= 3) {
         return
     }
-    const c = KEEP_UP[GV.keep.lvl - 1],
-        need = KEEP_POP[GV.keep.lvl - 1]
+    const c = KEEP_UP[K.lvl - 1],
+        need = KEEP_POP[K.lvl - 1]
     if (pop() < need) {
         nope('The keep needs ' + need + ' people before it can be rebuilt.')
         return
     }
-    if (!afford(GV.keep.o, c)) {
+    if (!afford(K.o, c)) {
         nope('Not enough stores to rebuild the keep.')
         return
     }
-    pay(GV.keep.o, c)
-    GV.keep.lvl++
+    pay(K.o, c)
+    K.lvl++
     // A greater keep pushes the land your buildings claim further out.
     GV.ownDirty = true
-    GV.keep.fire = 0
-    const m = DEF.keep.hp[GV.keep.lvl - 1]
-    GV.keep.hp += m - GV.keep.max
-    GV.keep.max = m
-    GV.keep.drop = 1
-    puff(GV.keep.cx, GV.keep.cy, 20)
+    K.fire = 0
+    const m = DEF.keep.hp[K.lvl - 1]
+    K.hp += m - K.max
+    K.max = m
+    K.drop = 1
+    puff(K.cx, K.cy, 20)
     toast(
         'The keep is now a ' +
-            TIERS[GV.keep.lvl - 1].toLowerCase() +
+            TIERS[K.lvl - 1].toLowerCase() +
             '. New buildings are open.' +
-            (GV.keep.lvl === 3
-                ? ' The court moves here: the tax is doubled.'
-                : ''),
+            (K.lvl === 3 ? ' The court moves here: the tax is doubled.' : ''),
         { tone: 'good' }
     )
     buildCards()
     GV.chron?.(
-        'The keep was rebuilt as a ' +
-            TIERS[GV.keep.lvl - 1].toLowerCase() +
-            '.'
+        'The keep was rebuilt as a ' + TIERS[K.lvl - 1].toLowerCase() + '.'
     )
 }
 export function demolish(b?) {
-    if (b === GV.keep || b.o !== 0) {
+    if (isHomeKeep(b) || b.o !== 0) {
         return
     }
     if (DEF[b.t].cost) {

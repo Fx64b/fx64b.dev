@@ -69,7 +69,7 @@ function installScript(T, log, scenario) {
         const P = GV.S.pl && GV.S.pl[0]
         return P && k in P ? P[k] : GV.S[k]
     }
-    const keep = () => pv('keep') || GV.keep
+    const keep = () => pv('keep') || (GV.keeps ? GV.keeps[0] : GV.keep)
     log.pv = pv
     /* The behaviour at a checkpoint, as plain numbers. */
     const fp = () => {

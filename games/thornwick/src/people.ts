@@ -37,7 +37,7 @@ import {
     trace,
     walkCost,
 } from './path'
-import { captain, player, resOf, soleHuman } from './player'
+import { captain, ownKeep, player, resOf, soleHuman } from './player'
 import { rnd } from './rng'
 import {
     bAt,
@@ -574,7 +574,7 @@ export function vUpdate(u?, dt?) {
     switch (u.state) {
         case 'start':
             if (merchant) {
-                goToB(u, GV.keep)
+                goToB(u, ownKeep(u.o))
             } else {
                 const s = pickSite(
                     b,
@@ -808,7 +808,7 @@ export function scoutUpdate(s?, dt?) {
                 GV.ownDirty = true
             }
             s.goal = null
-            goToB(s, GV.keep)
+            goToB(s, ownKeep(s.o))
         } else if (!s.path) {
             if (!goTo(s, clampN(g.sx), clampN(g.sy), g.sx, g.sy)) {
                 toast('Your scout could not find a way into that land.')
@@ -1031,7 +1031,7 @@ export function sUpdate(s?, dt?) {
         return scoutUpdate(s, dt)
     }
     if (s.home.dead || s.home.o !== 0) {
-        s.home = GV.keep
+        s.home = ownKeep(s.o)
     }
     if (s.rout > 0) {
         return routMove(s, dt)
@@ -1262,7 +1262,8 @@ export function hitSold(s?, dmg?, how?, att?) {
     }
 }
 /* A unit is open once the keep is grand enough for it. */
-export const unitOpen = (k?) => !UNITS[k].need || GV.keep.lvl >= UNITS[k].need
+export const unitOpen = (k?) =>
+    !UNITS[k].need || ownKeep(soleHuman()).lvl >= UNITS[k].need
 export function train(b?, auto?, kind?) {
     const d = DEF[b.t]
     kind = kind || b.trainKind || d.units.find(unitOpen) || d.units[0]
@@ -1355,7 +1356,7 @@ export function sendScout(rgId?) {
         return false
     }
     R.gold -= 15
-    const s = addSoldier(GV.keep, KX + 0.5, KY + 2.6, 'scout')
+    const s = addSoldier(ownKeep(soleHuman()), KX + 0.5, KY + 2.6, 'scout')
     s.goal = rgId
     note(
         'A scout rides out toward the ' + compass(rg.sx - KX, rg.sy - KY) + '.'

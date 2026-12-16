@@ -8,7 +8,7 @@
 import { $, ICON } from './config'
 import { amountText } from './goods'
 import { pop, puff, toast } from './helpers'
-import { player, resOf } from './player'
+import { ownKeep, player, resOf, soleHuman } from './player'
 import { GV } from './vars'
 
 type Deed = {
@@ -56,7 +56,7 @@ export const DEEDS: Deed[] = [
         name: 'Walls of stone',
         text: 'Rebuild the keep in stone.',
         reward: { stone: 80 },
-        prog: (o) => [GV.keep.lvl >= 2 ? 1 : 0, 1],
+        prog: (o) => [ownKeep(o).lvl >= 2 ? 1 : 0, 1],
     },
     {
         id: 'border',
@@ -105,7 +105,7 @@ export const DEEDS: Deed[] = [
         name: 'The Great keep',
         text: 'Rebuild the keep as a Great keep.',
         reward: { gold: 150, weapons: 20 },
-        prog: (o) => [GV.keep.lvl >= 3 ? 1 : 0, 1],
+        prog: (o) => [ownKeep(o).lvl >= 3 ? 1 : 0, 1],
     },
     {
         id: 'stone1',
@@ -165,7 +165,7 @@ export const nextDeed = (o: number) =>
 
 /* Called with the HUD. Pays out every deed that is now done. */
 export function checkDeeds() {
-    if (!GV.S || !GV.keep || GV.S.over) {
+    if (!GV.S || !ownKeep(soleHuman()) || GV.S.over) {
         return
     }
     for (const P of GV.S.pl) {
@@ -187,7 +187,7 @@ function deedsOf(o: number) {
         for (const [r, n] of Object.entries(d.reward)) {
             R[r] = (R[r] || 0) + n
         }
-        puff(GV.keep.cx, GV.keep.cy, 10, '#e0b23a')
+        puff(ownKeep(o).cx, ownKeep(o).cy, 10, '#e0b23a')
         GV.deedFlash = 2
         GV.chron?.('Deed done: ' + d.name.toLowerCase() + '.')
         const rw = rewardText(d.reward)

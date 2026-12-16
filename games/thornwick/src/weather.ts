@@ -4,6 +4,7 @@
 import { DEF, DF, N } from './config'
 import { flam, note, toast } from './helpers'
 import { ignite } from './lords'
+import { isHomeKeep } from './player'
 import { rnd } from './rng'
 import { bmap, clampN, inMap, pathMap, reduceMotion, season } from './state'
 import { GV } from './vars'
@@ -138,7 +139,7 @@ function strike() {
         return
     }
     const c = GV.S.b.filter(
-        (b?) => b.o === 0 && flam(b) && b !== GV.keep && !(b.fire > 0)
+        (b?) => b.o === 0 && flam(b) && !isHomeKeep(b) && !(b.fire > 0)
     )
     if (!c.length) {
         return

@@ -41,7 +41,7 @@ import {
     train,
     vUpdate,
 } from './people'
-import { captain, player, resOf, soleHuman } from './player'
+import { captain, ownKeep, player, resOf, soleHuman } from './player'
 import { chronTick } from './realm'
 import { rnd } from './rng'
 import { bAt, clampN, isNight, knows, regAt, season, wx, wy } from './state'
@@ -127,14 +127,15 @@ function runTick(dt?) {
         GV.S.eatCd = 8
         const need = pop()
         // The royal court of a Great keep doubles the tax.
-        resOf(GV.keep.o).gold +=
-            Math.floor(GV.S.vill.length / 10) * (GV.keep.lvl >= 3 ? 2 : 1)
+        const K = ownKeep(soleHuman())
+        resOf(K.o).gold +=
+            Math.floor(GV.S.vill.length / 10) * (K.lvl >= 3 ? 2 : 1)
         const mines = GV.regs.reduce(
             (n?, rg?) => n + (rg.owner === 0 && rg.poi === 'mine' ? 1 : 0),
             0
         )
         if (mines) {
-            gain(GV.keep.o, 'gold', 4 * mines, KX + 0.5, KY + 0.5)
+            gain(K.o, 'gold', 4 * mines, KX + 0.5, KY + 0.5)
         }
         if (eat(need)) {
             GV.S.hungry = 0
@@ -181,7 +182,7 @@ function runTick(dt?) {
         P.burnT = Math.max(0, P.burnT - dt)
         P.burnCd = Math.max(0, P.burnCd - dt)
         if (!captain(P.id) && P.capDown > 0 && (P.capDown -= dt) <= 0) {
-            addSoldier(GV.keep, KX + 0.5, KY + 2.6, 'captain')
+            addSoldier(ownKeep(P.id), KX + 0.5, KY + 2.6, 'captain')
             note('A new captain takes up the banner of Thornwick.')
         }
     }
