@@ -13,8 +13,8 @@ primary_region = "fra"
 [env]
   PORT = "8080"
   # Browser pages that may connect (host patterns, comma separated): the
-  # site and the local dev server. Add a preview host here to test there.
-  ALLOWED_ORIGINS = "fx64b.dev,www.fx64b.dev,localhost:5174"
+  # site, the Vercel previews of this project and the local dev server.
+  ALLOWED_ORIGINS = "fx64b.dev,www.fx64b.dev,fx64b-dev-*-f-x64b.vercel.app,localhost:5174"
 
 [http_service]
   internal_port = 8080
