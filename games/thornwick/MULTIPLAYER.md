@@ -246,12 +246,26 @@ The owner chose these rules for the first multiplayer version:
       villagers and 34 food after 60 seconds, the same as single-player).
       The lords now measure each human by that human's own army, so they
       attack the weaker human: in the two-human war run, human 10 loses the
-      keep at tick 3560, which ends the game for all until step 4.
+      keep at tick 3560.
     - 3b: the village-wide events and tales (they still act for
       `soleHuman()`), and the lords' choice of a human to attack
       (`lords.ts`, the plans and guards near `soleHuman()`).
     - 3c: a path cost and road network for each player (`path.ts`).
-- Step 4: the victory rule, last keep standing.
+- Step 4 (done): last keep standing. `keepFalls(o)` in `lords.ts`: with
+  no other human in play the game is over, as in single-player. Else the
+  player is out (`P.out`): their buildings, villagers and soldiers are
+  removed, their land becomes wild, the hosts sent against them go home,
+  and they can watch (the panel says "Watch the game"). When one human is
+  left, `winBy(o, 'last')` gives them the realm. Every lord fallen wins only
+  when one human is in play, and a finished cathedral wins at once for its
+  owner. `GV.S.winner` and `GV.S.winHow` hold the result. `endScreen()` now
+  only draws the panel for the viewer; the game state changes in
+  `keepFalls()` and `winBy()`, the same on every peer. Each realm has a
+  name (`P.name`: Thornwick, Ashford, Brackenmoor, Dunmere). With more than
+  one human, an open end panel does not pause the game. `soleHuman()` is
+  now the first human still in play. In the two-human war run, human 10
+  is out at tick 3560 and the game runs on to tick 9000 with the same state
+  on both pages.
 - Step 5: the command queue (next steps, item 3).
 - Step 6: the relay (next steps, item 5).
 
@@ -308,8 +322,8 @@ The owner chose these rules for the first multiplayer version:
    of a lord (`rv.foe === 0`, `rv.foe > 0`), `power(0)`, and the reward for a
    kill (`if (!by)`). It cannot tell `soleHuman()` from the owner of a thing:
    that needs a second human.
-   The fall of a keep still ends the game (`damageB`); the victory rule is
-   "last keep standing" (see the decisions above).
+   The fall of a keep follows the rule "last keep standing" (phase 2,
+   step 4).
    Phase 2 adds the second human.
 3. Commands: send each player action (build, train, banner, scout, war cry)
    through a command queue that `GV.onTick` runs, not as a direct call from
