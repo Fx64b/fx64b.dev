@@ -114,14 +114,15 @@ export function worldInit(s?) {
 
 /* ---------- the land ---------- */
 /** Make the land of a new world, with the middle open and the first three lords in it. */
-export function genWorld(seed?) {
+export function genWorld(seed?, humans = 1) {
     const r = mulberry(seed),
-        sd = seed % 9973
+        sd = seed % 9973,
+        ring = humans > 1
     GV.regs = []
     for (let gy = 0; gy < GRID; gy++) {
         for (let gx = 0; gx < GRID; gx++) {
             const rg = blankRegion(gx, gy)
-            if (rg.id === MIDREG) {
+            if (rg.id === MIDREG && !ring) {
                 rg.sx = MIDX + 0.5
                 rg.sy = MIDY + 0.5
             } else {
@@ -137,7 +138,13 @@ export function genWorld(seed?) {
     const st = r() * Math.PI * 2,
         RAD = [45, 50, 52]
     GV.rivSpots = []
-    for (let k = 0; k < RAD.length; k++) {
+    // The keeps of the humans. One human rules from the middle; more sit on a ring.
+    const homes = ring
+        ? ringSpots(st, humans)
+        : [{ r: MIDREG, kx: MIDX, ky: MIDY }]
+    GV.humanSpots = homes
+    const homeIds = new Set(homes.map((h?) => h.r))
+    for (let k = 0; k < (ring ? 0 : RAD.length); k++) {
         const a = st + (k * Math.PI * 2) / RAD.length + (r() - 0.5) * 0.25
         let dx = Math.cos(a) * RAD[k],
             dy = Math.sin(a) * RAD[k]
@@ -152,6 +159,30 @@ export function genWorld(seed?) {
         const sp = { r: rg.id, kx, ky }
         markLord(sp)
         GV.rivSpots.push(sp)
+    }
+    if (ring) {
+        // A lord between each two neighbours, the same way from both; with two
+        // humans a third lord holds the middle.
+        const n = humans
+        for (let k = 0; k < n; k++) {
+            GV.rivSpots.push(
+                ringSpot(st + ((k + 0.5) * Math.PI * 2) / n, LORD_RING)
+            )
+        }
+        if (n === 2) {
+            GV.rivSpots.push(ringSpot(0, 0))
+        }
+        for (const sp of GV.rivSpots) {
+            markLord(sp)
+        }
+        for (const h of homes) {
+            const rg = GV.regs[h.r]
+            rg.type = 'meadow'
+            rg.poi = null
+            rg.sx = h.kx + 0.5
+            rg.sy = h.ky + 0.5
+            rg.gen = true
+        }
     }
     for (let y = 0; y < N; y++) {
         const cy = Math.floor(y / CS)
@@ -175,8 +206,10 @@ export function genWorld(seed?) {
                     }
                 }
             }
-            if (hyp(x - MIDX - 0.5, y - MIDY - 0.5) < 6.3) {
-                best = MIDREG
+            for (const h of homes) {
+                if (hyp(x - h.kx - 0.5, y - h.ky - 0.5) < 6.3) {
+                    best = h.r
+                }
             }
             reg[x + y * N] = best
         }
@@ -213,7 +246,7 @@ export function genWorld(seed?) {
         const cx = (rg.gx + 0.15 + 0.7 * hsh(rg.gx, rg.gy, sd + 8)) * CS,
             cy = (rg.gy + 0.15 + 0.7 * hsh(rg.gx, rg.gy, sd + 9)) * CS,
             rad = 1.3 + hsh(rg.gx, rg.gy, sd + 10) * 1.2
-        if (hyp(cx - MIDX, cy - MIDY) < 9) {
+        if (homes.some((h?) => hyp(cx - h.kx, cy - h.ky) < 9)) {
             continue
         }
         for (let y = Math.max(2, Math.floor(cy - 5)); y < cy + 5; y++) {
@@ -231,7 +264,7 @@ export function genWorld(seed?) {
         }
     }
     for (const rg of GV.regs) {
-        if (rg.id === MIDREG || rg.riv) {
+        if (homeIds.has(rg.id) || rg.riv) {
             continue
         }
         const q = hsh(rg.gx, rg.gy, sd + 11)
@@ -255,17 +288,21 @@ export function genWorld(seed?) {
             placePoi(rg)
         }
     }
-    for (let y = MIDY - 6; y < MIDY + 8; y++) {
-        for (let x = MIDX - 6; x < MIDX + 8; x++) {
-            if (hyp(x - MIDX - 0.5, y - MIDY - 0.5) < 4.7) {
-                baseTerr[x + y * N] = 0
+    for (const h of homes) {
+        for (let y = h.ky - 6; y < h.ky + 8; y++) {
+            for (let x = h.kx - 6; x < h.kx + 8; x++) {
+                if (hyp(x - h.kx - 0.5, y - h.ky - 0.5) < 4.7) {
+                    baseTerr[x + y * N] = 0
+                }
             }
         }
     }
     for (const sp of GV.rivSpots) {
         stampLord(sp)
     }
-    homeWoods(r)
+    for (const h of homes) {
+        homeWoods(r, h)
+    }
     frameEdge()
     computeAdj()
 }
@@ -297,15 +334,17 @@ function placePoi(rg?) {
     }
 }
 /* Make sure the keep has some trees and rocks close by. */
-function homeWoods(r?) {
-    const x0 = MIDX - 16,
-        x1 = MIDX + 18
+function homeWoods(r?, h?) {
+    const x0 = h.kx - 16,
+        x1 = h.kx + 18,
+        y0 = h.ky - 16,
+        y1 = h.ky + 18
     const count = (t?) => {
         let n = 0
-        for (let y = x0; y < x1; y++) {
+        for (let y = y0; y < y1; y++) {
             for (let x = x0; x < x1; x++) {
                 const i = x + y * N
-                if (reg[i] === MIDREG && baseTerr[i] === t) {
+                if (reg[i] === h.r && baseTerr[i] === t) {
                     n++
                 }
             }
@@ -314,16 +353,16 @@ function homeWoods(r?) {
     }
     const blobAt = (t?, rad?) => {
         const a = r() * 6.28,
-            cx = MIDX + 0.5 + Math.cos(a) * 5.6,
-            cy = MIDY + 0.5 + Math.sin(a) * 5.6
+            cx = h.kx + 0.5 + Math.cos(a) * 5.6,
+            cy = h.ky + 0.5 + Math.sin(a) * 5.6
         for (let y = Math.floor(cy - rad); y <= cy + rad; y++) {
             for (let x = Math.floor(cx - rad); x <= cx + rad; x++) {
                 const i = x + y * N
                 if (
-                    reg[i] === MIDREG &&
+                    reg[i] === h.r &&
                     !baseTerr[i] &&
                     hyp(x - cx, y - cy) < rad &&
-                    hyp(x - MIDX - 0.5, y - MIDY - 0.5) >= 4.7
+                    hyp(x - h.kx - 0.5, y - h.ky - 0.5) >= 4.7
                 ) {
                     baseTerr[i] = t
                 }
@@ -336,6 +375,25 @@ function homeWoods(r?) {
     for (let k = 0; k < 6 && count(2) < 7; k++) {
         blobAt(2, 1.5)
     }
+}
+/* How far from the middle the humans' keeps and the lords between them stand
+   when more than one human plays. */
+const HUMAN_RING = 50,
+    LORD_RING = 40
+/* A keep spot at angle a and distance d from the middle. */
+function ringSpot(a?, d?) {
+    const kx = Math.round(MIDX + 0.5 + Math.cos(a) * d) - 1,
+        ky = Math.round(MIDY + 0.5 + Math.sin(a) * d) - 1,
+        rg = cellAt(Math.floor((kx + 1) / CS), Math.floor((ky + 1) / CS))
+    return { r: rg.id, kx, ky }
+}
+/* The humans' keeps, the same distance apart round the middle. */
+function ringSpots(st?, n?) {
+    const out = []
+    for (let k = 0; k < n; k++) {
+        out.push(ringSpot(st + (k * Math.PI * 2) / n, HUMAN_RING))
+    }
+    return out
 }
 /* No water or ruins on the outermost ring of tiles. */
 function frameEdge() {

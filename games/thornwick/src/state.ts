@@ -18,14 +18,7 @@ import { rivalPlan, rivalStep } from './lords'
 import { hsh } from './noise'
 import { recomputePaths } from './path'
 import { addSoldier, spawnVillager } from './people'
-import {
-    REALM_NAMES,
-    isHuman,
-    newPlayer,
-    ownKeep,
-    player,
-    soleHuman,
-} from './player'
+import { REALM_NAMES, isHuman, newPlayer, ownKeep, player } from './player'
 import { rnd } from './rng'
 import { GV } from './vars'
 import { closeUnopened, genWorld, lordCols, worldInit } from './world'
@@ -69,6 +62,8 @@ export const terrain = new Uint8Array(NN),
 export const flow = new Float32Array(NN)
 GV.regs = []
 GV.rivSpots = []
+// Where the humans' keeps stand (world.ts genWorld).
+GV.humanSpots = []
 GV.trees = []
 GV.rocks = []
 GV.props = []
@@ -347,20 +342,19 @@ export function newGame(seed?: number, ids?: number[]) {
     GV.me = GV.S.pl[0].id
     GV.S.diff = GV.nextDiff
     bmap.fill(null)
-    genWorld(GV.S.seed)
+    genWorld(GV.S.seed, GV.S.pl.length)
     applyTerrain()
     GV.parts = []
     GV.caps = {}
     GV.keeps = {}
-    // Phase 2, step 1b: a second or third human takes the keep spot of one of
-    // the first lords. Step 2 puts the humans on a ring (MULTIPLAYER.md).
-    for (const Q of GV.S.pl.slice(1)) {
-        const sp = GV.rivSpots.pop()
+    // Each human takes a keep spot of genWorld: one human the middle, more a
+    // ring round it (MULTIPLAYER.md, phase 2 step 2).
+    GV.S.pl.forEach((Q?, k?) => {
+        const sp = GV.humanSpots[k]
         Q.kx = sp.kx
         Q.ky = sp.ky
         Q.home = sp.r
-    }
-    const P = player(soleHuman())
+    })
     for (const Q of GV.S.pl) {
         GV.keeps[Q.id] = addB('keep', Q.kx, Q.ky, true, Q.id)
     }
@@ -380,9 +374,14 @@ export function newGame(seed?: number, ids?: number[]) {
     for (const Q of GV.S.pl) {
         Q.disc[Q.home] = 1
     }
-    P.disc[GV.S.riv[0].r] = 1
-    GV.S.riv[0].atkIn = FIRST_RAID * DF().first
-    GV.S.riv[0].nextFoe = P.id
+    // The first raid: alone, from the nearest lord; on a ring, each human from
+    // the lord on its left, so that all start alike.
+    GV.S.pl.forEach((Q?, k?) => {
+        const rv = GV.S.riv[k]
+        Q.disc[rv.r] = 1
+        rv.atkIn = FIRST_RAID * DF().first
+        rv.nextFoe = Q.id
+    })
     lordCols()
     refreshOwn(true)
     for (const Q of GV.S.pl) {

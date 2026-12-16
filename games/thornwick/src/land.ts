@@ -2,16 +2,9 @@ import { DEF, DF, N, NN, WALLISH } from './config'
 import { buildVeil } from './ground'
 import { compass, note, toast } from './helpers'
 import { spawnVillager } from './people'
+import { inPlay, isHuman, isLord, me, ownKeep, resOf } from './player'
 import {
-    inPlay,
-    isHuman,
-    isLord,
-    me,
-    ownKeep,
-    resOf,
-    soleHuman,
-} from './player'
-import {
+    anyKnows,
     bailey,
     bmap,
     claim,
@@ -122,10 +115,13 @@ export function refreshOwn(quiet?) {
     }
     for (const rv of GV.S.riv) {
         // A lord who rose later is named the first time their land is found.
+        // Any human who finds the land wakes the lord; the news is for the
+        // viewer only when they know it too.
         let news = false
-        if (rv.nw && !rv.ann && !rv.dead && knows(soleHuman(), rv.r)) {
+        const seen = knows(GV.me, rv.r)
+        if (rv.nw && !rv.ann && !rv.dead && anyKnows(rv.r)) {
             rv.ann = 1
-            news = !quiet
+            news = !quiet && seen
             if (news) {
                 notes.push([
                     'A new lord rules the land to the ' +
@@ -137,12 +133,14 @@ export function refreshOwn(quiet?) {
                 ])
             }
         }
-        if (!rv.awake && !rv.dead && knows(soleHuman(), rv.r)) {
+        if (!rv.awake && !rv.dead && anyKnows(rv.r)) {
             rv.awake = true
-            if (rv.id > 1) {
+            // The first lords keep the time of their first raid (state.ts newGame):
+            // lord 1 alone, one lord for each human on a ring.
+            if (rv.id > GV.S.pl.length) {
                 rv.atkIn = 100 * DF().atk
             }
-            if (!quiet && !news) {
+            if (!quiet && !news && seen) {
                 notes.push(
                     rv.name +
                         ' has noticed your banners. A new rival enters the war.'

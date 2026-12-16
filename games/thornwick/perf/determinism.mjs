@@ -73,9 +73,11 @@ function installScript(T, log, scenario, HID) {
     const GV = T.GV
     // Owner ids as the golden trace knows them: the human is 0.
     const gid = (v) => (v === HID ? 0 : v)
+    // The first human's keep: the middle when alone, a spot on the ring when
+    // more humans play (world.ts genWorld).
     const N = 315,
-        KX = 157,
-        KY = 157
+        KX = GV.S.pl[0].kx,
+        KY = GV.S.pl[0].ky
     // A field of the human player: in the player record when it has moved
     // there (S.pl[0]), else in GV.S. The golden trace must not depend on where
     // a field lives, so that a refactor that moves it keeps the same trace.

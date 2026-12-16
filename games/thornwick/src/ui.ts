@@ -1827,8 +1827,11 @@ export function pickStartDiff(d?) {
     rememberDiff(d)
     if (GV.S && GV.S.t < 1) {
         GV.S.diff = d
-        if (!GV.S.riv[0].out) {
-            GV.S.riv[0].atkIn = FIRST_RAID * DF().first
+        // The first raids (state.ts newGame): one lord for each human.
+        for (const rv of GV.S.riv.slice(0, GV.S.pl.length)) {
+            if (!rv.out) {
+                rv.atkIn = FIRST_RAID * DF().first
+            }
         }
         hud()
     }

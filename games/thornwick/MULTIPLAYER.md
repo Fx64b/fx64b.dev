@@ -217,8 +217,8 @@ The owner chose these rules for the first multiplayer version:
   owner 0. CI runs the golden traces both ways.
 - Step 1b (done): `newGame(seed, [0, 10])` starts a game with two humans.
   Each human has a keep, 6 villagers and a captain. A second or third human
-  takes the keep spot of one of the first lords for now; step 2 moves the
-  humans onto the ring. `perf/determinism.mjs --humans 2` builds a small
+  took the keep spot of one of the first lords; step 2 moved the humans
+  onto the ring. `perf/determinism.mjs --humans 2` builds a small
   village for the second human, and page B views the game as that human
   (`GV.me = 10`). Both pages compute the same state for 9000 ticks in all 3
   runs, so what a player sees does not change the simulation. The test
@@ -231,8 +231,18 @@ The owner chose these rules for the first multiplayer version:
 - Step 1c: combat between humans. Soldiers and towers fight only `GV.S.en`,
   and the fall of any human keep ends the game for all. This needs the
   victory rule (step 4) and a design for `hostile(a, b)`.
-- Step 2: the ring of start places in world generation. One human keeps the
-  keep in the middle.
+- Step 2 (done): the ring of start places. `genWorld(seed, humans)`: one
+  human keeps the keep in the middle, and the world is the same as before
+  (the golden traces match). With 2 to 4 humans, the keeps stand on a ring
+  50 tiles from the middle, the same angle apart (`ringSpots`). Each home
+  region is a clear meadow with trees and rocks near the keep, as the middle
+  is alone. A lord stands between each two neighbours, 40 tiles from the
+  middle and the same distance from both (35 tiles with 4 humans, 46 with 3,
+  64 with 2); with 2 humans a third lord holds the middle. Each human knows
+  the region of the lord on their left, and that lord makes their first raid
+  at the same time as the others (`newGame`). The lords wake when any human
+  finds their land (`refreshOwn`), and the first lords keep the time of the
+  first raid. With 2, 3 and 4 humans, two pages compute the same state.
 - Step 3: a village for each player.
     - 3a (done): the village economy. Each player has their own clocks for
       settlers, meals and tavern takings (`P.growCd`, `P.eatCd`, `P.tavCd`,
@@ -257,8 +267,8 @@ The owner chose these rules for the first multiplayer version:
       keep gets it. Travellers, herds, wolves and lightning come to one human
       at a time, in turn by the tick (`pickHuman()`), and a hired knight
       serves the human he visited. The chronicle marks and the cathedral work
-      for each human. What is left for `soleHuman()` is mostly commands (step
-    5. and the path costs (3c).
+      for each human. What is left for `soleHuman()` is mostly commands
+      (step 5) and the path costs (3c).
     - 3c (done): paths for each player. The path costs take the owner and
       are made once for each (`walkOf(o)`, `siegeOf(o)`, `planOf(o)`,
       `engOf(o)`), so a unit walks with the cost of its own owner. The roads
