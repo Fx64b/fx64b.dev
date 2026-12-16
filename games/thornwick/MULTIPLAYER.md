@@ -188,6 +188,24 @@ Limits:
   the fog. That is the normal cost of lockstep.
 - No `.sort()` in the simulation uses `rnd()` in its comparator.
 
+## Decisions for phase 2 (December 2026)
+
+The owner chose these rules for the first multiplayer version:
+
+- Room size: 2 to 4 humans. Empty seats are filled with the AI lords of
+  today (they build castles, raise armies and attack; they do not run a
+  village like a human). A new AI that plays like a human can come later.
+- Start places: the humans start at the same distance from the centre of the
+  map, spaced evenly on a ring. The open land starts round each keep, and the
+  AI lords sit between the humans. With one human the keep stays in the
+  middle, so single-player does not change.
+- Victory: last keep standing. A player whose keep falls is out and can watch
+  the rest of the game. The last human with a keep wins. A finished cathedral
+  still wins at once.
+- Owner ids: the first human keeps 0, more humans get 10, 11, 12 and so on.
+  The AI lords keep 1 to 8 and the bandits 9, so the lords and the golden
+  trace do not change.
+
 ## Next steps
 
 1. Keep the determinism test green in Firefox and WebKit (it passes now). The
