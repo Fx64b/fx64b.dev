@@ -1303,7 +1303,7 @@ export function rebuildStone(b?, all?) {
     let nb = null
     for (const p of list) {
         removeB(p)
-        nb = addB(to, p.x, p.y)
+        nb = addB(to, p.x, p.y, false, soleHuman())
         puff(p.x, p.y, 4)
     }
     GV.selected = all ? null : nb

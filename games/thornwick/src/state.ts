@@ -216,7 +216,14 @@ export function blank(seed = (Math.random() * 1e9) | 0) {
     worldInit(s)
     return s
 }
-export function addB(t?, x?, y?, quiet?, o?) {
+/** Raise building t of owner o at x, y. */
+export function addB(
+    t: string,
+    x: number,
+    y: number,
+    quiet: boolean,
+    o: number
+) {
     const d = DEF[t],
         s = d.size || 1,
         hp = Array.isArray(d.hp) ? d.hp[0] : d.hp
@@ -225,7 +232,7 @@ export function addB(t?, x?, y?, quiet?, o?) {
         x,
         y,
         s,
-        o: o || 0,
+        o,
         lvl: 1,
         hp,
         max: hp,

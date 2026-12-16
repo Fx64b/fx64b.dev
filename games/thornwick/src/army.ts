@@ -94,7 +94,7 @@ export function recallAll() {
 }
 /* What the squad at banner b of player o faces: hostile units and rival
    buildings nearby. */
-export function sizeUp(b?, o?: number) {
+export function sizeUp(b: any, o: number) {
     let foes = 0,
         bld = 0,
         fx = 0,
@@ -183,7 +183,7 @@ export function bannerFlow(o: number, id?) {
 /* After a siege, the squad goes for what is left within this many tiles. */
 export const MOP_R = 13
 /* Hostile units or rival buildings of player o left within MOP_R of a place. */
-export function foesNear(x?, y?, o?: number) {
+export function foesNear(x: number, y: number, o: number) {
     for (const e of GV.S.en) {
         if (!e.dead && hyp(e.x - x, e.y - y) < MOP_R) {
             return true
@@ -200,7 +200,7 @@ export function foesNear(x?, y?, o?: number) {
  * A siege banner whose buildings have all fallen is lowered. Its squad attacks
  * what is left nearby (troops or buildings), then goes home.
  */
-function endSiege(b?, o?: number) {
+function endSiege(b: any, o: number) {
     const mop = foesNear(b.x, b.y, o)
     const sq = GV.S.sold.filter((s?) => s.sq === b.id && !s.dead)
     removeBanner(b.id)

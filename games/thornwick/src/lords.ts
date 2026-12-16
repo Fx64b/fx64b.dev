@@ -1030,7 +1030,7 @@ export function rivalFall(rv?, by?) {
     }
     for (const b of GV.S.b) {
         if (b.o === rv.id) {
-            b.o = 0
+            b.o = soleHuman()
             b.fire = 0
             b.auto = true
         }

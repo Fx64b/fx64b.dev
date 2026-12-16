@@ -279,7 +279,7 @@ export function tryPlace(t?, x?, y?, loud?) {
         if (old && old.o === soleHuman()) {
             removeB(old)
         }
-        const b = addB(t, x, y)
+        const b = addB(t, x, y, false, soleHuman())
         puff(b.cx, b.cy, b.s === 2 ? 14 : 7)
         if (t === 'outpost') {
             const rg = regAt(x, y)

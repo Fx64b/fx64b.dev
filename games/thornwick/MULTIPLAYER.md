@@ -221,14 +221,23 @@ Limits:
    siege engines and banners fight what is not their owner's; lords, raiders,
    towers and shots tell a human's building with `isHuman()`; the UI and the
    render use the viewer `GV.me`.
-   What phase 2 must still change, found with one search for `soleHuman()`:
+   What phase 2 must still change. Most places are found with one search for
+   `soleHuman()`:
    the village-wide ticks and events (growth, taverns, events, tales, the
    lightning, the herds), the attacks of the lords (they march on the keep of
    `soleHuman()`), and the shared path costs and road network in `path.ts`
    (`walkCost`, `siegeCost`, `planCost`, `engCost`, `recomputePaths`,
    `computeBailey`), which each human needs for their own. Towers of a human
    shoot only at `GV.S.en`, so between two humans they also need the
-   soldiers of the other human as targets.
+   soldiers of the other human as targets. The search does not find code that
+   reads a whole list as the human's: `GV.S.sold` (all soldiers are human),
+   `GV.S.vill`, `pop()`, `cap()` and `stores()`, and `power()` in `lords.ts`.
+   It also does not find the `isHuman()` checks that mean "an enemy of the
+   lords"; with two humans some of them become `hostile(a, b)`.
+   The golden trace cannot tell `soleHuman()`, `isHuman(b.o)`, `b.o` and
+   `GV.me` apart while the only human has id 0: each place was chosen by
+   review. The first test with a second human (or one human with an id other
+   than 0) checks them.
    The fall of a keep still ends the game (`damageB`); what it does with two
    humans depends on the victory rule, which is not decided.
    Phase 2 adds the second human.

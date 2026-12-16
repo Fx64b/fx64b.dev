@@ -293,7 +293,7 @@ export const walkCost = (i?) => {
     return terrCost(i, b)
 }
 /** Building b stands in the way of the soldiers of player o. */
-export const rivBlock = (b?, o?: number) =>
+export const rivBlock = (b: any, o: number) =>
     b.o !== o && (!DEF[b.t].walk || b.t === 'gate')
 export const siegeCost = (i?) => {
     const b = bmap[i]
