@@ -1,7 +1,8 @@
 /*
  * The human players. Each player has a record in GV.S.pl with the state that
- * belongs to that player and not to the realm as a whole (the stores first;
- * more moves here step by step, see MULTIPLAYER.md).
+ * belongs to that player and not to the realm as a whole: the stores and the
+ * economy (research, trade routes, needs, history, the founding boon). More
+ * moves here step by step, see MULTIPLAYER.md.
  *
  * Owner ids today: 0 is the human (Thornwick), 1 to 8 are the AI lords, 9 is
  * the bandits, -1 is land of no one. The ids of a second and later human are
@@ -19,6 +20,37 @@ import { GV } from './vars'
 export type Player = {
     id: number
     res: Record<string, number>
+    /** The founding boon, '' until it is chosen. */
+    boon: string
+    /** Research done (id -> 1), and the study in progress. */
+    tech: Record<string, number>
+    rs: { id: string; p: number } | null
+    /** Trade routes (see eco.ts newRoute). */
+    trade: any[]
+    /** Samples for the charts, every 10 seconds. */
+    hist: number[][]
+    /** Cloth and tools used up, not yet taken from the stores. */
+    acc: { cloth: number; tools: number }
+    /** How well the needs of the people are met, 0 to 1. */
+    need: {
+        food: number
+        ale: number
+        cloth: number
+        chapel: number
+        sat: number
+    }
+    ateBread: boolean
+    ateMeat: boolean
+    aleCov: number
+    clothCov: number
+    /** Timers of the economy tick. */
+    ecoT: {
+        need: number
+        cloth: number
+        tools: number
+        hist: number
+        warn: number
+    }
 }
 
 /** A new player record. */
@@ -26,6 +58,18 @@ export function newPlayer(id: number): Player {
     return {
         id,
         res: { food: 90, wood: 130, stone: 40, gold: 30 },
+        boon: '',
+        tech: {},
+        rs: null,
+        trade: [],
+        hist: [],
+        acc: { cloth: 0, tools: 0 },
+        need: { food: 0, ale: 0, cloth: 0, chapel: 0, sat: 0 },
+        ateBread: false,
+        ateMeat: false,
+        aleCov: 0,
+        clothCov: 0,
+        ecoT: { need: 0, cloth: 10, tools: 10, hist: 10, warn: 0 },
     }
 }
 
@@ -39,6 +83,9 @@ export function pl(id: number): Player | null {
     }
     return null
 }
+
+/** The human player with this owner id. Only for an id that is human. */
+export const player = (id: number): Player => pl(id) as Player
 
 /** The player who looks at this screen. Only the UI and the render use it. */
 export const me = (): Player => pl(GV.me) as Player

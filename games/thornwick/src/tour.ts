@@ -13,6 +13,7 @@ import { BCOL } from './army'
 import { $, DEF, DF, ICON } from './config'
 import { GOOD } from './goods'
 import { HI, compact } from './hudui'
+import { me } from './player'
 import { showBoons } from './realm'
 import { drawBanner } from './render'
 import { R, propSprite, sprite, unitSprite } from './sprites'
@@ -1069,7 +1070,7 @@ function closeTour() {
 function finish() {
     closeTour()
     // A new realm starts with the choice of a boon.
-    if (GV.S && !GV.S.boon) {
+    if (GV.S && !me().boon) {
         showBoons()
     }
 }

@@ -7,12 +7,12 @@
 import { $, DAYLEN, DIFF_KEY, KX, KY, SEASONLEN, SEASONS } from './config'
 import { pop, puff } from './helpers'
 import { mulberry } from './noise'
-import { resOf, soleHuman } from './player'
+import { me, player, soleHuman } from './player'
 import { GV } from './vars'
 
 export type Boon = { id: string; name: string; text: string }
 
-/* Each boon is checked where its rule lives: GV.S.boon === id. */
+/* Each boon is checked where its rule lives: player(o).boon === id. */
 export const BOONS: Boon[] = [
     {
         id: 'fertile',
@@ -75,7 +75,7 @@ const POP_MARKS = [25, 50, 100],
     LAND_MARKS = [3, 6, 10, 15]
 export function chronTick() {
     const S = GV.S
-    if (!S || S.over || !S.boon) {
+    if (!S || S.over || !player(soleHuman()).boon) {
         return
     }
     S.marks = S.marks || {}
@@ -135,7 +135,7 @@ export function chronicleHTML(final?: boolean) {
         list = (S && S.chron) || [],
         r = renown(),
         best = final ? bestRenown(r) : 0,
-        b = boonOf(S && S.boon)
+        b = boonOf(S ? me().boon : '')
     return (
         '<p class="renown"><b>Renown ' +
         r.toLocaleString('en') +
@@ -186,7 +186,7 @@ GV.renderChronicle = () => {
 GV.boonOpen = false
 export function showBoons() {
     const S = GV.S
-    if (!S || S.boon) {
+    if (!S || me().boon) {
         return
     }
     // Three different boons, drawn from the seed of this realm. The offer is
@@ -220,8 +220,9 @@ export function applyBoon(id: string) {
     if (!S || !b) {
         return
     }
-    S.boon = id
-    const R = resOf(soleHuman())
+    const P = player(soleHuman()),
+        R = P.res
+    P.boon = id
     if (id === 'iron') {
         R.tools = (R.tools || 0) + 10
     } else if (id === 'treasury') {

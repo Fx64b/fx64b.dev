@@ -1845,7 +1845,7 @@ $('#helpBtn').addEventListener('click', () => showHelp(true))
 $('#helpGo').addEventListener('click', () => {
     showHelp(false)
     // A new realm starts with the choice of a boon.
-    if (GV.S && !GV.S.boon) {
+    if (GV.S && !me().boon) {
         showBoons()
     }
 })

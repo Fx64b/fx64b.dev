@@ -37,7 +37,7 @@ import {
     trace,
     walkCost,
 } from './path'
-import { resOf, soleHuman } from './player'
+import { player, resOf, soleHuman } from './player'
 import { rnd } from './rng'
 import {
     bAt,
@@ -200,7 +200,9 @@ export function addSoldier(home?, x?, y?, kind?) {
         max =
             kind === 'captain'
                 ? 120 + 30 * GV.S.capLvl
-                : Math.round(U.hp * (GV.S.boon === 'warriors' ? 1.2 : 1))
+                : Math.round(
+                      U.hp * (player(home.o).boon === 'warriors' ? 1.2 : 1)
+                  )
     const s = {
         x,
         y,
@@ -548,7 +550,7 @@ export function vUpdate(u?, dt?) {
             goTo(u, Math.round(s[0]), Math.round(s[1]), s[0], s[1])
             return
         }
-        const idle = farm && se === 3 && !GV.S.tech.plough
+        const idle = farm && se === 3 && !player(b.o).tech.plough
         u.timer -= dt * (idle ? 1 : workMul(u))
         if (!idle) {
             u.walk += dt
@@ -610,7 +612,8 @@ export function vUpdate(u?, dt?) {
                       ? 'stone'
                       : 'wood'
                 if (!merchant && u.site) {
-                    u.carryN = u.role === 'mason' ? (GV.S.tech.deep ? 6 : 5) : 6
+                    u.carryN =
+                        u.role === 'mason' ? (player(u.o).tech.deep ? 6 : 5) : 6
                     // The tree or rock may be gone already; then come home with what is left.
                     u.carryN = Math.min(
                         u.carryN,
@@ -641,7 +644,7 @@ export function vUpdate(u?, dt?) {
                 gain(
                     u.o,
                     'gold',
-                    GV.S.boon === 'merchants' ? Math.round(g * 1.34) : g,
+                    player(u.o).boon === 'merchants' ? Math.round(g * 1.34) : g,
                     b.x,
                     b.y
                 )
@@ -1124,7 +1127,7 @@ export function sUpdate(s?, dt?) {
     if (e) {
         const d = hyp(e.x - s.x, e.y - s.y),
             rng = arch
-                ? ((s.onWall ? U.rng + 1.8 : U.rng) + hi + reachBonus()) *
+                ? ((s.onWall ? U.rng + 1.8 : U.rng) + hi + reachBonus(s.o)) *
                   rangeMul()
                 : U.rng
         if (Math.abs(e.x - e.y - (s.x - s.y)) > 0.05) {

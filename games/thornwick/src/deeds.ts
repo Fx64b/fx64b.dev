@@ -8,7 +8,7 @@
 import { $, ICON } from './config'
 import { amountText } from './goods'
 import { pop, puff, toast } from './helpers'
-import { resOf, soleHuman } from './player'
+import { player, resOf, soleHuman } from './player'
 import { GV } from './vars'
 
 type Deed = {
@@ -25,7 +25,7 @@ const own = (t: string) =>
 const has = (t: string) => (own(t) > 0 ? 1 : 0)
 const store = (r: string) => Math.floor(resOf(soleHuman())[r] || 0)
 const lands = () => GV.regs.reduce((n, rg) => n + (rg.owner === 0 ? 1 : 0), 0)
-const studied = () => Object.keys(GV.S.tech || {}).length
+const studied = () => Object.keys(player(soleHuman()).tech).length
 
 export const DEEDS: Deed[] = [
     {

@@ -4,7 +4,7 @@ import { KX, KY } from './config'
 import { cap, compass, flam, pop, puff, toast } from './helpers'
 import { ignite } from './lords'
 import { addSoldier, spawnVillager } from './people'
-import { resOf, soleHuman } from './player'
+import { player, resOf, soleHuman } from './player'
 import { rnd } from './rng'
 import { rivById, season } from './state'
 import { GV } from './vars'
@@ -203,7 +203,7 @@ export const TALES = {
         }
     },
     healer() {
-        const herbs = !GV.S.tech.herbal,
+        const herbs = !player(soleHuman()).tech.herbal,
             opts: any[] = [
                 {
                     label: 'Tend the wounded',
@@ -223,9 +223,12 @@ export const TALES = {
                 label: 'Buy her herb lore',
                 cost: { gold: 70 },
                 act() {
-                    GV.S.tech.herbal = 1
-                    if (GV.S.rs && GV.S.rs.id === 'herbal') {
-                        GV.S.rs = null
+                    player(soleHuman()).tech.herbal = 1
+                    if (
+                        player(soleHuman()).rs &&
+                        player(soleHuman()).rs.id === 'herbal'
+                    ) {
+                        player(soleHuman()).rs = null
                     }
                     toast(
                         'The healer teaches you herbal lore. Fires burn out faster, and fever spares the village.'

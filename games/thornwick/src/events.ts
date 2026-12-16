@@ -14,7 +14,7 @@ import {
 import { lookAt } from './input'
 import { ignite, setTerr } from './lords'
 import { addSoldier, spawnVillager } from './people'
-import { resOf, soleHuman } from './player'
+import { player, resOf, soleHuman } from './player'
 import { rnd } from './rng'
 import { addB, bmap, reg, season, terrain } from './state'
 import { TALES } from './tales'
@@ -87,11 +87,13 @@ export const EVENTS = {
         }
         if (
             GV.S.b.some((b?) => b.t === 'chapel' && b.o === 0) ||
-            GV.S.tech.herbal
+            player(soleHuman()).tech.herbal
         ) {
             note(
                 'Fever is going round the valley, but the care of your ' +
-                    (GV.S.tech.herbal ? 'herbalists' : 'chapel') +
+                    (player(soleHuman()).tech.herbal
+                        ? 'herbalists'
+                        : 'chapel') +
                     ' spares the village.'
             )
             return null

@@ -29,7 +29,9 @@ export function reachOf(t?, x?, y?): any[] {
     }
     if (SHOTS[t] || t === 'keep') {
         const base =
-            t === 'keep' ? 4.5 : d.range + (t === 'mangonel' ? 0 : reachBonus())
+            t === 'keep'
+                ? 4.5
+                : d.range + (t === 'mangonel' ? 0 : reachBonus(GV.me))
         return [
             [
                 (base + (t !== 'keep' && highAt(x, y) ? 1 : 0)) * rangeMul(),

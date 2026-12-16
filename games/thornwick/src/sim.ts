@@ -41,7 +41,7 @@ import {
     train,
     vUpdate,
 } from './people'
-import { resOf } from './player'
+import { player, resOf, soleHuman } from './player'
 import { chronTick } from './realm'
 import { rnd } from './rng'
 import { bAt, clampN, isNight, regAt, season, wx, wy } from './state'
@@ -117,8 +117,8 @@ function runTick(dt?) {
         GV.S.growCd =
             (GV.S.b.some((b?) => b.t === 'chapel' && b.o === 0) ? 3.5 : 6) *
             (se === 3 ? 1.6 : 1) *
-            (GV.S.boon === 'hands' ? 0.75 : 1) *
-            growMul()
+            (player(soleHuman()).boon === 'hands' ? 0.75 : 1) *
+            growMul(soleHuman())
         if (pop() < cap() && stores() >= 20) {
             spawnVillager(false)
         }
@@ -338,7 +338,7 @@ function runTick(dt?) {
                         ? 5.5
                         : 4.5
                     : d.range +
-                      (b.o === 0 && b.t !== 'mangonel' ? reachBonus() : 0)
+                      (b.o === 0 && b.t !== 'mangonel' ? reachBonus(b.o) : 0)
                 if (night && b.o === 0 && !isKeep && !near(b, 'brazier', 4.5)) {
                     range *= 0.75
                 }
@@ -404,7 +404,7 @@ function runTick(dt?) {
         }
         if (b.fire > 0) {
             const wellNear = near(b, 'well', 4.6)
-            b.fire -= dt * (wellNear ? 3.5 : 1) * (b.o === 0 ? fireMul() : 1)
+            b.fire -= dt * (wellNear ? 3.5 : 1) * (b.o === 0 ? fireMul(b.o) : 1)
             damageB(b, 4.2 * dt, true)
             if (GV.S.over) {
                 return
