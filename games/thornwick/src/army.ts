@@ -3,6 +3,7 @@
  * by themselves (by the size of the fight at each banner and by distance), unless
  * the player sets a squad size. Soldiers in no squad guard home.
  */
+import { foesOf } from './combat'
 import { WALLISH } from './config'
 import { hyp } from './detmath'
 import { nope, toast } from './helpers'
@@ -108,7 +109,7 @@ export function sizeUp(b: any, o: number) {
         fx = 0,
         fy = 0,
         fw = 0
-    for (const e of GV.S.en) {
+    for (const e of foesOf(o)) {
         if (e.dead) {
             continue
         }
@@ -142,8 +143,8 @@ export function sizeUp(b: any, o: number) {
     }
     b.target = near
     // The squad faces the enemy, or the castle, or away from home.
-    let dx = b.x - (player(soleHuman()).kx + 0.5),
-        dy = b.y - (player(soleHuman()).ky + 0.5)
+    let dx = b.x - (player(o).kx + 0.5),
+        dy = b.y - (player(o).ky + 0.5)
     if (fw > 0) {
         dx = fx / fw - b.x
         dy = fy / fw - b.y
@@ -192,7 +193,7 @@ export function bannerFlow(o: number, id?) {
 export const MOP_R = 13
 /* Hostile units or rival buildings of player o left within MOP_R of a place. */
 export function foesNear(x: number, y: number, o: number) {
-    for (const e of GV.S.en) {
+    for (const e of foesOf(o)) {
         if (!e.dead && hyp(e.x - x, e.y - y) < MOP_R) {
             return true
         }

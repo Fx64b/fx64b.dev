@@ -100,8 +100,10 @@ jobs:
               if: matrix.engine == 'chromium'
               run: |
                   status=0
-                  for run in "--seed 1" "--scenario war --seed 7"; do
+                  for run in "--seed 1" "--scenario war --seed 7" "--scenario pvp --seed 3"; do
                     echo "## $run, two humans"
                     node games/thornwick/perf/determinism.mjs --ticks 9000 $run --humans 2 || status=1
                   done
+                  echo "## --scenario pvp --seed 5, four humans"
+                  node games/thornwick/perf/determinism.mjs --ticks 6000 --scenario pvp --seed 5 --humans 4 || status=1
                   exit $status

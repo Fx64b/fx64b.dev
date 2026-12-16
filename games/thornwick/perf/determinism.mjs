@@ -382,8 +382,34 @@ function installScript(T, log, scenario, HID) {
             T.assignSquads()
         },
     }
-    const plan = scenario === 'war' ? war : town
-    if (scenario !== 'war' && scenario !== 'town') {
+    /* Two or more humans at war (phase 2 step 1c): the first builds the town,
+       and the last sends a large host under a banner against the first keep. */
+    const pvpPlan = {
+        ...town,
+        1200: () => {
+            const P = GV.S.pl[GV.S.pl.length - 1]
+            if (P === GV.S.pl[0]) {
+                throw new Error('the pvp scenario needs --humans 2 or more')
+            }
+            const kinds = 'sword sword sword archer archer shield sword pram'
+            for (const k of kinds.split(' ')) {
+                for (let i = 0; i < 2; i++) {
+                    T.addSoldier(GV.keeps[P.id], P.kx + 0.5, P.ky + 3.5, k)
+                }
+            }
+            P.banners.push({
+                id: 1,
+                x: KX + 1,
+                y: KY + 4,
+                n: null,
+                st: 'charge',
+                eng: 'tower',
+            })
+            GV.sqCd = 0
+        },
+    }
+    const plan = { war, town, pvp: pvpPlan }[scenario]
+    if (!plan) {
         throw new Error('unknown scenario: ' + scenario)
     }
     /* A village for each other human, built straight for its owner (the
@@ -451,6 +477,21 @@ function installScript(T, log, scenario, HID) {
                     (log.cover.soldLost || 0) + log.lastSold - n
             }
             log.lastSold = n
+            // Combat between humans: buildings of the first hurt, soldiers of
+            // the others lost.
+            if (GV.S.pl.length > 1) {
+                const o = GV.S.pl[0].id
+                log.cover.pvpHurt = Math.max(
+                    log.cover.pvpHurt || 0,
+                    GV.S.b.filter((b) => b.o === o && b.hp < b.max).length
+                )
+                const m = GV.S.sold.filter((s) => s.o !== o).length
+                if (log.lastOther !== undefined && m < log.lastOther) {
+                    log.cover.pvpLost =
+                        (log.cover.pvpLost || 0) + log.lastOther - m
+                }
+                log.lastOther = m
+            }
             log.cover.trade = Math.max(
                 log.cover.trade || 0,
                 (pv('trade') || []).length
@@ -666,6 +707,7 @@ console.log('coverage:', JSON.stringify(A.cover))
 let goldenBad = false
 const coverBad =
     (SCENARIO === 'war' && !A.cover.soldLost) ||
+    (SCENARIO === 'pvp' && (!A.cover.pvpHurt || !A.cover.pvpLost)) ||
     (SCENARIO === 'town' &&
         TICKS >= 1000 &&
         (!A.cover.boon || !A.cover.scout || !A.cover.trade))

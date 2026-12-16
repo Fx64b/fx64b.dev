@@ -1,5 +1,13 @@
 import { MOP_R, bannerFlow, bannerOf, slotOf } from './army'
-import { ARMOURED, flankMul, fleeStep, shieldCover, shock } from './combat'
+import {
+    ARMOURED,
+    flankMul,
+    fleeStep,
+    foesOf,
+    pvp,
+    shieldCover,
+    shock,
+} from './combat'
 import { DEF, N, ORDER, TIERS, WALLISH } from './config'
 import { hyp } from './detmath'
 import {
@@ -688,8 +696,8 @@ export function pickPost(s?) {
     s.postCd = 3
     let foe = null,
         fd = 1e9
-    for (const e of GV.S.en) {
-        if (e.mode === 'atk' && !e.dead) {
+    for (const e of foesOf(s.o)) {
+        if ((!e.side || e.mode === 'atk') && !e.dead) {
             const d = hyp(e.x - player(s.o).kx, e.y - player(s.o).ky)
             if (d < fd) {
                 fd = d
@@ -739,6 +747,9 @@ export function attackB(s?, b?) {
             dur: Math.max(0.7, hyp(b.cx - s.x, b.cy - s.y) / 6),
             dmg: U.dmg,
             stone: 1,
+            // With more than one human, the stone also hits the soldiers and
+            // buildings of the other humans (sim.ts).
+            ...(pvp() ? { o: s.o } : {}),
         })
     } else if (U.ranged) {
         s.cd = s.kind === 'xbow' ? U.cd : 1.3
@@ -974,8 +985,9 @@ export function engTarget(s?, bn?) {
     }
     return best
 }
-/* A tunnel under a wall: the segment falls, and the stretch next to it is badly cracked. */
-export function collapse(b?) {
+/* A tunnel under a wall: the segment falls, and the stretch next to it is badly
+   cracked. by: the human whose engineers dug it. */
+export function collapse(b?, by = GV.me) {
     const rv = rivById(b.o)
     puff(b.cx, b.cy, 18, '#8a7058')
     for (const [dx, dy] of [
@@ -990,11 +1002,13 @@ export function collapse(b?) {
         }
     }
     damageB(b, b.hp + 1, true)
-    toast(
-        'Your engineers bring down a stretch of ' +
-            (rv ? rv.name + "'s" : 'the') +
-            ' wall from below.'
-    )
+    if (by === GV.me) {
+        toast(
+            'Your engineers bring down a stretch of ' +
+                (rv ? rv.name + "'s" : 'the') +
+                ' wall from below.'
+        )
+    }
 }
 export function engUpdate(s?, dt?) {
     const bn = bannerOf(s)
@@ -1017,12 +1031,12 @@ export function engUpdate(s?, dt?) {
             if (bn.eng === 'tunnel') {
                 b.dig = (b.dig || 0) + dt / 30
                 if (b.dig >= 1) {
-                    collapse(b)
+                    collapse(b, s.o)
                     s.tb = null
                 }
             } else if (!(b.stw >= 1)) {
                 b.stw = Math.min(1, (b.stw || 0) + dt / 16)
-                if (b.stw >= 1) {
+                if (b.stw >= 1 && s.o === GV.me) {
                     const rv = rivById(b.o)
                     toast(
                         'A siege tower stands at the walls of ' +
@@ -1089,7 +1103,7 @@ export function sUpdate(s?, dt?) {
         s.think = 0.4
         let best = s.hunt || null,
             bd = s.hunt ? -1 : 1e9
-        for (const e of GV.S.en) {
+        for (const e of foesOf(s.o)) {
             if (e.dead || s.hunt) {
                 continue
             }
@@ -1185,7 +1199,12 @@ export function sUpdate(s?, dt?) {
                     s.run = 0
                     s.cd = U.cd
                     s.walk += 0.3
-                    hitEnemy(e, dm)
+                    // A soldier of another human (phase 2 step 1c).
+                    if (e.side) {
+                        hitEnemy(e, dm)
+                    } else {
+                        hitSold(e, dm, 'melee')
+                    }
                 }
             }
             return
@@ -1287,9 +1306,11 @@ export function hitSold(s?, dmg?, how?, att?) {
             GV.caps[s.o] = null
             player(s.o).capDown = 60
             shock(s.x, s.y, 0, null, 35, 10)
-            toast(
-                'The captain has fallen. A new one will take up the banner in a while.'
-            )
+            if (s.o === GV.me) {
+                toast(
+                    'The captain has fallen. A new one will take up the banner in a while.'
+                )
+            }
         } else if (s.kind !== 'scout') {
             shock(s.x, s.y, 0, null, 10, 4)
         }

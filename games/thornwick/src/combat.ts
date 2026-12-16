@@ -65,18 +65,58 @@ export function eachNear(x?, y?, r?, fn?) {
         }
     }
 }
-/* Two units that fight each other: your soldiers and anyone else, or two lords at war. */
+/* Two units that fight each other: a human's soldiers and anyone else (the
+   soldiers of another human too), or two lords at war. */
 export function hostile(a?, b?) {
     if (a.side !== b.side) {
         return true
     }
-    if (!a.side || a.fac === b.fac) {
+    if (!a.side) {
+        return a.o !== b.o
+    }
+    if (a.fac === b.fac) {
         return false
     }
     return (
         (a.mode === 'war' && a.foe === b.fac) ||
         (b.mode === 'war' && b.foe === a.fac)
     )
+}
+/** More than one human: the humans fight each other (MULTIPLAYER.md, phase 2
+    step 1c). */
+export const pvp = () => GV.S.pl.length > 1
+/* The lists of foesOf, made once a tick. */
+let foeS = null,
+    foeTn = -1
+const foeL = new Map<number, any[]>()
+/** The units that human o's soldiers and towers fight: the lords' and bandits'
+    units, and with more than one human the soldiers of the others. A unit of
+    a lord has `side` 1, a soldier has none. Alone, this is `GV.S.en` itself. */
+export function foesOf(o: number): any[] {
+    if (!pvp()) {
+        return GV.S.en
+    }
+    if (foeS !== GV.S || foeTn !== GV.S.tn) {
+        foeS = GV.S
+        foeTn = GV.S.tn
+        foeL.clear()
+    }
+    let l = foeL.get(o)
+    if (!l) {
+        l = GV.S.en.concat(GV.S.sold.filter((s?) => s.o !== o && !s.dead))
+        foeL.set(o, l)
+    }
+    return l
+}
+/** A soldier of another human within r of (x, y), for human o. */
+export function foeSoldNear(o: number, x: number, y: number, r: number) {
+    let hit = false
+    eachNear(x, y, r, (u?) => {
+        if (!u.side && u.o !== o) {
+            hit = true
+        }
+    })
+    return hit
 }
 export const ARMOURED = { brute: 1, hero: 1, ram: 1 }
 const ENGINES = { ram: 1, catapult: 1, pram: 1, pcat: 1 }
@@ -259,7 +299,13 @@ export function flankMul(a?, t?) {
 export function shieldCover(s?) {
     let c = false
     eachNear(s.x, s.y, 1.7, (o?) => {
-        if (!o.side && o.kind === 'shield' && o !== s && !(o.rout > 0)) {
+        if (
+            !o.side &&
+            o.o === s.o &&
+            o.kind === 'shield' &&
+            o !== s &&
+            !(o.rout > 0)
+        ) {
             c = true
         }
     })

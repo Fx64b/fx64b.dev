@@ -1,5 +1,13 @@
 import { assignSquads, nearOwnBanner } from './army'
-import { buildGrid, highAt, inWood, moraleTick } from './combat'
+import {
+    buildGrid,
+    foeSoldNear,
+    foesOf,
+    highAt,
+    inWood,
+    moraleTick,
+    pvp,
+} from './combat'
 import { DEF, KEEP_DMG } from './config'
 import { checkDeeds } from './deeds'
 import { hyp } from './detmath'
@@ -178,8 +186,9 @@ function runTick(dt?) {
             let n = 0,
                 close = 0,
                 ram = false
-            for (const e of GV.S.en) {
-                if (e.mode !== 'atk') {
+            // The raiders, and with more than one human the soldiers of the others.
+            for (const e of foesOf(b.o)) {
+                if (e.side ? e.mode !== 'atk' : e.dead) {
                     continue
                 }
                 const d = hyp(e.x - b.x, e.y - b.y)
@@ -188,7 +197,7 @@ function runTick(dt?) {
                 }
                 if (d < 1.8) {
                     close++
-                    if (e.type === 'ram') {
+                    if (e.type === 'ram' || e.kind === 'pram') {
                         ram = true
                     }
                 }
@@ -209,9 +218,13 @@ function runTick(dt?) {
                     b.oil -= 0.5
                 } else if (close >= 2 || ram) {
                     b.oil = 25
-                    for (const e of GV.S.en) {
+                    for (const e of foesOf(b.o)) {
                         if (hyp(e.x - b.x, e.y - b.y) < 1.9) {
-                            hitEnemy(e, 45)
+                            if (e.side) {
+                                hitEnemy(e, 45)
+                            } else {
+                                hitSold(e, 45, 'stone')
+                            }
                         }
                     }
                     for (const o of GV.S.b) {
@@ -289,7 +302,8 @@ function runTick(dt?) {
         }
         if (b.hp < b.max && b.t !== 'stakes' && !(b.fire > 0)) {
             if (isHuman(b.o)) {
-                if (calm) {
+                // A siege by another human stops the repairs too.
+                if (calm && !(pvp() && foeSoldNear(b.o, b.cx, b.cy, 9))) {
                     b.hp = Math.min(b.max, b.hp + b.max * 0.02 * dt)
                 }
             } else if (!nearestSold(b.cx, b.cy, 9, true)) {
@@ -302,7 +316,7 @@ function runTick(dt?) {
             b.cd -= dt
             // Only worked out when the building can shoot, and once per tick per lord.
             const targets =
-                b.cd > 0 ? null : isHuman(b.o) ? GV.S.en : targetsOf(b.o)
+                b.cd > 0 ? null : isHuman(b.o) ? foesOf(b.o) : targetsOf(b.o)
             if (targets && targets.length) {
                 let range = isKeep
                     ? isHuman(b.o) && b.lvl >= 3
@@ -327,7 +341,7 @@ function runTick(dt?) {
                 if (e && mang && hyp(e.x - b.cx, e.y - b.cy) < 2.5) {
                     e = null
                     let bd = range
-                    for (const o of GV.S.en) {
+                    for (const o of targets) {
                         const dd = hyp(o.x - b.cx, o.y - b.cy)
                         if (dd >= 2.5 && dd < bd) {
                             bd = dd
@@ -348,6 +362,7 @@ function runTick(dt?) {
                             dur: Math.max(0.6, hyp(e.x - b.cx, e.y - b.cy) / 6),
                             dmg: d.dmg,
                             stone: 1,
+                            ...(pvp() ? { o: b.o } : {}),
                         })
                     } else {
                         b.cd = isKeep ? 1 : d.rate
@@ -448,7 +463,17 @@ function runTick(dt?) {
                         hitEnemy(e, a.dmg)
                     }
                 }
-                if (hb && !isHuman(hb.o)) {
+                // A stone of a human, with more than one human: it hits the
+                // soldiers and buildings of the others too.
+                const pv = a.o !== undefined
+                if (pv) {
+                    for (const s of GV.S.sold) {
+                        if (s.o !== a.o && hyp(s.x - a.tx, s.y - a.ty) <= 1.3) {
+                            hitSold(s, 12, 'stone')
+                        }
+                    }
+                }
+                if (hb && (!isHuman(hb.o) || (pv && hb.o !== a.o))) {
                     damageB(hb, a.dmg)
                     if (!hb.dead && rnd() < 0.3) {
                         ignite(hb)

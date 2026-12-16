@@ -228,9 +228,25 @@ The owner chose these rules for the first multiplayer version:
   What a run with two humans shows, for step 3: the first human pays the food
   of both villages, and the population cap (`cap()`) and `pop()` count all
   villagers against the first human. The villages are not yet separate.
-- Step 1c: combat between humans. Soldiers and towers fight only `GV.S.en`,
-  and the fall of any human keep ends the game for all. This needs the
-  victory rule (step 4) and a design for `hostile(a, b)`.
+- Step 1c (done): combat between humans. With more than one human, all
+  humans are foes (`pvp()` in `combat.ts`). `foesOf(o)` gives the units that
+  human o's soldiers, towers, keep and gates fight: the units of the lords
+  and bandits, and the soldiers of the other humans (alone, it is
+  `GV.S.en` itself, so single-player does not change). A soldier hits a
+  soldier with `hitSold` and a lord's unit with `hitEnemy`. `hostile(a, b)`
+  is true for soldiers of two humans, so morale counts them as foes. Stones
+  of a human (mangonel, siege catapult) carry the owner (`a.o`) and hit the
+  soldiers and buildings of the other humans. Gates shut and pour oil on
+  them, and a building does not repair while their soldiers are within 9
+  tiles (`foeSoldNear`). Soldiers already attacked the buildings of anyone
+  else near their banner. Messages about the captain, tunnels and siege
+  towers go only to their own player. The test script has a `pvp` scenario:
+  the last human sends a host of 30 under a banner against the first keep.
+  In a test without lords, a host of 12 loses to 7 soldiers, 2 towers and
+  the keep; a host of 30 takes the keep in 70 seconds and the attacker wins
+  (`last`). CI runs the scenario with 2 and 4 humans.
+  For play tests: with 2 humans the lord in the middle stands on the
+  straight way between the keeps, so a host passes the lord's towers.
 - Step 2 (done): the ring of start places. `genWorld(seed, humans)`: one
   human keeps the keep in the middle, and the world is the same as before
   (the golden traces match). With 2 to 4 humans, the keeps stand on a ring
