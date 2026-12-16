@@ -3,7 +3,9 @@
  * flanking, cover in the woods and the reach of high ground.
  */
 import { DEF, N } from './config'
+import { hyp } from './detmath'
 import { note } from './helpers'
+import { rnd } from './rng'
 import { bAt, clampN, inMap, ownedT, reg, terrain } from './state'
 import { GV } from './vars'
 
@@ -112,7 +114,7 @@ export function startRout(u?) {
     if (u.rout > 0 || noMorale(u) || u.dead) {
         return
     }
-    u.rout = 6 + Math.random() * 2.5
+    u.rout = 6 + rnd() * 2.5
     u.path = null
     u.next = null
     u.tg = null
@@ -168,7 +170,7 @@ export function moraleTick(u?, dt?, bannerAt?) {
         return
     }
     if (u.mt === undefined) {
-        u.mt = Math.random() * 0.5
+        u.mt = rnd() * 0.5
     }
     if ((u.mt -= dt) > 0) {
         return
@@ -189,7 +191,7 @@ export function moraleTick(u?, dt?, bannerAt?) {
             return
         }
         if (hostile(u, o)) {
-            if (Math.hypot(o.x - u.x, o.y - u.y) < 4.5) {
+            if (hyp(o.x - u.x, o.y - u.y) < 4.5) {
                 fo += weight(o)
             }
         } else if (o.side === u.side) {
@@ -263,7 +265,7 @@ export function shieldCover(s?) {
 export function fleeStep(u?, hx?, hy?, dt?, sp?) {
     const dx = hx - u.x,
         dy = hy - u.y,
-        d = Math.hypot(dx, dy)
+        d = hyp(dx, dy)
     if (d < 0.6) {
         u.moving = false
         return

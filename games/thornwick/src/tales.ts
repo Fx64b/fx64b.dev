@@ -4,6 +4,7 @@ import { KX, KY } from './config'
 import { cap, compass, flam, pop, puff, toast } from './helpers'
 import { ignite } from './lords'
 import { addSoldier, spawnVillager } from './people'
+import { rnd } from './rng'
 import { rivById, season } from './state'
 import { GV } from './vars'
 import { startWeather, wxIs } from './weather'
@@ -13,7 +14,7 @@ const knownLords = () =>
     GV.S.riv.filter(
         (r?) => !r.dead && r.keepB && !r.keepB.dead && GV.regs[r.r].disc
     )
-const pickOne = (a?) => a[(Math.random() * a.length) | 0]
+const pickOne = (a?) => a[(rnd() * a.length) | 0]
 /** Villagers are merrier (or gloomier) for a while: added to their needs. */
 export function cheer(amt?, secs?) {
     const w = W()
@@ -303,7 +304,7 @@ export const TALES = {
         }
         const c = GV.S.b.filter((b?) => b.o === rv.id && flam(b))
         for (let k = 0; k < 3 && c.length; k++) {
-            ignite(c.splice((Math.random() * c.length) | 0, 1)[0])
+            ignite(c.splice((rnd() * c.length) | 0, 1)[0])
         }
         return {
             title: 'Fire in a rival town',

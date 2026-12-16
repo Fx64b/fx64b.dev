@@ -1,6 +1,7 @@
 import { MOP_R, bannerFlow, bannerOf, slotOf } from './army'
 import { ARMOURED, flankMul, fleeStep, shieldCover, shock } from './combat'
 import { DEF, KX, KY, N, ORDER, TIERS, WALLISH } from './config'
+import { hyp } from './detmath'
 import {
     craftUpdate,
     farmYield,
@@ -36,6 +37,7 @@ import {
     trace,
     walkCost,
 } from './path'
+import { rnd } from './rng'
 import {
     bAt,
     bmap,
@@ -57,15 +59,15 @@ export function spawnVillager(nearKeep?) {
     GV.S.vill.push({
         x,
         y,
-        v: (Math.random() * 5) | 0,
+        v: (rnd() * 5) | 0,
         role: 'idle',
         job: null,
         state: 'start',
-        timer: Math.random() * 2,
+        timer: rnd() * 2,
         path: null,
         pi: 0,
         carry: null,
-        walk: Math.random() * 5,
+        walk: rnd() * 5,
         moving: false,
         face: 1,
     })
@@ -206,7 +208,7 @@ export function addSoldier(home?, x?, y?, kind?) {
         max,
         cd: 0,
         rep: 0,
-        think: Math.random() * 0.4,
+        think: rnd() * 0.4,
         postCd: 0,
         timer: 1,
         path: null,
@@ -225,12 +227,12 @@ export function addSoldier(home?, x?, y?, kind?) {
         sq: 0,
         mor: 100,
         rout: 0,
-        mt: Math.random() * 0.5,
+        mt: rnd() * 0.5,
         hi: 0,
         lastA: null,
         lastAT: 0,
         slot: undefined,
-        v: (Math.random() * 5) | 0,
+        v: (rnd() * 5) | 0,
     }
     GV.S.sold.push(s)
     if (kind === 'captain') {
@@ -253,7 +255,7 @@ export function sDmg(s?, tgt?) {
         s !== GV.capU &&
         GV.capU &&
         !GV.capU.dead &&
-        Math.hypot(GV.capU.x - s.x, GV.capU.y - s.y) < 4.5
+        hyp(GV.capU.x - s.x, GV.capU.y - s.y) < 4.5
     ) {
         d *= 1.2
     }
@@ -340,8 +342,8 @@ function flowLead(u?, s?, tx?, ty?) {
     const bn = bannerOf(u)
     if (
         !bn ||
-        Math.hypot(tx - bn.x, ty - bn.y) > 10 ||
-        Math.hypot(tx - u.x, ty - u.y) < LEAD_NEAR + 4
+        hyp(tx - bn.x, ty - bn.y) > 10 ||
+        hyp(tx - u.x, ty - u.y) < LEAD_NEAR + 4
     ) {
         return null
     }
@@ -355,7 +357,7 @@ function flowLead(u?, s?, tx?, ty?) {
     for (let k = 0; k < 600; k++) {
         const x = c % N,
             y = (c / N) | 0
-        if (Math.hypot(x - tx, y - ty) <= LEAD_NEAR) {
+        if (hyp(x - tx, y - ty) <= LEAD_NEAR) {
             break
         }
         let best = c
@@ -385,7 +387,7 @@ const LINE_MAX = 8
 function lineClear(u?, s?, t?, px?, py?, cost?) {
     const dx = px - u.x,
         dy = py - u.y,
-        d = Math.hypot(dx, dy)
+        d = hyp(dx, dy)
     if (d > LINE_MAX) {
         return false
     }
@@ -471,7 +473,7 @@ export function follow(u?, dt?, sp?) {
     const p = u.path[u.pi],
         dx = p[0] - u.x,
         dy = p[1] - u.y,
-        d = Math.hypot(dx, dy),
+        d = hyp(dx, dy),
         st = sp * dt
     u.walk += dt
     u.moving = true
@@ -494,10 +496,10 @@ export function pickSite(b?, list?) {
         return null
     }
     const nearL = list
-        .map((p?) => [Math.hypot(p[0] - b.x, p[1] - b.y), p])
+        .map((p?) => [hyp(p[0] - b.x, p[1] - b.y), p])
         .sort((a?, c?) => a[0] - c[0])
         .slice(0, 3)
-    return nearL[(Math.random() * nearL.length) | 0][1]
+    return nearL[(rnd() * nearL.length) | 0][1]
 }
 export function vUpdate(u?, dt?) {
     if (u.path) {
@@ -517,14 +519,14 @@ export function vUpdate(u?, dt?) {
     if (!b) {
         u.timer -= dt
         if (u.timer <= 0) {
-            u.timer = 2 + Math.random() * 5
+            u.timer = 2 + rnd() * 5
             const t = freeNear(KX + 0.5, KY + 3, 3.5)
             goTo(
                 u,
                 t[0],
                 t[1],
-                t[0] + (Math.random() - 0.5) * 0.5,
-                t[1] + (Math.random() - 0.5) * 0.5
+                t[0] + (rnd() - 0.5) * 0.5,
+                t[1] + (rnd() - 0.5) * 0.5
             )
         }
         return
@@ -533,12 +535,7 @@ export function vUpdate(u?, dt?) {
         const farm = u.role === 'farmer',
             se = season()
         const spot = () =>
-            farm
-                ? [
-                      b.x + 0.1 + Math.random() * 1.3,
-                      b.y + 0.5 + Math.random() * 1,
-                  ]
-                : door(b)
+            farm ? [b.x + 0.1 + rnd() * 1.3, b.y + 0.5 + rnd() * 1] : door(b)
         if (u.state === 'start') {
             u.state = 'work'
             u.timer = farm ? 6 : 5
@@ -584,13 +581,7 @@ export function vUpdate(u?, dt?) {
                     break
                 }
                 u.site = s
-                goTo(
-                    u,
-                    s[0],
-                    s[1],
-                    s[0] + (Math.random() - 0.5) * 0.5,
-                    s[1] + 0.35
-                )
+                goTo(u, s[0], s[1], s[0] + (rnd() - 0.5) * 0.5, s[1] + 0.35)
             }
             u.state = 'toSite'
             break
@@ -665,7 +656,7 @@ export function pickPost(s?) {
         fd = 1e9
     for (const e of GV.S.en) {
         if (e.mode === 'atk' && !e.dead) {
-            const d = Math.hypot(e.x - KX, e.y - KY)
+            const d = hyp(e.x - KX, e.y - KY)
             if (d < fd) {
                 fd = d
                 foe = e
@@ -682,8 +673,8 @@ export function pickPost(s?) {
             continue
         }
         const d = foe
-            ? Math.hypot(b.x - foe.x, b.y - foe.y)
-            : Math.hypot(b.x - s.x, b.y - s.y) + (b === s.post ? -3 : 0)
+            ? hyp(b.x - foe.x, b.y - foe.y)
+            : hyp(b.x - s.x, b.y - s.y) + (b === s.post ? -3 : 0)
         if (d < bd) {
             bd = d
             best = b
@@ -711,7 +702,7 @@ export function attackB(s?, b?) {
             tx: b.cx,
             ty: b.cy,
             t: 0,
-            dur: Math.max(0.7, Math.hypot(b.cx - s.x, b.cy - s.y) / 6),
+            dur: Math.max(0.7, hyp(b.cx - s.x, b.cy - s.y) / 6),
             dmg: U.dmg,
             stone: 1,
         })
@@ -750,7 +741,7 @@ export function idleMove(s?, dt?) {
     if (slot && !bmap[si] && terrain[si] !== 3 && terrain[si] < 4) {
         if (s.timer <= 0) {
             s.timer = 1.5
-            if (Math.hypot(s.x - slot[0], s.y - slot[1]) > 0.45) {
+            if (hyp(s.x - slot[0], s.y - slot[1]) > 0.45) {
                 goTo(
                     s,
                     clampN(slot[0]),
@@ -766,15 +757,15 @@ export function idleMove(s?, dt?) {
         return
     }
     const [ax, ay] = anchorOf(s)
-    if (s.timer <= 0 || Math.hypot(s.x - ax, s.y - ay) > 4) {
-        s.timer = 3 + Math.random() * 5
+    if (s.timer <= 0 || hyp(s.x - ax, s.y - ay) > 4) {
+        s.timer = 3 + rnd() * 5
         const t = freeNear(ax, ay, 2.2)
         goTo(
             s,
             t[0],
             t[1],
-            t[0] + (Math.random() - 0.5) * 0.4,
-            t[1] + (Math.random() - 0.5) * 0.4,
+            t[0] + (rnd() - 0.5) * 0.4,
+            t[1] + (rnd() - 0.5) * 0.4,
             siegeCost
         )
     }
@@ -850,13 +841,10 @@ export function siegeUpdate(s?, dt?) {
             let bd = 1e9
             const r = flag[2] || 9
             for (const b of GV.S.b) {
-                if (
-                    b.o !== 0 &&
-                    Math.hypot(b.cx - flag[0], b.cy - flag[1]) < r
-                ) {
+                if (b.o !== 0 && hyp(b.cx - flag[0], b.cy - flag[1]) < r) {
                     // Rams go for gates and the keep, catapults for towers.
                     const d =
-                        Math.hypot(b.cx - s.x, b.cy - s.y) -
+                        hyp(b.cx - s.x, b.cy - s.y) -
                         (s.kind === 'pram'
                             ? b.t === 'gate' || b.t === 'keep'
                                 ? 2.5
@@ -879,7 +867,7 @@ export function siegeUpdate(s?, dt?) {
     }
     const b = s.tb && !s.tb.dead ? s.tb : null
     if (b) {
-        const d = Math.hypot(b.cx - s.x, b.cy - s.y),
+        const d = hyp(b.cx - s.x, b.cy - s.y),
             reach = U.ranged ? U.rng : 0.8 + b.s * 0.45
         if (Math.abs(b.cx - b.cy - (s.x - s.y)) > 0.05) {
             s.face = b.cx - b.cy > s.x - s.y ? 1 : -1
@@ -930,7 +918,7 @@ export function engTarget(s?, bn?) {
         if (b.o === 0 || b.o === 9 || !ENG_WALL[b.t]) {
             continue
         }
-        if (Math.hypot(b.cx - bn.x, b.cy - bn.y) > 9) {
+        if (hyp(b.cx - bn.x, b.cy - bn.y) > 9) {
             continue
         }
         if (!tunnel) {
@@ -942,8 +930,7 @@ export function engTarget(s?, bn?) {
             }
         }
         const sc =
-            Math.hypot(b.cx - s.x, b.cy - s.y) -
-            (b.dig > 0 || b.stw > 0 ? 5 : 0)
+            hyp(b.cx - s.x, b.cy - s.y) - (b.dig > 0 || b.stw > 0 ? 5 : 0)
         if (sc < bs) {
             bs = sc
             best = b
@@ -983,7 +970,7 @@ export function engUpdate(s?, dt?) {
     }
     const b = bn && s.tb && !s.tb.dead && s.tb.o !== 0 ? s.tb : null
     if (b) {
-        const d = Math.hypot(b.cx - s.x, b.cy - s.y)
+        const d = hyp(b.cx - s.x, b.cy - s.y)
         if (d <= 1.35) {
             s.path = null
             s.walk += dt
@@ -1020,7 +1007,7 @@ export function engUpdate(s?, dt?) {
         }
         if (s.path) {
             follow(s, dt, sSpeed(s))
-            if (Math.hypot(b.cx - s.x, b.cy - s.y) <= 1.3) {
+            if (hyp(b.cx - s.x, b.cy - s.y) <= 1.3) {
                 s.path = null
             }
         }
@@ -1070,22 +1057,21 @@ export function sUpdate(s?, dt?) {
             if (e.dead || s.hunt) {
                 continue
             }
-            const d = Math.hypot(e.x - s.x, e.y - s.y)
+            const d = hyp(e.x - s.x, e.y - s.y)
             let ok
             if (hold) {
                 ok =
                     d < (s.onWall ? 6 : arch ? 4 : shield ? 1.6 : 2.5) + hi ||
-                    (!s.onWall &&
-                        Math.hypot(e.x - ax, e.y - ay) < (shield ? 3 : 5))
+                    (!s.onWall && hyp(e.x - ax, e.y - ay) < (shield ? 3 : 5))
             } else {
                 ok =
                     d < (s.onWall ? 6 : 4.5) + hi ||
                     (flag
-                        ? Math.hypot(e.x - flag[0], e.y - flag[1]) < (mopR || 7)
+                        ? hyp(e.x - flag[0], e.y - flag[1]) < (mopR || 7)
                         : !(arch && s.post) &&
                           d < 24 &&
                           (ownedT(clampN(e.x), clampN(e.y)) ||
-                              Math.hypot(e.x - KX, e.y - KY) < 15))
+                              hyp(e.x - KX, e.y - KY) < 15))
             }
             if (ok && d < bd) {
                 bd = d
@@ -1099,11 +1085,10 @@ export function sUpdate(s?, dt?) {
             for (const b of GV.S.b) {
                 if (
                     b.o !== 0 &&
-                    Math.hypot(b.cx - flag[0], b.cy - flag[1]) < (mopR || 8)
+                    hyp(b.cx - flag[0], b.cy - flag[1]) < (mopR || 8)
                 ) {
                     const ds =
-                        Math.hypot(b.cx - s.x, b.cy - s.y) +
-                        (WALLISH[b.t] ? 10 : 0)
+                        hyp(b.cx - s.x, b.cy - s.y) + (WALLISH[b.t] ? 10 : 0)
                     if (ds < b2) {
                         b2 = ds
                         s.tb = b
@@ -1127,10 +1112,10 @@ export function sUpdate(s?, dt?) {
     if (s.post && s.post.dead) {
         s.post = null
     }
-    s.onWall = !!(s.post && Math.hypot(s.x - s.post.x, s.y - s.post.y) < 0.3)
+    s.onWall = !!(s.post && hyp(s.x - s.post.x, s.y - s.post.y) < 0.3)
     const e = s.tg && !s.tg.dead ? s.tg : null
     if (e) {
-        const d = Math.hypot(e.x - s.x, e.y - s.y),
+        const d = hyp(e.x - s.x, e.y - s.y),
             rng = arch
                 ? ((s.onWall ? U.rng + 1.8 : U.rng) + hi + reachBonus()) *
                   rangeMul()
@@ -1168,11 +1153,7 @@ export function sUpdate(s?, dt?) {
             }
             return
         }
-        if (
-            !s.hunt &&
-            hold &&
-            Math.hypot(s.x - ax, s.y - ay) > (shield ? 3 : 5.5)
-        ) {
+        if (!s.hunt && hold && hyp(s.x - ax, s.y - ay) > (shield ? 3 : 5.5)) {
             s.tg = null
         } else if (!s.onWall && !(arch && s.post && !flag)) {
             s.rep -= dt
@@ -1184,14 +1165,14 @@ export function sUpdate(s?, dt?) {
                 const ox = s.x,
                     oy = s.y
                 sMove(s, dt, sSpeed(s))
-                s.run += Math.hypot(s.x - ox, s.y - oy)
+                s.run += hyp(s.x - ox, s.y - oy)
             }
             return
         }
     }
     const b = !e && s.tb && !s.tb.dead ? s.tb : null
     if (b) {
-        const d = Math.hypot(b.cx - s.x, b.cy - s.y),
+        const d = hyp(b.cx - s.x, b.cy - s.y),
             reach = arch ? 3.6 : 0.8 + b.s * 0.45
         if (d <= reach) {
             s.path = null
@@ -1229,12 +1210,7 @@ export function sUpdate(s?, dt?) {
 export function sMove(s?, dt?, sp?) {
     const p = s.path[s.pi],
         b = bAt(clampN(p[0]), clampN(p[1]))
-    if (
-        b &&
-        rivBlock(b) &&
-        b !== s.tb &&
-        Math.hypot(b.cx - s.x, b.cy - s.y) < 1.4
-    ) {
+    if (b && rivBlock(b) && b !== s.tb && hyp(b.cx - s.x, b.cy - s.y) < 1.4) {
         if (s.cd <= 0) {
             attackB(s, b)
         }
@@ -1425,7 +1401,7 @@ export function huntDown(e?) {
     pool.sort(
         (a?, b?) =>
             (b.kind === 'knight' ? 1 : 0) - (a.kind === 'knight' ? 1 : 0) ||
-            Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y)
+            hyp(a.x - e.x, a.y - e.y) - hyp(b.x - e.x, b.y - e.y)
     )
     const go = pool.slice(0, 4)
     for (const s of go) {

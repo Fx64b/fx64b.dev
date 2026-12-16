@@ -2,12 +2,14 @@
    meat, wolves come out of the trees in winter, and forests slowly spread again. */
 import { fleeStep } from './combat'
 import { DEF, DF, KX, KY, N, NN } from './config'
+import { hyp } from './detmath'
 import { resetSite, workMul } from './eco'
 import { groundTileChanged } from './ground'
 import { compass, gain, nearestSold, note, puff, toast } from './helpers'
 import { setTerr, spawnEnemy } from './lords'
 import { hsh } from './noise'
 import { goTo, goToB, hitSold } from './people'
+import { rnd } from './rng'
 import {
     bailey,
     baseTerr,
@@ -48,7 +50,7 @@ function walkable(x?, y?) {
 function stepTo(a?, tx?, ty?, sp?, dt?) {
     const dx = tx - a.x,
         dy = ty - a.y,
-        d = Math.hypot(dx, dy)
+        d = hyp(dx, dy)
     if (d < 0.08) {
         return true
     }
@@ -72,17 +74,17 @@ export function spawnHerd() {
         // Game is drawn to the woods round a hunter's lodge, so hunters find something.
         lodges = GV.S.b.filter((b?) => b.o === 0 && b.t === 'lodge'),
         lg =
-            lodges.length && Math.random() < 0.6
-                ? lodges[(Math.random() * lodges.length) | 0]
+            lodges.length && rnd() < 0.6
+                ? lodges[(rnd() * lodges.length) | 0]
                 : null
     for (let k = 0; k < 60 && T.length; k++) {
         const p = lg
                 ? [
-                      Math.round(lg.cx + (Math.random() - 0.5) * 22),
-                      Math.round(lg.cy + (Math.random() - 0.5) * 22),
+                      Math.round(lg.cx + (rnd() - 0.5) * 22),
+                      Math.round(lg.cy + (rnd() - 0.5) * 22),
                   ]
-                : T[(Math.random() * T.length) | 0],
-            d = Math.hypot(p[0] - KX, p[1] - KY)
+                : T[(rnd() * T.length) | 0],
+            d = hyp(p[0] - KX, p[1] - KY)
         if (
             !inMap(p[0], p[1]) ||
             terrain[p[0] + p[1] * N] !== 1 ||
@@ -106,14 +108,11 @@ export function spawnHerd() {
         if (near < 3) {
             continue
         }
-        const kind = Math.random() < 0.68 ? 'deer' : 'boar',
-            n =
-                kind === 'deer'
-                    ? 1 + ((Math.random() * 3) | 0)
-                    : 1 + ((Math.random() * 2) | 0)
+        const kind = rnd() < 0.68 ? 'deer' : 'boar',
+            n = kind === 'deer' ? 1 + ((rnd() * 3) | 0) : 1 + ((rnd() * 2) | 0)
         for (let m = 0; m < n; m++) {
-            const x = p[0] + (Math.random() - 0.5) * 3,
-                y = p[1] + (Math.random() - 0.5) * 3
+            const x = p[0] + (rnd() - 0.5) * 3,
+                y = p[1] + (rnd() - 0.5) * 3
             if (!walkable(x, y)) {
                 continue
             }
@@ -125,15 +124,15 @@ export function spawnHerd() {
                 hy: p[1] + 0.5,
                 tx: null,
                 ty: null,
-                t: Math.random() * 3,
-                face: Math.random() < 0.5 ? 1 : -1,
-                walk: Math.random() * 3,
+                t: rnd() * 3,
+                face: rnd() < 0.5 ? 1 : -1,
+                walk: rnd() * 3,
                 moving: false,
-                life: 240 + Math.random() * 200,
+                life: 240 + rnd() * 200,
                 down: false,
                 gone: false,
                 hunter: null,
-                v: (Math.random() * 3) | 0,
+                v: (rnd() * 3) | 0,
             })
         }
         return
@@ -159,7 +158,7 @@ function animalTick(a?, dt?) {
             fy = 0,
             n = 0
         const scare = (o?, r?) => {
-            const d = Math.hypot(o.x - a.x, o.y - a.y)
+            const d = hyp(o.x - a.x, o.y - a.y)
             if (d < r && d > 0.01) {
                 fx += (a.x - o.x) / d
                 fy += (a.y - o.y) / d
@@ -189,13 +188,13 @@ function animalTick(a?, dt?) {
         if ((a.t -= dt) > 0) {
             return
         }
-        a.tx = a.hx + (Math.random() - 0.5) * 7
-        a.ty = a.hy + (Math.random() - 0.5) * 7
+        a.tx = a.hx + (rnd() - 0.5) * 7
+        a.ty = a.hy + (rnd() - 0.5) * 7
     }
     const sp = GAME[a.k].sp * (a.flee > 0 ? 2.4 : 0.5)
     if (stepTo(a, a.tx, a.ty, sp, dt)) {
         a.tx = a.ty = null
-        a.t = 1.5 + Math.random() * 4
+        a.t = 1.5 + rnd() * 4
     }
 }
 
@@ -207,8 +206,7 @@ const claimed = (a?) =>
     a.hunter.role === 'hunter'
 export const gameNear = (b?) =>
     GV.wild.filter(
-        (a?) =>
-            !a.gone && !a.down && Math.hypot(a.x - b.cx, a.y - b.cy) <= HUNT_R
+        (a?) => !a.gone && !a.down && hyp(a.x - b.cx, a.y - b.cy) <= HUNT_R
     )
 function findPrey(u?, b?) {
     let best = null,
@@ -217,7 +215,7 @@ function findPrey(u?, b?) {
         if (claimed(a)) {
             continue
         }
-        const d = Math.hypot(a.x - u.x, a.y - u.y)
+        const d = hyp(a.x - u.x, a.y - u.y)
         if (d < bd) {
             bd = d
             best = a
@@ -262,7 +260,7 @@ export function hunterUpdate(u?, dt?) {
                 u.state = 'start'
                 return
             }
-            const d = Math.hypot(p.x - u.x, p.y - u.y)
+            const d = hyp(p.x - u.x, p.y - u.y)
             if (d <= 3.2) {
                 u.state = 'aim'
                 u.timer = 1.1
@@ -271,10 +269,7 @@ export function hunterUpdate(u?, dt?) {
                 }
                 return
             }
-            if (
-                ++u.tries > 6 ||
-                Math.hypot(p.x - b.cx, p.y - b.cy) > HUNT_R + 4
-            ) {
+            if (++u.tries > 6 || hyp(p.x - b.cx, p.y - b.cy) > HUNT_R + 4) {
                 u.state = 'start'
                 return
             }
@@ -288,12 +283,7 @@ export function hunterUpdate(u?, dt?) {
             if ((u.timer -= dt * workMul(u)) > 0) {
                 return
             }
-            if (
-                !p ||
-                p.gone ||
-                p.down ||
-                Math.hypot(p.x - u.x, p.y - u.y) > 4.5
-            ) {
+            if (!p || p.gone || p.down || hyp(p.x - u.x, p.y - u.y) > 4.5) {
                 u.state = 'stalk'
                 return
             }
@@ -343,8 +333,8 @@ export function spawnWolves() {
     }
     // Look for a tree 14 to 32 tiles from the keep, in known land and outside the walls.
     for (let k = 0; k < 60; k++) {
-        const a = Math.random() * 6.283,
-            d = 14 + Math.random() * 18,
+        const a = rnd() * 6.283,
+            d = 14 + rnd() * 18,
             p = [
                 Math.round(KX + 0.5 + Math.cos(a) * d),
                 Math.round(KY + 0.5 + Math.sin(a) * d),
@@ -357,7 +347,7 @@ export function spawnWolves() {
         ) {
             continue
         }
-        const n = Math.min(cap - have, Math.random() < 0.5 ? 2 : 1)
+        const n = Math.min(cap - have, rnd() < 0.5 ? 2 : 1)
         for (let m = 0; m < n; m++) {
             const e = spawnEnemy(
                 9,
@@ -374,7 +364,7 @@ export function spawnWolves() {
             e.hx = p[0] + 0.5
             e.hy = p[1] + 0.5
             e.sated = 6
-            e.think = Math.random()
+            e.think = rnd()
         }
         if (!GV.S.wld.wolfSeen) {
             GV.S.wld.wolfSeen = 1
@@ -401,7 +391,7 @@ function wolfPrey(e?) {
     let best = null,
         bd = 9
     for (const u of GV.S.vill) {
-        const d = Math.hypot(u.x - e.x, u.y - e.y)
+        const d = hyp(u.x - e.x, u.y - e.y)
         if (d >= bd || bailey[clampN(u.x) + clampN(u.y) * N] > 0) {
             continue
         }
@@ -421,7 +411,7 @@ function wolfPrey(e?) {
     }
     for (const b of GV.S.b) {
         if (b.o === 0 && b.t === 'sheep') {
-            const d = Math.hypot(b.cx - e.x, b.cy - e.y)
+            const d = hyp(b.cx - e.x, b.cy - e.y)
             if (d < Math.min(bd, 11)) {
                 bd = d
                 best = { b }
@@ -467,7 +457,7 @@ export function wolfUpdate(e?, dt?) {
     const sp = e.sp * moveMul(clampN(e.x), clampN(e.y))
     if (e.leave) {
         fleeStep(e, e.hx, e.hy, dt, sp * 1.1)
-        if (!e.moving || Math.hypot(e.x - e.hx, e.y - e.hy) < 1) {
+        if (!e.moving || hyp(e.x - e.hx, e.y - e.hy) < 1) {
             e.dead = true
         }
         return
@@ -475,10 +465,10 @@ export function wolfUpdate(e?, dt?) {
     if ((e.think -= dt) <= 0) {
         e.think = 0.5
         e.prey = wolfPrey(e)
-        if (!e.prey && (!e.wx || Math.hypot(e.wx - e.x, e.wy - e.y) < 0.8)) {
-            const f = 0.15 + Math.random() * 0.3
-            e.wx = e.hx + (KX - e.hx) * f + (Math.random() - 0.5) * 6
-            e.wy = e.hy + (KY - e.hy) * f + (Math.random() - 0.5) * 6
+        if (!e.prey && (!e.wx || hyp(e.wx - e.x, e.wy - e.y) < 0.8)) {
+            const f = 0.15 + rnd() * 0.3
+            e.wx = e.hx + (KX - e.hx) * f + (rnd() - 0.5) * 6
+            e.wy = e.hy + (KY - e.hy) * f + (rnd() - 0.5) * 6
         }
     }
     const q = e.prey
@@ -489,7 +479,7 @@ export function wolfUpdate(e?, dt?) {
     const o = q.s || q.u || q.b,
         tx = q.b ? o.cx : o.x,
         ty = q.b ? o.cy : o.y,
-        d = Math.hypot(tx - e.x, ty - e.y)
+        d = hyp(tx - e.x, ty - e.y)
     if (((q.s || q.b) && o.dead) || (q.u && !GV.S.vill.includes(o))) {
         e.prey = null
         return
@@ -551,7 +541,7 @@ function canGrow(x?, y?) {
     }
     const own = ownedT(x, y),
         r = own ? 3 : 1
-    if (own && Math.hypot(x - KX - 0.5, y - KY - 0.5) < 9) {
+    if (own && hyp(x - KX - 0.5, y - KY - 0.5) < 9) {
         return false
     }
     let trees = 0
@@ -600,10 +590,10 @@ function regrow() {
         return
     }
     for (let k = 0; k < 2; k++) {
-        const p = T[(Math.random() * T.length) | 0],
-            x = p[0] + ((Math.random() * 3) | 0) - 1,
-            y = p[1] + ((Math.random() * 3) | 0) - 1
-        if (Math.random() < 0.3 && canGrow(x, y)) {
+        const p = T[(rnd() * T.length) | 0],
+            x = p[0] + ((rnd() * 3) | 0) - 1,
+            y = p[1] + ((rnd() * 3) | 0) - 1
+        if (rnd() < 0.3 && canGrow(x, y)) {
             growTree(x, y)
             GV.S.wld.grown = (GV.S.wld.grown || 0) + 1
         }
@@ -627,7 +617,7 @@ export function wildTick(dt?) {
     }
     if (season() === 3) {
         if ((W.wolfCd -= dt) <= 0) {
-            W.wolfCd = (35 + Math.random() * 30) / DF().wolf
+            W.wolfCd = (35 + rnd() * 30) / DF().wolf
             spawnWolves()
         }
     } else {

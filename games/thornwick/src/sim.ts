@@ -1,6 +1,7 @@
 import { assignSquads, nearOwnBanner } from './army'
 import { buildGrid, highAt, inWood, moraleTick } from './combat'
 import { DEF, KEEP_DMG, KX, KY } from './config'
+import { hyp } from './detmath'
 import {
     eat,
     ecoTick,
@@ -29,7 +30,7 @@ import {
 import { refreshOwn } from './land'
 import { livingTick } from './livingworld'
 import { damageB, eUpdate, hitEnemy, ignite, rivalsTick } from './lords'
-import { computeFlow } from './path'
+import { computeFlow, recomputePaths } from './path'
 import {
     addSoldier,
     assignJobs,
@@ -39,12 +40,18 @@ import {
     train,
     vUpdate,
 } from './people'
+import { rnd } from './rng'
 import { bAt, clampN, isNight, regAt, season, wx, wy } from './state'
 import { GV } from './vars'
 import { rangeMul } from './weather'
 import { worldTick } from './world'
 
 export function tick(dt?) {
+    // The tick number. Multiplayer peers apply each command at a fixed tick.
+    GV.S.tn = (GV.S.tn || 0) + 1
+    if (GV.onTick) {
+        GV.onTick(GV.S.tn)
+    }
     GV.S.t += dt
     const se = season()
     if (se !== GV.curSeason) {
@@ -63,8 +70,13 @@ export function tick(dt?) {
             tintAll()
         }
     }
+    // Flush the dirty maps here, and not only once per frame in main.ts: a
+    // frame can run more than one tick, and each peer must see the same maps.
     if (GV.ownDirty) {
         refreshOwn()
+    }
+    if (GV.pathsDirty) {
+        recomputePaths()
     }
     if (GV.flowLazy && (GV.flowCd -= dt) <= 0) {
         GV.flowLazy = false
@@ -159,7 +171,7 @@ export function tick(dt?) {
             }
         }
     } else if ((GV.S.evCd -= dt) <= 0) {
-        GV.S.evCd = 130 + Math.random() * 80
+        GV.S.evCd = 130 + rnd() * 80
         startEvent()
     }
     rivalsTick(dt)
@@ -178,7 +190,7 @@ export function tick(dt?) {
                 if (e.mode !== 'atk') {
                     continue
                 }
-                const d = Math.hypot(e.x - b.x, e.y - b.y)
+                const d = hyp(e.x - b.x, e.y - b.y)
                 if (d < 7) {
                     n++
                 }
@@ -206,15 +218,12 @@ export function tick(dt?) {
                 } else if (close >= 2 || ram) {
                     b.oil = 25
                     for (const e of GV.S.en) {
-                        if (Math.hypot(e.x - b.x, e.y - b.y) < 1.9) {
+                        if (hyp(e.x - b.x, e.y - b.y) < 1.9) {
                             hitEnemy(e, 45)
                         }
                     }
                     for (const o of GV.S.b) {
-                        if (
-                            o.ladder > 0 &&
-                            Math.hypot(o.x - b.x, o.y - b.y) < 2.2
-                        ) {
+                        if (o.ladder > 0 && hyp(o.x - b.x, o.y - b.y) < 2.2) {
                             o.ladder = 0
                             GV.flowDirty = true
                         }
@@ -318,11 +327,11 @@ export function tick(dt?) {
                 range *= rangeMul()
                 let e = nearest(targets, b.cx, b.cy, range)
                 const mang = b.t === 'mangonel' && b.o === 0
-                if (e && mang && Math.hypot(e.x - b.cx, e.y - b.cy) < 2.5) {
+                if (e && mang && hyp(e.x - b.cx, e.y - b.cy) < 2.5) {
                     e = null
                     let bd = range
                     for (const o of GV.S.en) {
-                        const dd = Math.hypot(o.x - b.cx, o.y - b.cy)
+                        const dd = hyp(o.x - b.cx, o.y - b.cy)
                         if (dd >= 2.5 && dd < bd) {
                             bd = dd
                             e = o
@@ -339,10 +348,7 @@ export function tick(dt?) {
                             tx: e.x,
                             ty: e.y,
                             t: 0,
-                            dur: Math.max(
-                                0.6,
-                                Math.hypot(e.x - b.cx, e.y - b.cy) / 6
-                            ),
+                            dur: Math.max(0.6, hyp(e.x - b.cx, e.y - b.cy) / 6),
                             dmg: d.dmg,
                             stone: 1,
                         })
@@ -393,8 +399,8 @@ export function tick(dt?) {
                             o !== b &&
                             !o.fire &&
                             flam(o) &&
-                            Math.hypot(o.cx - b.cx, o.cy - b.cy) < 1.9 &&
-                            Math.random() < 0.3
+                            hyp(o.cx - b.cx, o.cy - b.cy) < 1.9 &&
+                            rnd() < 0.3
                         ) {
                             ignite(o)
                         }
@@ -417,39 +423,36 @@ export function tick(dt?) {
             if (a.war) {
                 if (hb && hb.o === a.war) {
                     damageB(hb, a.dmg * (a.dmgB || 1), false, a.by)
-                    if (!hb.dead && Math.random() < 0.3) {
+                    if (!hb.dead && rnd() < 0.3) {
                         ignite(hb)
                     }
                 }
                 for (const e of GV.S.en) {
-                    if (
-                        e.fac === a.war &&
-                        Math.hypot(e.x - a.tx, e.y - a.ty) <= 1.4
-                    ) {
+                    if (e.fac === a.war && hyp(e.x - a.tx, e.y - a.ty) <= 1.4) {
                         hitEnemy(e, 12, a.by)
                     }
                 }
             } else if (a.side) {
                 if (hb && hb.o === 0) {
                     damageB(hb, a.dmg)
-                    if (!hb.dead && Math.random() < 0.35) {
+                    if (!hb.dead && rnd() < 0.35) {
                         ignite(hb)
                     }
                 }
                 for (const s of GV.S.sold) {
-                    if (Math.hypot(s.x - a.tx, s.y - a.ty) <= 1.3) {
+                    if (hyp(s.x - a.tx, s.y - a.ty) <= 1.3) {
                         hitSold(s, 12, 'stone')
                     }
                 }
             } else {
                 for (const e of GV.S.en) {
-                    if (Math.hypot(e.x - a.tx, e.y - a.ty) <= 1.4) {
+                    if (hyp(e.x - a.tx, e.y - a.ty) <= 1.4) {
                         hitEnemy(e, a.dmg)
                     }
                 }
                 if (hb && hb.o !== 0) {
                     damageB(hb, a.dmg)
-                    if (!hb.dead && Math.random() < 0.3) {
+                    if (!hb.dead && rnd() < 0.3) {
                         ignite(hb)
                     }
                 }
@@ -461,18 +464,13 @@ export function tick(dt?) {
         } else if (a.b) {
             if (!a.b.dead) {
                 damageB(a.b, a.dmg)
-                if (
-                    a.burn &&
-                    !a.b.dead &&
-                    a.b.o !== 0 &&
-                    Math.random() < 0.25
-                ) {
+                if (a.burn && !a.b.dead && a.b.o !== 0 && rnd() < 0.25) {
                     ignite(a.b)
                 }
             }
         } else if (a.e && !a.e.dead) {
             // Trees catch many of the arrows shot at those standing among them.
-            if (inWood(a.e.x, a.e.y) && Math.random() < 0.35) {
+            if (inWood(a.e.x, a.e.y) && rnd() < 0.35) {
                 continue
             }
             if (a.e.side) {

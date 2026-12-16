@@ -1,6 +1,8 @@
 import { logMsg } from './alerts'
 import { eachNear } from './combat'
 import { $, DEF, KEEP_CAP, N } from './config'
+import { hyp } from './detmath'
+import { rnd } from './rng'
 import {
     bmap,
     clampN,
@@ -15,10 +17,7 @@ import { GV } from './vars'
 
 export const near = (b?, t?, rad?) =>
     GV.S.b.some(
-        (o?) =>
-            o.t === t &&
-            o.o === b.o &&
-            Math.hypot(o.cx - b.cx, o.cy - b.cy) <= rad
+        (o?) => o.t === t && o.o === b.o && hyp(o.cx - b.cx, o.cy - b.cy) <= rad
     )
 export const cap = () =>
     KEEP_CAP[GV.keep.lvl - 1] +
@@ -77,7 +76,7 @@ export function nearest(list?, x?, y?, maxD?) {
         if (o.dead) {
             continue
         }
-        const d = Math.hypot(o.x - x, o.y - y)
+        const d = hyp(o.x - x, o.y - y)
         if (d < bd) {
             bd = d
             best = o
@@ -103,8 +102,8 @@ export function nearestSold(x?, y?, maxD?, incWall?) {
 }
 export function freeNear(cx?, cy?, rad?) {
     for (let i = 0; i < 14; i++) {
-        const x = Math.round(cx + (Math.random() * 2 - 1) * rad),
-            y = Math.round(cy + (Math.random() * 2 - 1) * rad)
+        const x = Math.round(cx + (rnd() * 2 - 1) * rad),
+            y = Math.round(cy + (rnd() * 2 - 1) * rad)
         if (inMap(x, y) && !bmap[x + y * N] && !terrain[x + y * N]) {
             return [x, y]
         }

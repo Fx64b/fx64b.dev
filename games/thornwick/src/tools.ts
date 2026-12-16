@@ -4,6 +4,7 @@
 import { placeErr, tryPlace } from './build'
 import { highAt } from './combat'
 import { $, DEF, KX, KY, WALLISH } from './config'
+import { hyp } from './detmath'
 import { CHAPEL_R, reachBonus } from './eco'
 import { afford, toast } from './helpers'
 import { setCursor } from './input'
@@ -89,7 +90,7 @@ export function drawReach(c?, t?, cx?, cy?, self?) {
                 b.o === 0 &&
                 hit[b.t] &&
                 b !== self &&
-                Math.hypot(b.cx - cx, b.cy - cy) <= r
+                hyp(b.cx - cx, b.cy - cy) <= r
             ) {
                 diamondPath(c, b.x, b.y, b.s)
                 c.stroke()

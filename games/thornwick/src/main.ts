@@ -33,6 +33,7 @@ import {
 } from './people'
 import { cam, render } from './render'
 import { tick } from './sim'
+import { simHash } from './simhash'
 import { propSprite, sprite, unitSprite } from './sprites'
 import {
     addB,
@@ -277,6 +278,7 @@ export async function boot() {
     get GV() {
         return GV
     },
+    simHash,
     // The living world: weather, wildlife, travellers, tales and build helpers.
     living: { ...WEATHER, ...WILD, ...TRAVEL, ...TOOLS, ...LIVING, TALES },
     world: WORLD,

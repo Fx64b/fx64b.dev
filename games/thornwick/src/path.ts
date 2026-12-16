@@ -1,4 +1,5 @@
 import { DEF, KX, KY, N, NN } from './config'
+import { hyp } from './detmath'
 import { groundTileChanged } from './ground'
 import { computeBailey } from './land'
 import { hsh } from './noise'
@@ -390,7 +391,7 @@ export function recomputePaths(skipDraw?) {
             let best = null,
                 bd = 1e9
             for (const p of list) {
-                const d = Math.hypot(p[0] - b.x, p[1] - b.y)
+                const d = hyp(p[0] - b.x, p[1] - b.y)
                 if (d < bd) {
                     bd = d
                     best = p

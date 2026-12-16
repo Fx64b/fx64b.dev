@@ -6,6 +6,7 @@
  */
 import { $, DAYLEN, DIFF_KEY, KX, KY, SEASONLEN, SEASONS } from './config'
 import { pop, puff } from './helpers'
+import { mulberry } from './noise'
 import { GV } from './vars'
 
 export type Boon = { id: string; name: string; text: string }
@@ -187,10 +188,12 @@ export function showBoons() {
     if (!S || S.boon) {
         return
     }
-    // Three different boons, drawn at random for this realm.
-    const pool = BOONS.slice()
+    // Three different boons, drawn from the seed of this realm. The offer is
+    // a menu and not a tick, so it must not draw from the simulation's numbers.
+    const pool = BOONS.slice(),
+        r = mulberry(S.seed + 7)
     for (let i = pool.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1))
+        const j = Math.floor(r() * (i + 1))
         ;[pool[i], pool[j]] = [pool[j], pool[i]]
     }
     const pick = pool.slice(0, 3)

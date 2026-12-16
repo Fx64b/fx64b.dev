@@ -10,6 +10,7 @@
  * VOID: it is drawn under a pale mist and nothing can walk into it.
  */
 import { CS, GRID, HOME, KX, KY, LORDS, N, NN, NRIV } from './config'
+import { hyp } from './detmath'
 import { rivalFortify } from './fortify'
 import { buildVeil, staleGround } from './ground'
 import { compass, note } from './helpers'
@@ -143,7 +144,7 @@ export function genWorld(seed?) {
                         continue
                     }
                     const d =
-                        Math.hypot(x - rg.sx, y - rg.sy) +
+                        hyp(x - rg.sx, y - rg.sy) +
                         (vnoise(x * 0.22, y * 0.22, sd + rg.id * 17) - 0.5) *
                             4.5
                     if (d < bd) {
@@ -152,7 +153,7 @@ export function genWorld(seed?) {
                     }
                 }
             }
-            if (Math.hypot(x - KX - 0.5, y - KY - 0.5) < 6.3) {
+            if (hyp(x - KX - 0.5, y - KY - 0.5) < 6.3) {
                 best = HOME
             }
             reg[x + y * N] = best
@@ -173,7 +174,7 @@ export function genWorld(seed?) {
             }
             if (
                 rg.type === 'lake' &&
-                Math.hypot(x - rg.sx, y - rg.sy) +
+                hyp(x - rg.sx, y - rg.sy) +
                     (vnoise(x * 0.4, y * 0.4, sd + 3) - 0.5) * 3 <
                     3.8
             ) {
@@ -190,7 +191,7 @@ export function genWorld(seed?) {
         const cx = (rg.gx + 0.15 + 0.7 * hsh(rg.gx, rg.gy, sd + 8)) * CS,
             cy = (rg.gy + 0.15 + 0.7 * hsh(rg.gx, rg.gy, sd + 9)) * CS,
             rad = 1.3 + hsh(rg.gx, rg.gy, sd + 10) * 1.2
-        if (Math.hypot(cx - KX, cy - KY) < 9) {
+        if (hyp(cx - KX, cy - KY) < 9) {
             continue
         }
         for (let y = Math.max(2, Math.floor(cy - 5)); y < cy + 5; y++) {
@@ -198,7 +199,7 @@ export function genWorld(seed?) {
                 if (
                     x < N - 2 &&
                     y < N - 2 &&
-                    Math.hypot(x - cx, y - cy) +
+                    hyp(x - cx, y - cy) +
                         (vnoise(x * 0.5, y * 0.5, sd + 4 + rg.id) - 0.5) * 1.5 <
                         rad
                 ) {
@@ -234,7 +235,7 @@ export function genWorld(seed?) {
     }
     for (let y = KY - 6; y < KY + 8; y++) {
         for (let x = KX - 6; x < KX + 8; x++) {
-            if (Math.hypot(x - KX - 0.5, y - KY - 0.5) < 4.7) {
+            if (hyp(x - KX - 0.5, y - KY - 0.5) < 4.7) {
                 baseTerr[x + y * N] = 0
             }
         }
@@ -299,8 +300,8 @@ function homeWoods(r?) {
                 if (
                     reg[i] === HOME &&
                     !baseTerr[i] &&
-                    Math.hypot(x - cx, y - cy) < rad &&
-                    Math.hypot(x - KX - 0.5, y - KY - 0.5) >= 4.7
+                    hyp(x - cx, y - cy) < rad &&
+                    hyp(x - KX - 0.5, y - KY - 0.5) >= 4.7
                 ) {
                     baseTerr[i] = t
                 }
@@ -345,7 +346,7 @@ export function stampLord(sp?) {
             x < Math.min(N, sp.kx + 14);
             x++
         ) {
-            const d = Math.hypot(x - sp.kx - 0.5, y - sp.ky - 0.5)
+            const d = hyp(x - sp.kx - 0.5, y - sp.ky - 0.5)
             if (d < 9) {
                 reg[x + y * N] = sp.r
             }
@@ -576,7 +577,7 @@ function lordLand() {
             cy = (rg.gy + 0.5) * CS
         let dmin = 1e9
         for (const k of keeps) {
-            const d = Math.hypot(k.cx - cx, k.cy - cy)
+            const d = hyp(k.cx - cx, k.cy - cy)
             if (k === GV.keep ? d < 60 : d < 48) {
                 ok = false
                 break

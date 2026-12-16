@@ -2,6 +2,7 @@
    trade with other lords, the history behind the charts, and trees and rocks
    that run out. Other modules call in through a few small hooks. */
 import { DEF, N, WALLISH } from './config'
+import { hyp } from './detmath'
 import { GOOD, GOODS, amountText } from './goods'
 import { gwChapel } from './greatwork'
 import { groundTileChanged } from './ground'
@@ -11,6 +12,7 @@ import { setTerr } from './lords'
 import { hsh } from './noise'
 import { door, frontTile, search, terrCost, trace } from './path'
 import { follow, goTo } from './people'
+import { rnd } from './rng'
 import { bmap, regAt, rivById, terrain } from './state'
 import { GV } from './vars'
 import { harvestMul } from './weather'
@@ -195,8 +197,8 @@ export function craftUpdate(u?, dt?) {
                 u,
                 f % N,
                 (f / N) | 0,
-                d[0] + (Math.random() - 0.5) * 0.4,
-                d[1] + (Math.random() - 0.5) * 0.3
+                d[0] + (rnd() - 0.5) * 0.4,
+                d[1] + (rnd() - 0.5) * 0.3
             )
             u.state = 'take'
             return
@@ -355,9 +357,7 @@ export function needsTick() {
         ? 1
         : hs.length
           ? hs.filter((h?) =>
-                ch.some(
-                    (c?) => Math.hypot(c.cx - h.cx, c.cy - h.cy) <= CHAPEL_R
-                )
+                ch.some((c?) => hyp(c.cx - h.cx, c.cy - h.cy) <= CHAPEL_R)
             ).length / hs.length
           : 0
     n.sat = S.vill.length
@@ -626,8 +626,7 @@ function sendCaravan(rt?, rv?) {
     const k = rv.keepB
     const m = ms.sort(
         (a?, c?) =>
-            Math.hypot(a.cx - k.cx, a.cy - k.cy) -
-            Math.hypot(c.cx - k.cx, c.cy - k.cy)
+            hyp(a.cx - k.cx, a.cy - k.cy) - hyp(c.cx - k.cx, c.cy - k.cy)
     )[0]
     const e = estimate(rt)
     if (e.n < 5) {
@@ -714,7 +713,7 @@ function caravanTick(rt?, rv?, dt?) {
                 if (
                     !e.dead &&
                     ((e.fac === 9 && e.mode !== 'wild') || e.mode === 'atk') &&
-                    Math.hypot(e.x - c.x, e.y - c.y) < 1.4
+                    hyp(e.x - c.x, e.y - c.y) < 1.4
                 ) {
                     const who =
                         e.fac === 9

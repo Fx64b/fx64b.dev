@@ -4,6 +4,7 @@
  * the player sets a squad size. Soldiers in no squad guard home.
  */
 import { KX, KY, WALLISH } from './config'
+import { hyp } from './detmath'
 import { nope, toast } from './helpers'
 import { dist, search, siegeCost } from './path'
 import { UNITS } from './people'
@@ -19,7 +20,7 @@ export const bannerOf = (s?) => (s.sq ? bannerById(s.sq) : null)
 /* A soldier near the banner of its own squad takes heart from it. */
 export const nearOwnBanner = (s?) => {
     const b = bannerOf(s)
-    return !!b && Math.hypot(b.x - s.x, b.y - s.y) < 4.5
+    return !!b && hyp(b.x - s.x, b.y - s.y) < 4.5
 }
 const fieldUnit = (s?) =>
     !s.dead &&
@@ -33,7 +34,7 @@ export function plantBanner(x?, y?, moveId?) {
     let b = moveId ? bannerById(moveId) : null
     if (!b) {
         // Planting next to a banner already there just moves that one.
-        b = B.find((o?) => Math.hypot(o.x - x, o.y - y) < 3) || null
+        b = B.find((o?) => hyp(o.x - x, o.y - y) < 3) || null
     }
     if (!b) {
         if (B.length >= MAX_BANNERS) {
@@ -97,7 +98,7 @@ export function sizeUp(b?) {
         if (e.dead) {
             continue
         }
-        const d = Math.hypot(e.x - b.x, e.y - b.y)
+        const d = hyp(e.x - b.x, e.y - b.y)
         if (d < 9) {
             const w = e.max / 60
             foes += w
@@ -112,7 +113,7 @@ export function sizeUp(b?) {
         if (o.o === 0) {
             continue
         }
-        const d = Math.hypot(o.cx - b.x, o.cy - b.y)
+        const d = hyp(o.cx - b.x, o.cy - b.y)
         if (d < 8) {
             bld += o.t === 'keep' ? 2 : WALLISH[o.t] ? 0.3 : 0.15
             if (d < nd) {
@@ -136,7 +137,7 @@ export function sizeUp(b?) {
         dx = near.cx - b.x
         dy = near.cy - b.y
     }
-    const l = Math.hypot(dx, dy) || 1
+    const l = hyp(dx, dy) || 1
     b.fx = dx / l
     b.fy = dy / l
     return 1 + foes + Math.min(6, bld)
@@ -177,12 +178,12 @@ export const MOP_R = 13
 /* Hostile units or rival buildings left within MOP_R of a place. */
 export function foesNear(x?, y?) {
     for (const e of GV.S.en) {
-        if (!e.dead && Math.hypot(e.x - x, e.y - y) < MOP_R) {
+        if (!e.dead && hyp(e.x - x, e.y - y) < MOP_R) {
             return true
         }
     }
     for (const o of GV.S.b) {
-        if (o.o !== 0 && !o.dead && Math.hypot(o.cx - x, o.cy - y) < MOP_R) {
+        if (o.o !== 0 && !o.dead && hyp(o.cx - x, o.cy - y) < MOP_R) {
             return true
         }
     }
@@ -277,7 +278,7 @@ export function assignSquads() {
             free.push(s)
         }
     }
-    const dist = (s?, b?) => Math.hypot(s.x - b.x, s.y - b.y)
+    const dist = (s?, b?) => hyp(s.x - b.x, s.y - b.y)
     for (const b of B) {
         const m = mem[b.id]
         if (m.length > quota[b.id]) {

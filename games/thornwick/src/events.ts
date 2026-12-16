@@ -1,4 +1,5 @@
 import { HOME, KX, KY, N } from './config'
+import { hyp } from './detmath'
 import {
     afford,
     cap,
@@ -13,6 +14,7 @@ import {
 import { lookAt } from './input'
 import { ignite, setTerr } from './lords'
 import { addSoldier, spawnVillager } from './people'
+import { rnd } from './rng'
 import { addB, bmap, reg, season, terrain } from './state'
 import { TALES } from './tales'
 import { GV } from './vars'
@@ -121,10 +123,10 @@ export const EVENTS = {
         if (!cand.length || GV.S.b.some((b?) => b.t === 'camp')) {
             return null
         }
-        const rg = cand[(Math.random() * cand.length) | 0]
+        const rg = cand[(rnd() * cand.length) | 0]
         for (let k = 0; k < 30; k++) {
-            const x = Math.round(rg.sx + (Math.random() - 0.5) * 8),
-                y = Math.round(rg.sy + (Math.random() - 0.5) * 8)
+            const x = Math.round(rg.sx + (rnd() - 0.5) * 8),
+                y = Math.round(rg.sy + (rnd() - 0.5) * 8)
             if (
                 x < 2 ||
                 y < 2 ||
@@ -133,7 +135,7 @@ export const EVENTS = {
                 reg[x + y * N] !== rg.id ||
                 bmap[x + y * N] ||
                 terrain[x + y * N] >= 3 ||
-                Math.hypot(x - KX, y - KY) < 9
+                hyp(x - KX, y - KY) < 9
             ) {
                 continue
             }
@@ -218,7 +220,7 @@ export const EVENTS = {
         if (!c.length) {
             return null
         }
-        ignite(c[(Math.random() * c.length) | 0])
+        ignite(c[(rnd() * c.length) | 0])
         toast('A summer storm. Lightning sets a roof alight.', {
             key: 'fire',
             tone: 'warn',
@@ -254,7 +256,7 @@ export function startEvent() {
         Object.keys(TALES).filter((k?) => !base.includes(k))
     )
     for (let k = 0; k < 4; k++) {
-        const id = ids[(Math.random() * ids.length) | 0],
+        const id = ids[(rnd() * ids.length) | 0],
             ev = (TALES[id] || EVENTS[id])()
         if (ev) {
             ev.ttl = ev.max = 45

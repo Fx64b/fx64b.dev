@@ -1,6 +1,7 @@
 import { attackPing, firePing } from './alerts'
 import { flankMul, fleeStep, inWood, shock } from './combat'
 import { $, DEF, DF, DIFFS, HOME, KX, KY, N, WALLISH } from './config'
+import { hyp } from './detmath'
 import { wallDmgMul } from './eco'
 import { rivalFortify, rivalSkill } from './fortify'
 import { groundTileChanged } from './ground'
@@ -19,6 +20,7 @@ import {
 import { baileyOf } from './land'
 import { blocks, enemyCost, rivWalk, search, terrCost, trace } from './path'
 import { follow, goTo, hitSold } from './people'
+import { rnd } from './rng'
 import {
     addB,
     bAt,
@@ -80,8 +82,8 @@ export function rivalPlan(rv?) {
         .filter((p?) => !corner(p) && !(p[0] === gate[0] && p[1] === gate[1]))
         .sort(
             (p?, q?) =>
-                Math.hypot(p[0] - gate[0], p[1] - gate[1]) -
-                Math.hypot(q[0] - gate[0], q[1] - gate[1])
+                hyp(p[0] - gate[0], p[1] - gate[1]) -
+                hyp(q[0] - gate[0], q[1] - gate[1])
         )
     const corners = ring.filter(corner)
     const H = [
@@ -362,9 +364,7 @@ export function rivalExpand(rv?) {
             if (c.owner !== -1 || c.id === HOME) {
                 continue
             }
-            let sc =
-                Math.random() * 0.8 -
-                Math.hypot(c.sx - rv.kx, c.sy - rv.ky) / 18
+            let sc = rnd() * 0.8 - hyp(c.sx - rv.kx, c.sy - rv.ky) / 18
             if (P.focus === 'meadow') {
                 sc += c.type === 'meadow' ? 2 : c.type === 'lake' ? 1 : 0
             } else if (P.focus === 'hills') {
@@ -377,7 +377,7 @@ export function rivalExpand(rv?) {
             if (c.poi) {
                 sc += 1
             }
-            const dp = Math.hypot(c.sx - KX, c.sy - KY)
+            const dp = hyp(c.sx - KX, c.sy - KY)
             if (dp < 24) {
                 sc -= ((24 - dp) / 6) * (P.agg < 1 ? 0.5 : 1.2)
             }
@@ -400,7 +400,7 @@ export function rivalExpand(rv?) {
     if (P.food >= 1.3) {
         list.push('farm')
     }
-    if (P.def >= 1.3 || Math.random() < P.def - 0.8 || rivalSkill(rv) >= 1) {
+    if (P.def >= 1.3 || rnd() < P.def - 0.8 || rivalSkill(rv) >= 1) {
         list.push('watch')
     }
     if (P.pers === 'warlord' && rv.ng >= 3) {
@@ -429,7 +429,7 @@ export function rivalGrow(rv?) {
     if (!own.length) {
         return false
     }
-    const rg = own[(Math.random() * own.length) | 0]
+    const rg = own[(rnd() * own.length) | 0]
     const op = GV.S.b.find(
         (b?) =>
             b.t === 'outpost' && b.o === rv.id && reg[b.x + b.y * N] === rg.id
@@ -450,7 +450,7 @@ export function rivalGrow(rv?) {
         barracks: P.pers === 'warlord' ? 0.7 : 0.35,
         tower: (P.def >= 1.3 ? 0.4 : 0) + 0.2 * sk,
     }
-    let r = Math.random() * Object.values<any>(w).reduce((a?, c?) => a + c, 0),
+    let r = rnd() * Object.values<any>(w).reduce((a?, c?) => a + c, 0),
         t = 'farm'
     for (const k in w) {
         r -= w[k]
@@ -548,7 +548,7 @@ export function chooseFoe(rv?) {
         bs = -1
     for (const id of opts) {
         const k = keepOf(id),
-            d = Math.hypot(k.x - rv.kx, k.y - rv.ky),
+            d = hyp(k.x - rv.kx, k.y - rv.ky),
             them = power(id)
         let sc = 1 / (1 + d / 40)
         const mode = rv.prof.target
@@ -576,7 +576,7 @@ export function chooseFoe(rv?) {
                 sc *= 2 + (pp / (top + 1) - 1.4) * 2
             }
         }
-        sc *= 0.75 + Math.random() * 0.5
+        sc *= 0.75 + rnd() * 0.5
         if (sc > bs) {
             bs = sc
             best = id
@@ -588,7 +588,7 @@ export function muster(rv?, foe?) {
     const k = keepOf(foe || 0) || GV.keep,
         dx = k.x - rv.kx,
         dy = k.y - rv.ky,
-        d = Math.hypot(dx, dy) || 1
+        d = hyp(dx, dy) || 1
     return [rv.kx + 0.5 + (dx / d) * 8.5, rv.ky + 0.5 + (dy / d) * 8.5]
 }
 /* A route for a host marching on another lord. It goes round other buildings and
@@ -778,17 +778,17 @@ export function weakSide(rv?) {
             for (const t of shooters) {
                 const d = DEF[t.t],
                     rg = t.t === 'keep' ? 4.5 : d.range
-                if (Math.hypot(t.cx - px, t.cy - py) < rg + 1) {
+                if (hyp(t.cx - px, t.cy - py) < rg + 1) {
                     sc += ((t.t === 'keep' ? 10 : d.dmg) / (d.rate || 1)) * 0.3
                 }
             }
             for (const s of guards) {
-                if (Math.hypot(s.x - px, s.y - py) < 6) {
+                if (hyp(s.x - px, s.y - py) < 6) {
                     sc += 0.5
                 }
             }
         }
-        sc *= 0.85 + Math.random() * 0.3
+        sc *= 0.85 + rnd() * 0.3
         if (sc < bs) {
             bs = sc
             best = a
@@ -897,22 +897,22 @@ export function spawnEnemy(fac?, type?, tk?, pw?, x?, y?, mode?) {
                         ? 1.15
                         : 0.95,
         type,
-        v: (Math.random() * 5) | 0,
+        v: (rnd() * 5) | 0,
         tk: tk || null,
         ammo: type === 'catapult' ? 10 : 0,
-        cd: Math.random(),
+        cd: rnd(),
         next: null,
         target: null,
         tb: null,
         tbT: 0,
         path: null,
         pi: 0,
-        think: Math.random(),
+        think: rnd(),
         hx: x,
         hy: y,
-        ox: (Math.random() - 0.5) * 0.44,
-        oy: (Math.random() - 0.5) * 0.44,
-        walk: Math.random() * 3,
+        ox: (rnd() - 0.5) * 0.44,
+        oy: (rnd() - 0.5) * 0.44,
+        walk: rnd() * 3,
         moving: true,
         dead: false,
         face: 1,
@@ -920,7 +920,7 @@ export function spawnEnemy(fac?, type?, tk?, pw?, x?, y?, mode?) {
         // Every field a unit may get is set here, so all units share one shape.
         mor: 100,
         rout: 0,
-        mt: Math.random() * 0.5,
+        mt: rnd() * 0.5,
         hi: 0,
         lastA: null,
         lastAT: 0,
@@ -1086,7 +1086,7 @@ export function rivalsTick(dt?) {
             rivalFortify(rv, false)
         }
         if ((rv.ecd -= dt) <= 0) {
-            rv.ecd = (70 + Math.random() * 50) / P.expand
+            rv.ecd = (70 + rnd() * 50) / P.expand
             if (!rivalExpand(rv) && rv.pi >= rv.plan.length) {
                 rivalGrow(rv)
             }
@@ -1263,7 +1263,7 @@ export function rivalsTick(dt?) {
                     : rv.pers === 'builder'
                       ? 175
                       : 145) *
-                (0.85 + Math.random() * 0.3) *
+                (0.85 + rnd() * 0.3) *
                 DF().atk *
                 P.agg
             if (rv.foe === 0) {
@@ -1407,7 +1407,7 @@ export function hitEnemy(e?, dmg?, by?) {
         if (
             GV.capU &&
             !GV.capU.dead &&
-            Math.hypot(GV.capU.x - e.x, GV.capU.y - e.y) < 5 &&
+            hyp(GV.capU.x - e.x, GV.capU.y - e.y) < 5 &&
             ++GV.S.capXp >= GV.S.capLvl * 5
         ) {
             GV.S.capXp = 0
@@ -1531,7 +1531,7 @@ export function flowNext(cx?, cy?) {
             opts.push([nx, ny])
         }
     }
-    return opts.length ? opts[(Math.random() * opts.length) | 0] : [KX, KY]
+    return opts.length ? opts[(rnd() * opts.length) | 0] : [KX, KY]
 }
 /* Units of other lords that march on lord `fac`, or that lord's own units when marching on it. */
 export function warFoes(fac?, x?, y?, maxD?) {
@@ -1548,7 +1548,7 @@ export function warFoes(fac?, x?, y?, maxD?) {
         if (o.mode !== 'war' || o.foe !== fac) {
             continue
         }
-        const d = Math.hypot(o.x - x, o.y - y)
+        const d = hyp(o.x - x, o.y - y)
         if (d < bd) {
             bd = d
             best = o
@@ -1598,7 +1598,7 @@ export function guardUpdate(e?, dt?) {
             goTo(e, clampN(t.x), clampN(t.y), t.x, t.y, rivWalk)
         } else if (
             !e.path &&
-            (Math.random() < 0.12 || Math.hypot(e.x - e.hx, e.y - e.hy) > 5)
+            (rnd() < 0.12 || hyp(e.x - e.hx, e.y - e.hy) > 5)
         ) {
             const p = freeNear(e.hx, e.hy + 1, 3)
             goTo(e, p[0], p[1], p[0], p[1], rivWalk)
@@ -1612,7 +1612,7 @@ export function guardUpdate(e?, dt?) {
 export function stepToward(e?, tx?, ty?, dt?, sp?) {
     const dx = tx - e.x,
         dy = ty - e.y,
-        d = Math.hypot(dx, dy)
+        d = hyp(dx, dy)
     if (d < 0.05) {
         return null
     }
@@ -1654,7 +1654,7 @@ export function warTarget(e?, foe?, rad?) {
         if (b.o !== foe || b.dead) {
             continue
         }
-        const d = Math.hypot(b.cx - e.x, b.cy - e.y)
+        const d = hyp(b.cx - e.x, b.cy - e.y)
         if (d > rad) {
             continue
         }
@@ -1720,21 +1720,21 @@ export function warUpdate(e?, dt?) {
                 if (o.dead || o.fac !== foe) {
                     continue
                 }
-                const d = Math.hypot(o.x - e.x, o.y - e.y)
+                const d = hyp(o.x - e.x, o.y - e.y)
                 if (d < bd) {
                     bd = d
                     best = o
                 }
             }
             const s = nearestSold(e.x, e.y, 1.4, false)
-            if (s && Math.hypot(s.x - e.x, s.y - e.y) < bd) {
+            if (s && hyp(s.x - e.x, s.y - e.y) < bd) {
                 best = s
             }
             e.tg = best
         }
         const h = e.tg && !e.tg.dead ? e.tg : null
         if (h) {
-            const d = Math.hypot(h.x - e.x, h.y - e.y),
+            const d = hyp(h.x - e.x, h.y - e.y),
                 rng = T === 'earcher' ? 4.2 : 0.9
             if (d <= rng) {
                 if (e.cd <= 0) {
@@ -1805,10 +1805,7 @@ export function warUpdate(e?, dt?) {
                         tx: tb.cx,
                         ty: tb.cy,
                         t: 0,
-                        dur: Math.max(
-                            0.7,
-                            Math.hypot(tb.cx - e.x, tb.cy - e.y) / 6
-                        ),
+                        dur: Math.max(0.7, hyp(tb.cx - e.x, tb.cy - e.y) / 6),
                         dmg: 30,
                         stone: 1,
                         side: 1,
@@ -1820,7 +1817,7 @@ export function warUpdate(e?, dt?) {
                 return
             }
         } else {
-            const d = Math.hypot(tb.cx - e.x, tb.cy - e.y),
+            const d = hyp(tb.cx - e.x, tb.cy - e.y),
                 reach = 0.8 + tb.s * 0.45
             if (d <= reach) {
                 hitBuildingWar(e, tb)
@@ -1853,7 +1850,7 @@ export function warUpdate(e?, dt?) {
     if (e.ri === 0) {
         let bd = 1e9
         for (let i = 0; i < Math.min(R.length, 30); i++) {
-            const d = Math.hypot(R[i][0] - e.x, R[i][1] - e.y)
+            const d = hyp(R[i][0] - e.x, R[i][1] - e.y)
             if (d < bd) {
                 bd = d
                 e.ri = i
@@ -1866,7 +1863,7 @@ export function warUpdate(e?, dt?) {
     const [tx, ty] = R[Math.min(e.ri, R.length - 1)],
         b = bAt(tx, ty)
     if (b && b.o === foe && !DEF[b.t].walk) {
-        if (Math.hypot(b.cx - e.x, b.cy - e.y) <= 0.8 + b.s * 0.45) {
+        if (hyp(b.cx - e.x, b.cy - e.y) <= 0.8 + b.s * 0.45) {
             hitBuildingWar(e, b)
         } else {
             stepToward(e, tx, ty, dt, sp)
@@ -1882,7 +1879,7 @@ export function warUpdate(e?, dt?) {
         }
         return
     }
-    if (Math.hypot(tx - e.x, ty - e.y) < 0.35) {
+    if (hyp(tx - e.x, ty - e.y) < 0.35) {
         e.ri++
     }
 }
@@ -1909,7 +1906,7 @@ export function scoutRide(e?, dt?) {
         return
     }
     follow(e, dt, e.inLand ? e.sp * 0.7 : e.sp)
-    if (Math.hypot(e.x - e.goal[0], e.y - e.goal[1]) < 1.5) {
+    if (hyp(e.x - e.goal[0], e.y - e.goal[1]) < 1.5) {
         rv.atkDir = weakSide(rv)
         e.mode = 'flee'
         e.path = null
@@ -1959,7 +1956,7 @@ export function eUpdate(e?, dt?) {
             )
             if (
                 !e.path ||
-                (e.path.length < 2 && Math.hypot(e.x - rv.kx, e.y - rv.ky) > 4)
+                (e.path.length < 2 && hyp(e.x - rv.kx, e.y - rv.ky) > 4)
             ) {
                 e.dead = true
                 return
@@ -2020,7 +2017,7 @@ export function eUpdate(e?, dt?) {
     // First ride round to the side the scout chose, then strike.
     if (e.wp) {
         e.wpT += dt
-        if (e.wpT > 60 || Math.hypot(e.x - e.wp[0], e.y - e.wp[1]) < 1.6) {
+        if (e.wpT > 60 || hyp(e.x - e.wp[0], e.y - e.wp[1]) < 1.6) {
             e.wp = null
             e.path = null
             e.next = null
@@ -2053,7 +2050,7 @@ export function eUpdate(e?, dt?) {
             let bs = 1e9
             for (const b of GV.S.b) {
                 if (b.o === 0) {
-                    const d = Math.hypot(b.cx - e.x, b.cy - e.y)
+                    const d = hyp(b.cx - e.x, b.cy - e.y)
                     if (d >= 9.5) {
                         continue
                     }
@@ -2076,10 +2073,7 @@ export function eUpdate(e?, dt?) {
                     tx: e.tb.cx,
                     ty: e.tb.cy,
                     t: 0,
-                    dur: Math.max(
-                        0.7,
-                        Math.hypot(e.tb.cx - e.x, e.tb.cy - e.y) / 6
-                    ),
+                    dur: Math.max(0.7, hyp(e.tb.cx - e.x, e.tb.cy - e.y) / 6),
                     dmg: 30,
                     stone: 1,
                     side: 1,
@@ -2107,7 +2101,7 @@ export function eUpdate(e?, dt?) {
             ) {
                 continue
             }
-            const d = Math.hypot(b.cx - e.x, b.cy - e.y)
+            const d = hyp(b.cx - e.x, b.cy - e.y)
             if (d >= bd) {
                 continue
             }
@@ -2146,7 +2140,7 @@ export function eUpdate(e?, dt?) {
                     b.o === 0 &&
                     (e.tk === 'loot' ? DEF[b.t].loot : b.t === 'outpost')
                 ) {
-                    const d = Math.hypot(b.cx - e.x, b.cy - e.y)
+                    const d = hyp(b.cx - e.x, b.cy - e.y)
                     if (d < bd) {
                         bd = d
                         best = b
@@ -2183,7 +2177,7 @@ export function eUpdate(e?, dt?) {
             bd = 40
         for (const b of GV.S.b) {
             if (b.o === 0 && b.t === 'gate') {
-                const d = Math.hypot(b.cx - e.x, b.cy - e.y)
+                const d = hyp(b.cx - e.x, b.cy - e.y)
                 if (d < bd) {
                     bd = d
                     best = b
@@ -2240,7 +2234,7 @@ export function eUpdate(e?, dt?) {
         b = bAt(nx, ny)
     const dx = nx - e.x,
         dy = ny - e.y,
-        d = Math.hypot(dx, dy)
+        d = hyp(dx, dy)
     if (b && b.o === 0 && blocks(b) && d <= 0.85) {
         if (T === 'ladder' && (b.t === 'wall' || b.t === 'palisade')) {
             b.ladder = 25
@@ -2268,7 +2262,7 @@ export function eUpdate(e?, dt?) {
                           ? 0.6
                           : e.bm)
             )
-            if (T === 'looter' || (T === 'earcher' && Math.random() < 0.08)) {
+            if (T === 'looter' || (T === 'earcher' && rnd() < 0.08)) {
                 ignite(b)
             }
         }
