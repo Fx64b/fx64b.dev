@@ -164,15 +164,16 @@ export function startRout(u?) {
         u.ri = 0
     }
     u.mor = 0
-    if (!u.side && GV.S.t > GV.routToast) {
+    if (!u.side && u.o === GV.me && GV.S.t > GV.routToast) {
         GV.routToast = GV.S.t + 40
         note('Some of your soldiers lose heart and fall back.')
     }
 }
-/* A blow to morale for one side near (x, y), when a comrade or a leader falls. */
+/* A blow to morale for one side near (x, y), when a comrade or a leader falls.
+   fac: the lord, or for the soldiers (side 0) the human who owns them. */
 export function shock(x?, y?, side?, fac?, amt?, r?) {
     eachNear(x, y, r, (o?) => {
-        if (o.side !== side || (side && o.fac !== fac) || noMorale(o)) {
+        if (o.side !== side || (side ? o.fac : o.o) !== fac || noMorale(o)) {
             return
         }
         o.mor = (o.mor === undefined ? 100 : o.mor) - amt

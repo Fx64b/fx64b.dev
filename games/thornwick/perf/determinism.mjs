@@ -386,6 +386,23 @@ function installScript(T, log, scenario, HID) {
        and the last sends a large host under a banner against the first keep. */
     const pvpPlan = {
         ...town,
+        // The lords keep out of it, so all fighting at the first keep is
+        // between humans.
+        2: () => {
+            for (const rv of GV.S.riv) {
+                rv.truce = 1e9
+                rv.atkIn = 1e9
+            }
+        },
+        1190: () => {
+            for (const b of GV.S.b) {
+                if (b.t === 'camp') {
+                    b.cd = 1e9
+                }
+            }
+        },
+        3600: null,
+        6000: null,
         1200: () => {
             const P = GV.S.pl[GV.S.pl.length - 1]
             if (P === GV.S.pl[0]) {
@@ -481,9 +498,10 @@ function installScript(T, log, scenario, HID) {
             // the others lost.
             if (GV.S.pl.length > 1) {
                 const o = GV.S.pl[0].id
+                const K = GV.keeps[o]
                 log.cover.pvpHurt = Math.max(
                     log.cover.pvpHurt || 0,
-                    GV.S.b.filter((b) => b.o === o && b.hp < b.max).length
+                    K ? Math.round(K.max - Math.max(0, K.hp)) : 0
                 )
                 const m = GV.S.sold.filter((s) => s.o !== o).length
                 if (log.lastOther !== undefined && m < log.lastOther) {

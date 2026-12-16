@@ -699,6 +699,10 @@ export function pickPost(s?) {
     for (const e of foesOf(s.o)) {
         if ((!e.side || e.mode === 'atk') && !e.dead) {
             const d = hyp(e.x - player(s.o).kx, e.y - player(s.o).ky)
+            // The soldiers of another human count only when they come near.
+            if (!e.side && d > 30) {
+                continue
+            }
             if (d < fd) {
                 fd = d
                 foe = e
@@ -1305,14 +1309,14 @@ export function hitSold(s?, dmg?, how?, att?) {
         if (s === captain(s.o)) {
             GV.caps[s.o] = null
             player(s.o).capDown = 60
-            shock(s.x, s.y, 0, null, 35, 10)
+            shock(s.x, s.y, 0, s.o, 35, 10)
             if (s.o === GV.me) {
                 toast(
                     'The captain has fallen. A new one will take up the banner in a while.'
                 )
             }
         } else if (s.kind !== 'scout') {
-            shock(s.x, s.y, 0, null, 10, 4)
+            shock(s.x, s.y, 0, s.o, 10, 4)
         }
     }
 }
