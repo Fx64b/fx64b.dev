@@ -325,7 +325,7 @@ The owner chose these rules for the first multiplayer version:
   stone, recall, cry, fire, hunt, scout, siege, bn (banner orders), off, mk,
   rs, route, routeGood, boon, event, knight, sendOn, gw. The functions behind
   them take the owner (`tryPlace(t, x, y, loud, o)`, `plantBanner(x, y, mv,
-  o)`, `sendScout(rg, o)`, ...). Found on the way: training took any
+o)`, `sendScout(rg, o)`, ...). Found on the way: training took any
   villager (now one of the building's owner), the end of a siege took down
   the banner of the first human, and the hunt sent any soldiers.
   Checks: the test script builds the villages of the other humans with
