@@ -20,7 +20,12 @@ There is one code base for both. Single-player is a game with one local player
 and no relay: the same simulation, without the network. So each refactor step
 must keep the single-player game the same. The golden behaviour trace in
 `perf/determinism.mjs` (`--golden`) checks this: it compares a run with a trace
-recorded before the change.
+recorded before the change. The traces are in `perf/golden/` (recorded at
+commit 72e54f9), and CI compares 3 runs with them on each pull request: once
+with the human as owner 0 and once as owner 10 (`--human 10`). The fingerprint
+writes the human's id as 0, so a difference in the second run is code that
+still means "owner 0". Record the traces again only when a change is meant to
+change how single-player plays.
 
 ## Decision: deterministic lockstep with a thin relay
 
@@ -253,11 +258,13 @@ The owner chose these rules for the first multiplayer version:
    It also does not find the `isHuman()` checks that mean "an enemy of the
    lords"; with two humans some of them become `hostile(a, b)`.
    The golden trace cannot tell `soleHuman()`, `isHuman(b.o)`, `b.o` and
-   `GV.me` apart while the only human has id 0: each place was chosen by
-   review. The first test with a second human (or one human with an id other
-   than 0) checks them.
-   The fall of a keep still ends the game (`damageB`); what it does with two
-   humans depends on the victory rule, which is not decided.
+   `GV.me` apart while the only human has id 0. The run with the human as
+   owner 10 (phase 2, step 1a) found the places that review missed: the foe
+   of a lord (`rv.foe === 0`, `rv.foe > 0`), `power(0)`, and the reward for a
+   kill (`if (!by)`). It cannot tell `soleHuman()` from the owner of a thing:
+   that needs a second human.
+   The fall of a keep still ends the game (`damageB`); the victory rule is
+   "last keep standing" (see the decisions above).
    Phase 2 adds the second human.
 3. Commands: send each player action (build, train, banner, scout, war cry)
    through a command queue that `GV.onTick` runs, not as a direct call from

@@ -546,7 +546,11 @@ export function chooseFoe(rv?) {
     const me = power(rv.id),
         opts = []
     if (rv.awake && rv.truce <= 0) {
-        opts.push(0)
+        for (const P of GV.S.pl) {
+            if (ownKeep(P.id) && !ownKeep(P.id).dead) {
+                opts.push(P.id)
+            }
+        }
     }
     if (GV.S.t > 600) {
         for (const o of GV.S.riv) {
@@ -558,11 +562,10 @@ export function chooseFoe(rv?) {
     if (!opts.length) {
         return null
     }
-    const pp = power(0),
-        top = Math.max(
-            0,
-            ...GV.S.riv.filter((o?) => !o.dead).map((o?) => power(o.id))
-        )
+    const top = Math.max(
+        0,
+        ...GV.S.riv.filter((o?) => !o.dead).map((o?) => power(o.id))
+    )
     let best = null,
         bs = -1
     for (const id of opts) {
@@ -579,7 +582,7 @@ export function chooseFoe(rv?) {
             sc *= ((them + 1) / (me + 1)) * 1.2
         }
         // A lord who grows far ahead of the others draws them all against him.
-        if (id > 0) {
+        if (isLord(id)) {
             const others = GV.S.riv.filter((o?) => !o.dead && o.id !== id)
             const avg =
                 others.reduce((a?, o?) => a + power(o.id), 0) /
@@ -590,9 +593,9 @@ export function chooseFoe(rv?) {
         }
         if (isHuman(id)) {
             sc *= 1.25
-            // When Thornwick outgrows every rival, the lords turn on it together.
-            if (pp > top * 1.4) {
-                sc *= 2 + (pp / (top + 1) - 1.4) * 2
+            // When a human outgrows every rival, the lords turn on them together.
+            if (them > top * 1.4) {
+                sc *= 2 + (them / (top + 1) - 1.4) * 2
             }
         }
         sc *= 0.75 + rnd() * 0.5
@@ -639,12 +642,13 @@ export function warRoute(rv?, foe?) {
     }
     return [[sx, sy], ...trace(src, tgt).map((i?) => [i % N, (i / N) | 0])]
 }
+/** Lord rv marches on foe: a human, or with a lord id a war between lords. */
 export function launch(rv?, foe?) {
-    foe = foe || 0
-    if (foe !== 0) {
+    foe = foe ?? soleHuman()
+    if (!isHuman(foe)) {
         return launchWar(rv, foe)
     }
-    rv.foe = 0
+    rv.foe = foe
     const se = season(),
         night = isNight()
     const pw = hostPower(rv)
@@ -966,7 +970,7 @@ export function spawnEnemy(fac?, type?, tk?, pw?, x?, y?, mode?) {
     return e
 }
 export function rivalFall(rv?, by?) {
-    const cq = by > 0 && by < 9 ? rivById(by) : null
+    const cq = isLord(by) ? rivById(by) : null
     if (cq && !cq.dead) {
         // One lord takes another: the castle, the land and the people change hands.
         rv.dead = true
@@ -1082,7 +1086,7 @@ export function rivalsTick(dt?) {
             rv.awake = true
             if (!rv.out) {
                 rv.nextFoe = chooseFoe(rv)
-                if (rv.nextFoe === 0) {
+                if (isHuman(rv.nextFoe)) {
                     rv.atkIn = Math.min(rv.atkIn, 100 * DF().atk)
                 }
             }
@@ -1156,7 +1160,7 @@ export function rivalsTick(dt?) {
         if (
             !rv.out &&
             !rv.scoutOut &&
-            rv.nextFoe === 0 &&
+            isHuman(rv.nextFoe) &&
             rv.awake &&
             rv.truce <= 0 &&
             player(rv.nextFoe).wave >= 2 &&
@@ -1192,18 +1196,18 @@ export function rivalsTick(dt?) {
                 let foe = rv.nextFoe
                 if (
                     foe === null ||
-                    (foe === 0 && (!rv.awake || rv.truce > 0)) ||
-                    (foe > 0 && (!rivById(foe) || rivById(foe).dead))
+                    (isHuman(foe) && (!rv.awake || rv.truce > 0)) ||
+                    (isLord(foe) && (!rivById(foe) || rivById(foe).dead))
                 ) {
                     foe = chooseFoe(rv)
                 }
                 if (foe === null) {
                     rv.atkIn = 60
                 } else if (
-                    foe === 0 &&
+                    isHuman(foe) &&
                     DF() !== DIFFS[3] &&
                     DF() !== DIFFS[4] &&
-                    GV.S.riv.some((o?) => o.out && o.foe === 0 && o !== rv)
+                    GV.S.riv.some((o?) => o.out && isHuman(o.foe) && o !== rv)
                 ) {
                     rv.atkIn = 35
                 } else {
@@ -1217,7 +1221,7 @@ export function rivalsTick(dt?) {
                 const [t, tk] = rv.q.shift(),
                     m = muster(rv, rv.foe),
                     p = freeNear(m[0], m[1], 2),
-                    war = rv.foe > 0
+                    war = isLord(rv.foe)
                 const e = spawnEnemy(
                     rv.id,
                     t,
@@ -1238,7 +1242,7 @@ export function rivalsTick(dt?) {
                     e.wpT = 0
                 }
             }
-        } else if (rv.out && (rv.outT += dt) > (rv.foe > 0 ? 480 : 260)) {
+        } else if (rv.out && (rv.outT += dt) > (isLord(rv.foe) ? 480 : 260)) {
             for (const e of GV.S.en) {
                 if (e.fac === rv.id && (e.mode === 'atk' || e.mode === 'war')) {
                     e.mode = 'flee'
@@ -1247,7 +1251,7 @@ export function rivalsTick(dt?) {
                 }
             }
             rv.outT = -1e9
-            if (rv.foe === 0) {
+            if (isHuman(rv.foe)) {
                 toast('The host of ' + rv.name + ' gives up the siege.', {
                     tone: 'good',
                 })
@@ -1263,7 +1267,7 @@ export function rivalsTick(dt?) {
             }
             rv.outT = -1e9
             const tr = rivById(rv.foe)
-            if (rv.foe === 0) {
+            if (isHuman(rv.foe)) {
                 rv.broke = true
             } else if (known(rv) || (tr && known(tr))) {
                 note(
@@ -1291,7 +1295,7 @@ export function rivalsTick(dt?) {
                 (0.85 + rnd() * 0.3) *
                 DF().atk *
                 P.agg
-            if (rv.foe === 0) {
+            if (isHuman(rv.foe)) {
                 const H = player(rv.foe)
                 H.wave++
                 if (H.wave === 1) {
@@ -1382,7 +1386,8 @@ export function heroDown(e?, by?) {
     }
     rv.heroCd = 420
     rv.heroFell = true
-    if (!by) {
+    // No attacker (by undefined) means the human's own soldiers or towers.
+    if (by === undefined || isHuman(by)) {
         toast(
             'You have slain ' +
                 rv.prof.hero +
@@ -1411,12 +1416,15 @@ export function hitEnemy(e?, dmg?, by?) {
         } else if (e.type !== 'scout') {
             shock(e.x, e.y, 1, e.fac, 10, 4)
         }
-        if (by) {
+        // Killed by a lord's host: no reward. Else by a human (by is their id,
+        // or undefined for a soldier of the sole human).
+        if (by !== undefined && !isHuman(by)) {
             puff(e.x, e.y, 4, '#b9b0a0')
             return
         }
+        const who = by === undefined ? soleHuman() : by
         gain(
-            soleHuman(),
+            who,
             'gold',
             e.type === 'brute'
                 ? 6
@@ -1431,7 +1439,7 @@ export function hitEnemy(e?, dmg?, by?) {
             e.y
         )
         puff(e.x, e.y, 4, '#b9b0a0')
-        const P = player(soleHuman()),
+        const P = player(who),
             cap = captain(P.id)
         if (
             cap &&

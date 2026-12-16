@@ -528,7 +528,7 @@ export const buyPrice = (o: number, rv?, g?) =>
           (player(o).tech.charter ? 0.9 : 1)
 /** A host of this lord marches on Thornwick. A truce counts as peace. */
 export const hostile = (rv?) =>
-    (rv.out && rv.foe === 0) ||
+    (rv.out && isHuman(rv.foe)) ||
     GV.S.en.some((e?) => e.fac === rv.id && e.mode === 'atk')
 /** Player o has found the land of lord rv. */
 export const known = (o: number, rv?) => knows(o, rv.r)

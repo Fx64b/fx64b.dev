@@ -176,8 +176,9 @@ export function rebuildSites() {
         GV.myRocks[P.id] = GV.rocks.filter((p?) => ownedT(P.id, p[0], p[1]))
     }
 }
-/** A new realm. The seed fixes the land and the simulation's random numbers. */
-export function blank(seed = (Math.random() * 1e9) | 0) {
+/** A new realm. The seed fixes the land and the simulation's random numbers.
+    ids are the owner ids of the human players (MULTIPLAYER.md). */
+export function blank(seed = (Math.random() * 1e9) | 0, ids: number[] = [0]) {
     const s = {
         seed,
         // The simulation's random number state (rng.ts): rngS is the state,
@@ -187,7 +188,7 @@ export function blank(seed = (Math.random() * 1e9) | 0) {
         // The number of the last tick (sim.ts).
         tn: 0,
         // The human players (player.ts).
-        pl: [newPlayer(0)],
+        pl: ids.map((id) => newPlayer(id)),
         b: [],
         vill: [],
         sold: [],
@@ -335,8 +336,10 @@ export function makeRival(k?, o?) {
         rcd: 0,
     }
 }
-export function newGame(seed?: number) {
-    GV.S = blank(seed)
+export function newGame(seed?: number, ids?: number[]) {
+    GV.S = blank(seed, ids)
+    // The player on this screen. A peer of a shared game sets its own.
+    GV.me = GV.S.pl[0].id
     GV.S.diff = GV.nextDiff
     bmap.fill(null)
     genWorld(GV.S.seed)
@@ -362,7 +365,7 @@ export function newGame(seed?: number) {
     P.disc[P.home] = 1
     player(soleHuman()).disc[GV.S.riv[0].r] = 1
     GV.S.riv[0].atkIn = FIRST_RAID * DF().first
-    GV.S.riv[0].nextFoe = 0
+    GV.S.riv[0].nextFoe = P.id
     lordCols()
     refreshOwn(true)
     for (let i = 0; i < 6; i++) {

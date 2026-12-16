@@ -5,3 +5,4 @@ package.json
 CHANGELOG.md
 public/vendor
 public/games
+games/thornwick/perf/golden

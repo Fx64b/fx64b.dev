@@ -9,7 +9,18 @@
  * New lords rise in the newly opened land. Land that has not opened has terrain
  * VOID: it is drawn under a pale mist and nothing can walk into it.
  */
-import { CS, GRID, LORDS, MIDREG, MIDX, MIDY, N, NN, NRIV } from './config'
+import {
+    CS,
+    GRID,
+    HUMAN_COL,
+    LORDS,
+    MIDREG,
+    MIDX,
+    MIDY,
+    N,
+    NN,
+    NRIV,
+} from './config'
 import { hyp } from './detmath'
 import { rivalFortify } from './fortify'
 import { buildVeil, staleGround } from './ground'
@@ -533,6 +544,10 @@ export function lordCols() {
     for (const rv of GV.S.riv) {
         GV.fcm[rv.id] = rv.prof.col
     }
+    // The first human flies colour 0, the others the colours after the lords'.
+    GV.S.pl.forEach((P?, k?) => {
+        GV.fcm[P.id] = k ? HUMAN_COL + k - 1 : 0
+    })
 }
 /* A banner for a new lord: an id never used, or one whose lord fell a while ago. */
 function freeId() {

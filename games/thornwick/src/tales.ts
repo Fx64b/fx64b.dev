@@ -53,7 +53,7 @@ export const TALES = {
                     cost: { food: 20 },
                     act() {
                         rv.atkIn = Math.min(rv.atkIn, 70)
-                        rv.nextFoe = 0
+                        rv.nextFoe = soleHuman()
                         later(240, 'heir', rv.id)
                         toast(
                             'The heir stays at Thornwick. ' +
@@ -345,7 +345,7 @@ export const TALES = {
                         resOf(soleHuman()).gold += g
                         rv.wealth = Math.max(0, rv.wealth - g * 2)
                         rv.atkIn = Math.min(rv.atkIn, 60)
-                        rv.nextFoe = 0
+                        rv.nextFoe = soleHuman()
                         toast(
                             'Your riders carry off ' +
                                 g +

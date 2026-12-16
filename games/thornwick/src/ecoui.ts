@@ -35,7 +35,7 @@ import { GOOD, GOODS, amountText } from './goods'
 import { pop } from './helpers'
 import { moodBonus } from './livingworld'
 import { power } from './lords'
-import { player, resOf } from './player'
+import { isLord, player, resOf } from './player'
 import { chronicleHTML } from './realm'
 import { rivById, rocksOf, treesOf } from './state'
 import { costHTML, fmtTime, hud } from './ui'
@@ -441,14 +441,14 @@ function stanceOf(rv?) {
     if (rv.truce > 0) {
         return ['Truce for ' + fmtTime(rv.truce), '']
     }
-    if (rv.out && rv.foe > 0) {
+    if (rv.out && isLord(rv.foe)) {
         const f = rivById(rv.foe)
         return [
             'At war with ' + (f && known(GV.me, f) ? f.name : 'a distant lord'),
             '',
         ]
     }
-    if (rv.awake && rv.nextFoe === 0) {
+    if (rv.awake && rv.nextFoe === GV.me) {
         return ['At peace, but plans to march on you', '']
     }
     return ['At peace', '']
@@ -463,7 +463,7 @@ function overHTML() {
         '<tr class="me"><td>Thornwick (you)</td><td>' +
         land +
         '</td><td>' +
-        power(0).toFixed(1) +
+        power(GV.me).toFixed(1) +
         '</td><td>' +
         pop() +
         ' people, ' +

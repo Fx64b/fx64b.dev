@@ -44,6 +44,10 @@ const SCENARIO = opt('--scenario', 'town')
 // compared, so that a refactor that must not change the game can prove it.
 // The file is written when it does not exist.
 const GOLDEN = opt('--golden', '')
+// The owner id of the human player. A run with another id than 0 (for example
+// --human 10) must match the same golden trace: the fingerprint writes the
+// human's id as 0, so each difference is code that still means "owner 0".
+const HID = +opt('--human', 0)
 
 for (const e of Object.values(ENGINES)) {
     if (!['chromium', 'firefox', 'webkit'].includes(e)) {
@@ -57,8 +61,10 @@ const closeAll = () =>
 
 /* The commands of the "player", the same on both pages. Each runs at the start
    of its tick, before the simulation moves, as lockstep will run them. */
-function installScript(T, log, scenario) {
+function installScript(T, log, scenario, HID) {
     const GV = T.GV
+    // Owner ids as the golden trace knows them: the human is 0.
+    const gid = (v) => (v === HID ? 0 : v)
     const N = 315,
         KX = 157,
         KY = 157
@@ -69,7 +75,7 @@ function installScript(T, log, scenario) {
         const P = GV.S.pl && GV.S.pl[0]
         return P && k in P ? P[k] : GV.S[k]
     }
-    const keep = () => pv('keep') || (GV.keeps ? GV.keeps[0] : GV.keep)
+    const keep = () => pv('keep') || (GV.keeps ? GV.keeps[HID] : GV.keep)
     log.pv = pv
     /* The behaviour at a checkpoint, as plain numbers. */
     const fp = () => {
@@ -100,7 +106,7 @@ function installScript(T, log, scenario) {
             const h = H()
             for (const u of arr) {
                 for (const f of nums) {
-                    h.n(u[f])
+                    h.n(f === 'o' || f === 'owner' ? gid(u[f]) : u[f])
                 }
                 for (const f of strs) {
                     h.s(u[f])
@@ -132,7 +138,7 @@ function installScript(T, log, scenario) {
         o.won = S.won ? 1 : 0
         o.keepHp = keep().hp
         o.keepLvl = keep().lvl
-        const cap = GV.caps ? GV.caps[0] : GV.capU
+        const cap = GV.caps ? GV.caps[HID] : GV.capU
         o.capHp = cap ? cap.hp : -1
         o.tech = Object.keys(pv('tech') || {}).length
         o.study = pv('rs') ? pv('rs').p : -1
@@ -204,7 +210,7 @@ function installScript(T, log, scenario) {
             T.eco.startResearch('tools2') || T.eco.startResearch('crop'),
         1500: () => {
             for (const b of GV.S.b) {
-                if (b.o === 0 && (b.t === 'barracks' || b.t === 'range')) {
+                if (b.o === HID && (b.t === 'barracks' || b.t === 'range')) {
                     for (let i = 0; i < 4; i++) {
                         T.train(b, false)
                     }
@@ -219,9 +225,9 @@ function installScript(T, log, scenario) {
             )
             T.assignSquads()
         },
-        3600: () => T.launch(GV.S.riv[0], 0),
+        3600: () => T.launch(GV.S.riv[0], HID),
         4800: () => T.warCry(),
-        6000: () => T.launch(GV.S.riv[1] || GV.S.riv[0], 0),
+        6000: () => T.launch(GV.S.riv[1] || GV.S.riv[0], HID),
     }
     /* A late-game realm that survives and fights: many buildings, a wall
        ring, a large army, banners, a siege of a rival keep and raids. */
@@ -235,7 +241,7 @@ function installScript(T, log, scenario) {
                 if (T.terrain[k] === 3 || T.terrain[k] >= 4) {
                     return false
                 }
-                if (GV.regs[T.reg[k]].owner !== 0) {
+                if (GV.regs[T.reg[k]].owner !== HID) {
                     return false
                 }
             }
@@ -279,7 +285,7 @@ function installScript(T, log, scenario) {
                         }
                         const t = types[(x * 7 + y * 13) % types.length]
                         if (free(x, y, T.DEF[t].size || 1)) {
-                            T.addB(t, x, y, true, 0)
+                            T.addB(t, x, y, true, HID)
                             placed++
                         }
                     }
@@ -299,14 +305,14 @@ function installScript(T, log, scenario) {
                     [KX + W, KY + i],
                 ]) {
                     if (free(x, y, 1)) {
-                        T.addB(i % 6 === 0 ? 'tower' : 'wall', x, y, true, 0)
+                        T.addB(i % 6 === 0 ? 'tower' : 'wall', x, y, true, HID)
                     }
                 }
             }
             for (let i = 0; i < 80; i++) {
                 // An older build takes no owner.
                 if (T.spawnVillager.length > 1) {
-                    T.spawnVillager(0, false)
+                    T.spawnVillager(HID, false)
                 } else {
                     T.spawnVillager(false)
                 }
@@ -333,11 +339,11 @@ function installScript(T, log, scenario) {
             )
             T.assignSquads()
         },
-        600: () => T.launch(riv(0), 0),
-        900: () => T.launch(riv(3), 0),
+        600: () => T.launch(riv(0), HID),
+        900: () => T.launch(riv(3), HID),
         1200: () => T.eco.startResearch('crop'),
-        1500: () => T.launch(riv(1), 0),
-        2100: () => T.launch(riv(4), 0),
+        1500: () => T.launch(riv(1), HID),
+        2100: () => T.launch(riv(4), HID),
         2400: () => {
             // A siege of a strong lord's keep.
             const rv = riv(5)
@@ -346,8 +352,8 @@ function installScript(T, log, scenario) {
         },
         3000: () => T.warCry(),
         3300: () => T.fireArrows(),
-        3600: () => T.launch(riv(2), 0),
-        4200: () => T.launch(riv(3), 0),
+        3600: () => T.launch(riv(2), HID),
+        4200: () => T.launch(riv(3), HID),
         4500: () => {
             const rv = riv(1)
             T.plantBanner(
@@ -436,6 +442,7 @@ async function run(kind, drawsFrom, drawsTo) {
             CHECK,
             SABOTAGE,
             SCENARIO,
+            HID,
             drawsFrom,
             drawsTo,
             script,
@@ -455,7 +462,7 @@ async function run(kind, drawsFrom, drawsTo) {
             // The war scenario plays on the hardest difficulty, so the army
             // takes losses.
             GV.nextDiff = SCENARIO === 'war' ? 4 : 2
-            T.newGame(SEED)
+            T.newGame(SEED, HID ? [HID] : undefined)
             // Draws made while the realm is set up are the same on all peers.
             GV.rnOut = 0
             const log = {
@@ -474,7 +481,7 @@ async function run(kind, drawsFrom, drawsTo) {
             if (!log.rngOk()) {
                 throw new Error('something else wrote the random state')
             }
-            new Function('return ' + script)()(T, log, SCENARIO)
+            new Function('return ' + script)()(T, log, SCENARIO, HID)
             if (kind === 'B' && SABOTAGE > 0) {
                 const on = GV.onTick
                 GV.onTick = (tn) => {
@@ -529,7 +536,7 @@ async function run(kind, drawsFrom, drawsTo) {
                 pop: GV.S.vill.length,
                 soldiers: GV.S.sold.length,
                 enemies: GV.S.en.length,
-                buildings: GV.S.b.filter((b) => b.o === 0).length,
+                buildings: GV.S.b.filter((b) => b.o === HID).length,
                 hashes: log.hashes,
                 fps: log.fps,
                 cover: { ...log.cover, boon: log.pv('boon') || '' },
@@ -543,6 +550,7 @@ async function run(kind, drawsFrom, drawsTo) {
             CHECK,
             SABOTAGE,
             SCENARIO,
+            HID,
             drawsFrom,
             drawsTo,
             script: installScript.toString(),

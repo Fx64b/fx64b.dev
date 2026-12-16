@@ -82,7 +82,15 @@ import {
     unitOpen,
     warCry,
 } from './people'
-import { captain, isHomeKeep, me, ownKeep, player, soleHuman } from './player'
+import {
+    captain,
+    isHomeKeep,
+    isLord,
+    me,
+    ownKeep,
+    player,
+    soleHuman,
+} from './player'
 import { showBoons } from './realm'
 import { propSprite, sprite } from './sprites'
 import {
@@ -1050,7 +1058,7 @@ export function inspectHTML(sel?) {
                 ' Holds ' +
                 rv.ng +
                 (rv.ng === 1 ? ' region.' : ' regions.') +
-                (rv.out && rv.foe > 0
+                (rv.out && isLord(rv.foe)
                     ? ' At war with ' +
                       (rivById(rv.foe) ? rivById(rv.foe).name : 'a rival') +
                       '.'
@@ -1548,7 +1556,7 @@ export function hud() {
         SEASONS[season()] + ', ' + (isNight() ? 'night' : 'day') + livingClock()
     $('#clock').title = weatherTip()
     const live = GV.S.riv.filter((r?) => r.awake && !r.dead),
-        atk = live.filter((r?) => r.out && r.foe === 0)
+        atk = live.filter((r?) => r.out && r.foe === GV.me)
     alertsHud()
     let p1,
         p2,
@@ -1566,7 +1574,7 @@ export function hud() {
         soon = true
     } else {
         const next = live
-            .filter((r?) => r.truce <= 0 && !r.out && r.nextFoe === 0)
+            .filter((r?) => r.truce <= 0 && !r.out && r.nextFoe === GV.me)
             .sort((a?, b?) => a.atkIn - b.atkIn)[0]
         if (next) {
             p1 = next.name

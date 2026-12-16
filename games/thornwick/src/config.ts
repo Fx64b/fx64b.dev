@@ -148,13 +148,16 @@ export const KEEP_CAP = [8, 12, 24],
     // What the Great keep gives besides the buildings it opens.
     KEEP3_PERKS =
         'Room for 24 people at the keep. Its arrows hit harder and reach 1 tile further. The royal court doubles the tax. The siege workshop can build rams and catapults.'
-/* Banner colours. 0 is Thornwick, 1 to 8 the first lords, 10 the bandits and
-   11 on the lords who come later (each lord's `col`). */
+/* Banner colours. 0 is Thornwick, 1 to 8 the first lords, 10 the bandits,
+   11 to 16 the lords who come later (each lord's `col`), and 17 on the other
+   human players. */
 export const FCOL = [
     0x2f6a86, 0xb23b30, 0x7a4a9a, 0xc9772a, 0x33343c, 0x4f7a5e, 0x9c3f78,
     0xb59a2e, 0xc9c6bc, 0, 0x6a5a3a, 0x2a8a84, 0xc4566c, 0x2f5a2e, 0x5a6a8c,
-    0x8a4a26, 0x8a78b8,
+    0x8a4a26, 0x8a78b8, 0x2e8a5a, 0xd0a020, 0x3a3aa0,
 ]
+/** The banner colour of the second human, in FCOL; the third and fourth follow. */
+export const HUMAN_COL = 17
 /* Each lord has a character. agg: time between attacks (lower is more often), army: size of
    their hosts, eco: income, expand: how fast they claim land, def: castle guards and towers,
    food: farms in new land, focus: the land they want, target: whom they like to attack. */

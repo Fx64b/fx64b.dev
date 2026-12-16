@@ -75,3 +75,21 @@ jobs:
                       --engine-a chromium --engine-b ${{ matrix.engine }} || status=1
                   done
                   exit $status
+
+            # Single-player must play the same while multiplayer is built: the
+            # golden traces were recorded at commit 72e54f9. The run with the
+            # human as owner 10 finds code that still means "owner 0".
+            - name: Same behaviour as the golden traces (human as 0 and as 10)
+              if: matrix.engine == 'chromium'
+              run: |
+                  status=0
+                  G=games/thornwick/perf/golden
+                  for human in 0 10; do
+                    for run in "seed1:--seed 1" "seed12345:--seed 12345" "scenariowarseed7:--scenario war --seed 7"; do
+                      name="${run%%:*}"
+                      echo "## $name, human $human"
+                      node games/thornwick/perf/determinism.mjs --ticks 9000 ${run#*:} \
+                        --human "$human" --golden "$G/$name.json" || status=1
+                    done
+                  done
+                  exit $status
