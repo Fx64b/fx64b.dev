@@ -28,7 +28,9 @@ export const FIRST_RAID = 210,
     ]
 /* Difficulty mainly changes the rival lords: how often and how hard they attack,
    how tough their soldiers are and how fast their economy grows.
-   wx: how hard the weather bites. wolf: how many wolves come in winter, and how bold. */
+   wx: how hard the weather bites. wolf: how many wolves come in winter, and how bold.
+   craft: how fast rival lords learn to build stronger defences as the game goes on
+   (fortify.ts), and craftMax: the highest skill they reach. */
 export const DIFFS = [
     {
         name: 'Gentle',
@@ -42,6 +44,8 @@ export const DIFFS = [
         guard: 0.7,
         wx: 0.4,
         wolf: 0.4,
+        craft: 0,
+        craftMax: 0,
     },
     {
         name: 'Easy',
@@ -55,6 +59,8 @@ export const DIFFS = [
         guard: 0.85,
         wx: 0.7,
         wolf: 0.7,
+        craft: 0,
+        craftMax: 0,
     },
     {
         name: 'Normal',
@@ -68,10 +74,12 @@ export const DIFFS = [
         guard: 1,
         wx: 1,
         wolf: 1,
+        craft: 0.5,
+        craftMax: 2,
     },
     {
         name: 'Hard',
-        note: 'Bigger, tougher raids that come more often. Rivals build faster.',
+        note: 'Bigger, tougher raids that come more often. Rivals build faster and fortify better over time.',
         first: 0.85,
         atk: 0.82,
         pow: 1.3,
@@ -81,10 +89,12 @@ export const DIFFS = [
         guard: 1.2,
         wx: 1.15,
         wolf: 1.25,
+        craft: 1,
+        craftMax: 4,
     },
     {
         name: 'Brutal',
-        note: 'Large hosts, little rest between attacks and rivals that grow quickly. Walls first, or fall.',
+        note: 'Large hosts, little rest between attacks, and rivals that soon raise moats, towers and walled outposts. Walls first, or fall.',
         first: 0.72,
         atk: 0.68,
         pow: 1.6,
@@ -94,6 +104,8 @@ export const DIFFS = [
         guard: 1.4,
         wx: 1.3,
         wolf: 1.5,
+        craft: 1.4,
+        craftMax: 4,
     },
 ]
 export const DIFF_KEY = 'thornwick-difficulty'
