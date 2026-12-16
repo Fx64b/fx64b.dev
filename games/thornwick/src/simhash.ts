@@ -115,7 +115,13 @@ export function simHash(): Record<string, number> {
             parts['S.' + k] = GV.S[k]
         }
     }
-    parts.regs = GV.regs
+    // rg.disc is the fog on the screen of the viewer, not shared state: each
+    // peer has its own viewer. The fog of each player is in GV.S.pl[i].disc.
+    parts.regs = GV.regs.map((rg) => {
+        const r = { ...rg }
+        delete r.disc
+        return r
+    })
     parts.cd = GV_SIM.map((k) => GV[k])
     parts.terrain = terrain
     parts.pathMap = pathMap

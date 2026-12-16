@@ -213,6 +213,10 @@ Limits:
 3. Commands: send each player action (build, train, banner, scout, war cry)
    through a command queue that `GV.onTick` runs, not as a direct call from
    the UI.
+   State that is only for the viewer (`rg.disc`, `seenAt()`, `me()`) must not
+   reach the simulation or `simHash()`: each peer has a different viewer.
+   `simHash()` leaves `rg.disc` out. The fingerprint in `perf/determinism.mjs`
+   still lists `regs.disc`; change that when page B plays as the second human.
 4. Snapshot and load, for desync repair and reconnect. A snapshot must also
    carry, or rebuild on all peers at the same tick, the simulation state
    outside `GV.S`: the cooldowns in `GV`, the dirty flags, `GV.curSeason`, and
