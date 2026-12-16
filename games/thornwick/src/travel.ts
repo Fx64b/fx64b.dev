@@ -7,6 +7,7 @@ import { GOOD } from './goods'
 import { afford, gain, nope, note, pay, puff, toast } from './helpers'
 import { door, frontTile, search, terrCost, trace } from './path'
 import { addSoldier, follow, goTo, goToB } from './people'
+import { me, soleHuman } from './player'
 import { rnd } from './rng'
 import { bmap, clampN, inMap, ownedT, rivById, seenAt } from './state'
 import { costHTML } from './ui'
@@ -244,7 +245,7 @@ function arrive(t?) {
         t.timer = 8
         if (at.t === 'chapel') {
             const g = 8 + ((rnd() * 9) | 0)
-            gain('gold', g, at.cx, at.cy)
+            gain(soleHuman(), 'gold', g, at.cx, at.cy)
             note('A pilgrim prays at your chapel and leaves ' + g + ' gold.')
         } else {
             note(
@@ -306,11 +307,11 @@ export function hireKnight(t?) {
     if (!t || t.gone || t.k !== 'knight') {
         return false
     }
-    if (!afford(cost)) {
+    if (!afford(soleHuman(), cost)) {
         nope('The knight asks ' + knightCost() + ' gold.')
         return false
     }
-    pay(cost)
+    pay(soleHuman(), cost)
     t.gone = true
     addSoldier(GV.keep, t.x, t.y, 'knight')
     GV.S.wld.hired = (GV.S.wld.hired || 0) + 1
@@ -361,7 +362,7 @@ export function travelHTML(sel?) {
         '</h2><p>A wandering knight on a tall horse, looking for a lord to serve. Hired, he fights in your army as a knight.</p>' +
         (here
             ? '<div class="row"><button class="btn primary" data-act="hireKnight"' +
-              (GV.S.res.gold < knightCost() ? ' disabled' : '') +
+              (me().res.gold < knightCost() ? ' disabled' : '') +
               '>Hire him</button><span class="costs">' +
               costHTML({ gold: knightCost() }) +
               '</span><button class="btn" data-act="sendOn">Send him on</button></div><p class="note">He waits ' +

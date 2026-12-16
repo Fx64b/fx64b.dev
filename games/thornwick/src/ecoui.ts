@@ -35,6 +35,7 @@ import { GOOD, GOODS, amountText } from './goods'
 import { pop } from './helpers'
 import { moodBonus } from './livingworld'
 import { power } from './lords'
+import { resOf } from './player'
 import { chronicleHTML } from './realm'
 import { rivById } from './state'
 import { costHTML, fmtTime, hud } from './ui'
@@ -88,7 +89,7 @@ export function ecoHud() {
         }
     }
     for (const [g, el, li] of GV.goodsEls) {
-        const n = Math.floor(S.res[g])
+        const n = Math.floor(resOf(GV.me)[g])
         const show = n > 0 || !!have[MAKER[g]] || g === 'weapons'
         if (li.hidden === show) {
             li.hidden = !show
@@ -367,7 +368,7 @@ export function ecoHowMore(b?, P?, now?) {
             P.push(
                 'With ale in store a tavern pours 1 ale for every 4 villagers it serves and earns 1 gold for every 2 of them: up to 6 gold every 10 seconds. Ale is one of the villagers’ needs.'
             )
-            now.push('Ale in store: ' + Math.floor(S.res.ale) + '.')
+            now.push('Ale in store: ' + Math.floor(resOf(GV.me).ale) + '.')
             break
         case 'chapel':
             P.push(
@@ -539,7 +540,7 @@ function peopleHTML() {
         n = S.need,
         fish = S.b.some((b?) => b.o === 0 && b.t === 'fisher' && b.w > 0),
         kinds = [
-            S.res.food > 0 ? 'grain' : '',
+            resOf(GV.me).food > 0 ? 'grain' : '',
             fish ? 'fish' : '',
             S.ateBread ? 'bread' : '',
             S.ateMeat ? 'meat' : '',
@@ -567,7 +568,7 @@ function peopleHTML() {
         'Cloth',
         n.cloth,
         '1 cloth for every 20 villagers every 10 seconds. A sheep farm and a weaver make it. In store: ' +
-            Math.floor(S.res.cloth) +
+            Math.floor(resOf(GV.me).cloth) +
             '.'
     )
     h += needRow(
@@ -601,7 +602,7 @@ function peopleHTML() {
         '</li><li>Tools make farmers, fishers, woodcutters, masons, miners and shepherds ' +
         Math.round(toolBonus() * 100) +
         '% faster on top, while you have any (' +
-        Math.floor(S.res.tools) +
+        Math.floor(resOf(GV.me).tools) +
         ' in store).</li></ul><p class="note">A village never grows slower for unmet needs until it holds ' +
         BIG_TOWN +
         ' people. From then on, while less than 40% of their needs are met, settlers come more slowly.</p>'
@@ -710,7 +711,7 @@ function tradeHTML() {
                 '<div class="row"><button class="btn primary" data-open="' +
                 rv.id +
                 '"' +
-                (can && S.res.gold >= ROUTE_COST ? '' : ' disabled') +
+                (can && resOf(GV.me).gold >= ROUTE_COST ? '' : ' disabled') +
                 '>Open a route</button><span class="costs">' +
                 costHTML({ gold: ROUTE_COST }) +
                 '</span>' +

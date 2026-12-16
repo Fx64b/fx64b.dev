@@ -37,6 +37,7 @@ import {
     trace,
     walkCost,
 } from './path'
+import { resOf, soleHuman } from './player'
 import { rnd } from './rng'
 import {
     bAt,
@@ -59,6 +60,8 @@ export function spawnVillager(nearKeep?) {
     GV.S.vill.push({
         x,
         y,
+        // The owner: the human whose village this is.
+        o: soleHuman(),
         v: (rnd() * 5) | 0,
         role: 'idle',
         job: null,
@@ -202,6 +205,8 @@ export function addSoldier(home?, x?, y?, kind?) {
         x,
         y,
         home,
+        // The owner: the player whose building trained this soldier.
+        o: home.o,
         kind,
         side: 0,
         hp: max,
@@ -553,14 +558,14 @@ export function vUpdate(u?, dt?) {
                 u.timer = 6
                 const f = farmYield(b, se, near(b, 'mill', 4.5))
                 if (f > 0) {
-                    gain('food', f, b.cx, b.cy)
+                    gain(u.o, 'food', f, b.cx, b.cy)
                 }
                 const s = spot()
                 u.path = [s]
                 u.pi = 0
             } else {
                 u.timer = 5
-                gain('food', se === 3 ? 2 : 4, b.x, b.y)
+                gain(u.o, 'food', se === 3 ? 2 : 4, b.x, b.y)
             }
         }
         return
@@ -624,22 +629,24 @@ export function vUpdate(u?, dt?) {
         case 'toHome':
             if (merchant) {
                 const lim = { food: 80, wood: 40, stone: 40 }
+                const R = resOf(u.o)
                 const spare = ['food', 'wood', 'stone']
-                    .filter((r?) => GV.S.res[r] > lim[r])
-                    .sort((a?, c?) => GV.S.res[c] - GV.S.res[a])
+                    .filter((r?) => R[r] > lim[r])
+                    .sort((a?, c?) => R[c] - R[a])
                 let g = 2
                 if (spare.length) {
-                    GV.S.res[spare[0]] -= 3
+                    R[spare[0]] -= 3
                     g = 6
                 }
                 gain(
+                    u.o,
                     'gold',
                     GV.S.boon === 'merchants' ? Math.round(g * 1.34) : g,
                     b.x,
                     b.y
                 )
             } else if (u.carryN) {
-                gain(u.carry, u.carryN, b.x, b.y)
+                gain(u.o, u.carry, u.carryN, b.x, b.y)
             }
             u.carry = null
             u.carryN = 0
@@ -804,7 +811,7 @@ export function scoutUpdate(s?, dt?) {
         } else if (!s.path) {
             if (!goTo(s, clampN(g.sx), clampN(g.sy), g.sx, g.sy)) {
                 toast('Your scout could not find a way into that land.')
-                GV.S.res.gold += 15
+                resOf(s.o).gold += 15
                 s.dead = true
             }
         }
@@ -1281,12 +1288,12 @@ export function train(b?, auto?, kind?) {
         }
         return
     }
-    if (!afford(U.cost)) {
+    if (!afford(b.o, U.cost)) {
         if (
             auto &&
             U.cost.weapons &&
-            GV.S.res.weapons < U.cost.weapons &&
-            afford({ ...U.cost, weapons: 0 }) &&
+            resOf(b.o).weapons < U.cost.weapons &&
+            afford(b.o, { ...U.cost, weapons: 0 }) &&
             GV.S.t > (GV.weapToast || 0)
         ) {
             GV.weapToast = GV.S.t + 120
@@ -1304,7 +1311,7 @@ export function train(b?, auto?, kind?) {
                     ' costs ' +
                     costText(U.cost) +
                     '.' +
-                    (U.cost.weapons && GV.S.res.weapons < U.cost.weapons
+                    (U.cost.weapons && resOf(b.o).weapons < U.cost.weapons
                         ? ' A blacksmith or a caravan can get weapons.'
                         : '')
             )
@@ -1323,7 +1330,7 @@ export function train(b?, auto?, kind?) {
         }
         return
     }
-    pay(U.cost)
+    pay(b.o, U.cost)
     GV.S.vill.splice(GV.S.vill.indexOf(u), 1)
     addSoldier(b, u.x, u.y, kind)
 }
@@ -1341,11 +1348,12 @@ export function sendScout(rgId?) {
         nope('A scout is already riding there.')
         return false
     }
-    if (GV.S.res.gold < 15) {
+    const R = resOf(soleHuman())
+    if (R.gold < 15) {
         nope('A scout needs 15 gold for the road.')
         return false
     }
-    GV.S.res.gold -= 15
+    R.gold -= 15
     const s = addSoldier(GV.keep, KX + 0.5, KY + 2.6, 'scout')
     s.goal = rgId
     note(
@@ -1376,11 +1384,12 @@ export function fireArrows() {
     if (GV.S.burnCd > 0) {
         return
     }
-    if (GV.S.res.wood < 20) {
+    const R = resOf(soleHuman())
+    if (R.wood < 20) {
         nope('Fire arrows need 20 wood for pitch and kindling.')
         return
     }
-    GV.S.res.wood -= 20
+    R.wood -= 20
     GV.S.burnT = 12
     GV.S.burnCd = 100
     note(

@@ -8,6 +8,7 @@
 import { $, ICON } from './config'
 import { amountText } from './goods'
 import { pop, puff, toast } from './helpers'
+import { resOf, soleHuman } from './player'
 import { GV } from './vars'
 
 type Deed = {
@@ -22,7 +23,7 @@ type Deed = {
 const own = (t: string) =>
     GV.S.b.reduce((n, b) => n + (b.o === 0 && b.t === t && !b.dead ? 1 : 0), 0)
 const has = (t: string) => (own(t) > 0 ? 1 : 0)
-const store = (r: string) => Math.floor(GV.S.res[r] || 0)
+const store = (r: string) => Math.floor(resOf(soleHuman())[r] || 0)
 const lands = () => GV.regs.reduce((n, rg) => n + (rg.owner === 0 ? 1 : 0), 0)
 const studied = () => Object.keys(GV.S.tech || {}).length
 
@@ -177,8 +178,9 @@ export function checkDeeds() {
             continue
         }
         done[d.id] = 1
+        const R = resOf(soleHuman())
         for (const [r, n] of Object.entries(d.reward)) {
-            GV.S.res[r] = (GV.S.res[r] || 0) + n
+            R[r] = (R[r] || 0) + n
         }
         puff(GV.keep.cx, GV.keep.cy, 10, '#e0b23a')
         GV.deedFlash = 2

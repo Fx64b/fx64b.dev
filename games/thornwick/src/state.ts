@@ -21,11 +21,14 @@ import { rivalPlan, rivalStep } from './lords'
 import { hsh } from './noise'
 import { recomputePaths } from './path'
 import { addSoldier, spawnVillager } from './people'
+import { newPlayer } from './player'
 import { rnd } from './rng'
 import { GV } from './vars'
 import { closeUnopened, genWorld, lordCols, worldInit } from './world'
 
 GV.S = undefined
+// The owner id of the player who looks at this screen (player.ts, me()).
+GV.me = 0
 GV.keep = undefined
 GV.capU = null
 GV.flowDirty = true
@@ -167,7 +170,8 @@ export function blank(seed = (Math.random() * 1e9) | 0) {
         rngN: 0,
         // The number of the last tick (sim.ts).
         tn: 0,
-        res: { food: 90, wood: 130, stone: 40, gold: 30 },
+        // The human players (player.ts).
+        pl: [newPlayer(0)],
         b: [],
         vill: [],
         sold: [],

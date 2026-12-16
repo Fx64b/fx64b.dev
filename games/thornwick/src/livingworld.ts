@@ -1,6 +1,7 @@
 /* The living world: weather, wildlife, travellers, tales and build helpers.
    This module holds their saved state and the small hooks the rest of the game calls. */
 import { DEF, DF, FCOL, WALLISH } from './config'
+import { me } from './player'
 import { R, sprite, unitSprite } from './sprites'
 import { animalSprite } from './sprites-wild'
 import { reduceMotion, seenAt, wx, wy } from './state'
@@ -288,7 +289,7 @@ export function livingHow(b?, P?, now?) {
     P.push(
         'Meat counts as its own dish for the food on the table: grain, fish, bread and meat, any three fill the need.'
     )
-    now.push(Math.floor(GV.S.res.meat || 0) + ' meat in store.')
+    now.push(Math.floor(me().res.meat || 0) + ' meat in store.')
     return true
 }
 /** Notes on the weather for farms and towers. */

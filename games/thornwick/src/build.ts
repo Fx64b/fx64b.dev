@@ -16,6 +16,7 @@ import {
 } from './helpers'
 import { costOf } from './land'
 import { removeB, setTerr } from './lords'
+import { resOf, soleHuman } from './player'
 import {
     addB,
     baseTerr,
@@ -163,14 +164,14 @@ export function removeAt(x?, y?, loud?) {
     if (terrain[i] === 1) {
         resetSite(i)
         setTerr(x, y, 0, true)
-        gain('wood', 4, x, y)
+        gain(soleHuman(), 'wood', 4, x, y)
         puff(x, y, 5, '#6c9a4a')
         return true
     }
     if (terrain[i] === 2) {
         resetSite(i)
         setTerr(x, y, 0, true)
-        gain('stone', 4, x, y)
+        gain(soleHuman(), 'stone', 4, x, y)
         puff(x, y, 5, '#b5b4aa')
         return true
     }
@@ -242,12 +243,14 @@ export function tryPlace(t?, x?, y?, loud?) {
         return false
     }
     const cost = costOf(t)
-    if (!afford(cost)) {
-        const r = Object.keys(cost).find((r?) => GV.S.res[r] < cost[r])
+    if (!afford(soleHuman(), cost)) {
+        const r = Object.keys(cost).find(
+            (r?) => resOf(soleHuman())[r] < cost[r]
+        )
         nope('Not enough ' + r + ' for that.')
         return false
     }
-    pay(cost)
+    pay(soleHuman(), cost)
     if (t === 'moat') {
         setTerr(x, y, 3, true)
         puff(x, y, 5, '#9a7b52')
@@ -285,11 +288,11 @@ export function upgradeKeep() {
         nope('The keep needs ' + need + ' people before it can be rebuilt.')
         return
     }
-    if (!afford(c)) {
+    if (!afford(GV.keep.o, c)) {
         nope('Not enough stores to rebuild the keep.')
         return
     }
-    pay(c)
+    pay(GV.keep.o, c)
     GV.keep.lvl++
     // A greater keep pushes the land your buildings claim further out.
     GV.ownDirty = true
@@ -321,7 +324,7 @@ export function demolish(b?) {
     }
     if (DEF[b.t].cost) {
         for (const [r, n] of Object.entries<any>(DEF[b.t].cost)) {
-            GV.S.res[r] += Math.floor(n / 2)
+            resOf(b.o)[r] += Math.floor(n / 2)
         }
     }
     puff(b.cx, b.cy, 6)

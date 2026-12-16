@@ -20,6 +20,7 @@ import {
 import { baileyOf } from './land'
 import { blocks, enemyCost, rivWalk, search, terrCost, trace } from './path'
 import { follow, goTo, hitSold } from './people'
+import { resOf, soleHuman } from './player'
 import { rnd } from './rng'
 import {
     addB,
@@ -1017,7 +1018,7 @@ export function rivalFall(rv?, by?) {
     GV.S.taken = (GV.S.taken || 0) + 1
     GV.chron?.('The keep of ' + rv.name + ' fell to Thornwick.')
     const g = 120 * rv.tier
-    GV.S.res.gold += g
+    resOf(soleHuman()).gold += g
     GV.ownDirty = GV.flowDirty = GV.pathsDirty = true
     toast(
         'The keep of ' +
@@ -1278,7 +1279,7 @@ export function rivalsTick(dt?) {
                     GV.chron?.(GV.S.wave + ' attacks had been beaten back.')
                 }
                 const bonus = 10 + 5 * Math.round(rv.pw)
-                GV.S.res.gold += bonus
+                resOf(soleHuman()).gold += bonus
                 toast(
                     'The host of ' +
                         rv.name +
@@ -1390,6 +1391,7 @@ export function hitEnemy(e?, dmg?, by?) {
             return
         }
         gain(
+            soleHuman(),
             'gold',
             e.type === 'brute'
                 ? 6
@@ -1482,7 +1484,7 @@ export function damageB(b?, dmg?, raw?, by?) {
             )
         }
         if (b.t === 'camp') {
-            GV.S.res.gold += 60
+            resOf(soleHuman()).gold += 60
             toast(
                 'The bandit camp is burned out. You take 60 gold from their hoard.'
             )

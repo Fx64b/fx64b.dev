@@ -84,6 +84,7 @@ import {
     unitOpen,
     warCry,
 } from './people'
+import { me, soleHuman } from './player'
 import { showBoons } from './realm'
 import { propSprite, sprite } from './sprites'
 import {
@@ -104,7 +105,7 @@ export function costHTML(cost?) {
         .map(
             ([r, n]) =>
                 '<span class="c' +
-                (GV.S && GV.S.res[r] < n ? ' lack' : '') +
+                (GV.S && me().res[r] < n ? ' lack' : '') +
                 '" title="' +
                 r +
                 '">' +
@@ -587,7 +588,7 @@ export function armyHTML(close?) {
               : 'Ready'
     h +=
         '<div class="row"><button class="btn" data-act="fire"' +
-        (GV.S.burnCd > 0 || GV.S.res.wood < 20 ? ' disabled' : '') +
+        (GV.S.burnCd > 0 || me().res.wood < 20 ? ' disabled' : '') +
         '>Fire arrows</button><span class="costs">' +
         costHTML({ wood: 20 }) +
         '</span><span class="note" style="margin:0">' +
@@ -632,7 +633,7 @@ export function howHTML(b?) {
                     ' places in use.' +
                     (p
                         ? ' With no new food, the stores last about ' +
-                          fmtTime(Math.floor(GV.S.res.food / p) * 8) +
+                          fmtTime(Math.floor(me().res.food / p) * 8) +
                           '.'
                         : '')
             )
@@ -652,7 +653,9 @@ export function howHTML(b?) {
             const mill = near(b, 'mill', 4.5),
                 per = farmYield(b, se, mill),
                 fm = Math.round(
-                    (b.w || 0) * perMin(per, 6) * workMul({ role: 'farmer' })
+                    (b.w || 0) *
+                        perMin(per, 6) *
+                        workMul({ role: 'farmer', o: b.o })
                 )
             P.push(
                 'Each farmer harvests 3 food every 6 seconds. Autumn gives half again, and so does a windmill within 4 tiles (both together: 7 food). In winter the fields give nothing.'
@@ -713,7 +716,7 @@ export function howHTML(b?) {
         case 'market': {
             const lim = { food: 80, wood: 40, stone: 40 },
                 spare = ['food', 'wood', 'stone'].filter(
-                    (r?) => GV.S.res[r] > lim[r]
+                    (r?) => me().res[r] > lim[r]
                 )
             P.push(
                 'Each merchant carries goods to the keep and back. A trip earns 2 gold, or 6 gold when you have spare goods: more than 80 food, 40 wood or 40 stone. Then the merchant sells 3 of whatever you have the most of.'
@@ -942,7 +945,7 @@ export function inspectHTML(sel?) {
                 ? '<p class="note">A scout is on the way.</p>'
                 : nearKnown
                   ? '<div class="row"><button class="btn primary" data-act="scout"' +
-                    (GV.S.res.gold < 15 ? ' disabled' : '') +
+                    (me().res.gold < 15 ? ' disabled' : '') +
                     '>Send a scout</button><span class="costs">' +
                     costHTML({ gold: 15 }) +
                     '</span></div><p class="note">Whoever lives there may notice you.</p>'
@@ -1235,7 +1238,7 @@ export function inspectHTML(sel?) {
             }
             h +=
                 '<div class="row"><button class="btn primary" data-act="up"' +
-                (afford(uc) && popOk ? '' : ' disabled') +
+                (afford(GV.me, uc) && popOk ? '' : ' disabled') +
                 '>Rebuild as ' +
                 TIERS[b.lvl].toLowerCase() +
                 '</button><span class="costs">' +
@@ -1288,11 +1291,11 @@ export function rebuildStone(b?, all?) {
     for (const [r, n] of Object.entries<any>(DEF[to].cost)) {
         cost[r] = n * list.length
     }
-    if (!afford(cost)) {
+    if (!afford(soleHuman(), cost)) {
         nope('That needs ' + costText(cost) + '.')
         return
     }
-    pay(cost)
+    pay(soleHuman(), cost)
     let nb = null
     for (const p of list) {
         removeB(p)
@@ -1529,7 +1532,7 @@ export function hud() {
         return
     }
     for (const r of RES) {
-        $('#r-' + r).textContent = Math.floor(GV.S.res[r])
+        $('#r-' + r).textContent = Math.floor(me().res[r])
     }
     $('#r-pop').textContent = pop() + '/' + cap()
     $('#r-popf').style.width =
@@ -1598,7 +1601,7 @@ export function hud() {
             locked = d.tier > GV.keep.lvl,
             cost = costOf(t)
         el.classList.toggle('locked', locked)
-        el.classList.toggle('poor', !locked && !afford(cost))
+        el.classList.toggle('poor', !locked && !afford(GV.me, cost))
         el.setAttribute('aria-pressed', String(GV.armed === t))
         const ch = locked
                 ? '<span class="c">' + TIERS[d.tier - 1] + '</span>'
@@ -1697,7 +1700,7 @@ export function hud() {
                         '" data-ev="' +
                         i +
                         '"' +
-                        (o.cost && !afford(o.cost) ? ' disabled' : '') +
+                        (o.cost && !afford(GV.me, o.cost) ? ' disabled' : '') +
                         '>' +
                         o.label +
                         (o.cost

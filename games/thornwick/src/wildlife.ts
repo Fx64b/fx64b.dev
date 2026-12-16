@@ -9,6 +9,7 @@ import { compass, gain, nearestSold, note, puff, toast } from './helpers'
 import { setTerr, spawnEnemy } from './lords'
 import { hsh } from './noise'
 import { goTo, goToB, hitSold } from './people'
+import { resOf, soleHuman } from './player'
 import { rnd } from './rng'
 import {
     bailey,
@@ -310,7 +311,7 @@ export function hunterUpdate(u?, dt?) {
             return
         case 'home':
             if (u.carryN) {
-                gain('meat', u.carryN, b.x, b.y)
+                gain(u.o, 'meat', u.carryN, b.x, b.y)
             }
             u.carry = null
             u.carryN = 0
@@ -501,7 +502,8 @@ export function wolfUpdate(e?, dt?) {
     } else {
         e.cd = 4
         e.sk = (e.sk || 0) + 1
-        GV.S.res.wool = Math.max(0, GV.S.res.wool - 3)
+        const R = resOf(soleHuman())
+        R.wool = Math.max(0, R.wool - 3)
         puff(o.cx, o.cy, 4, '#f2ecdc')
         if (e.sk >= 2) {
             e.sk = 0

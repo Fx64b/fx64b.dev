@@ -1126,7 +1126,7 @@ export function render() {
                 ok =
                     d.tier <= GV.keep.lvl &&
                     !placeErr(ghostT, x, y) &&
-                    afford(costOf(ghostT))
+                    afford(GV.me, costOf(ghostT))
             c.fillStyle = ok ? 'rgba(120,230,120,.4)' : 'rgba(220,70,60,.45)'
             diamondPath(c, x, y, s)
             c.fill()

@@ -6,6 +6,7 @@
  */
 import { DEF } from './config'
 import { afford, nope, pay, puff, toast } from './helpers'
+import { soleHuman } from './player'
 import { GV } from './vars'
 
 export const STAGES = [
@@ -77,11 +78,11 @@ function startStage(c: any) {
     if (!S || c.work) {
         return
     }
-    if (!afford(S.cost)) {
+    if (!afford(soleHuman(), S.cost)) {
         nope('Not enough stores for the ' + S.name.toLowerCase() + '.')
         return
     }
-    pay(S.cost)
+    pay(soleHuman(), S.cost)
     c.work = true
     c.prog = 0
     // A rising cathedral makes the lords uneasy: they march sooner.
@@ -138,7 +139,7 @@ export function gwInspect(b: any, costHTML: (c: any) => string) {
     } else {
         h +=
             '<div class="row"><button class="btn primary" data-act="gw"' +
-            (afford(S.cost) ? '' : ' disabled') +
+            (afford(GV.me, S.cost) ? '' : ' disabled') +
             '>Build the ' +
             S.name.toLowerCase() +
             '</button><span class="costs">' +

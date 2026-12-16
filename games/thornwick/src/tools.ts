@@ -9,6 +9,7 @@ import { CHAPEL_R, reachBonus } from './eco'
 import { afford, toast } from './helpers'
 import { setCursor } from './input'
 import { costOf } from './land'
+import { me, soleHuman } from './player'
 import { blit, diamondPath } from './render'
 import { R, sprite } from './sprites'
 import { bAt, inMap, wx, wy } from './state'
@@ -158,7 +159,7 @@ export function rowEnd() {
     for (const [x, y] of plan) {
         if (
             !placeErr(r.t, x, y) &&
-            afford(costOf(r.t)) &&
+            afford(soleHuman(), costOf(r.t)) &&
             tryPlace(r.t, x, y, false)
         ) {
             n++
@@ -274,7 +275,7 @@ export function placeTool(t?, x?, y?) {
         }
         if (
             !placeErr(pt, x + dx, y + dy) &&
-            afford(costOf(pt)) &&
+            afford(soleHuman(), costOf(pt)) &&
             tryPlace(pt, x + dx, y + dy, false)
         ) {
             n++
@@ -390,7 +391,7 @@ export function drawToolGhost(c?, ghostT?) {
     if (plan.length < 2) {
         return false
     }
-    let money = { ...GV.S.res }
+    let money = { ...me().res }
     for (const [x, y] of plan) {
         const cost = costOf(r.t),
             rich = Object.entries<any>(cost).every(([k, n]) => money[k] >= n),

@@ -81,7 +81,8 @@ const made = await page.evaluate(
             GV[k] = false
         }
         GV.speed = 1
-        S.res.gold = S.res.wood = S.res.stone = S.res.food = 1e6
+        const R = (S.pl ? S.pl[0] : S).res
+        R.gold = R.wood = R.stone = R.food = 1e6
         for (const rg of GV.regs) {
             if (Math.hypot(rg.sx - KX, rg.sy - KY) < 60 && rg.owner === -1) {
                 S.conq[rg.id] = 1

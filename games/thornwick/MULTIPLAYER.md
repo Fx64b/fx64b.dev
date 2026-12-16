@@ -10,6 +10,18 @@ Status: design and a determinism spike. No network code yet.
    Scale only when there are players.
 3. Good performance. No severe lag.
 
+## Where it lives
+
+The multiplayer version moves to its own domain when it works and is tested.
+The single-player game stays on fx64b.dev, with a link to the multiplayer
+version. Until then, all of the work stays on fx64b.dev.
+
+There is one code base for both. Single-player is a game with one local player
+and no relay: the same simulation, without the network. So each refactor step
+must keep the single-player game the same. The golden behaviour trace in
+`perf/determinism.mjs` (`--golden`) checks this: it compares a run with a trace
+recorded before the change.
+
 ## Decision: deterministic lockstep with a thin relay
 
 Each browser runs the full simulation. The server does not simulate. It only
@@ -186,7 +198,11 @@ Limits:
 2. Players: change the hard-coded owner 0 (`mine()`, `ownedT()`, `KX/KY`,
    `HOME`, the fog of war in `disc`, and the resources in `GV.S.res`) to a state
    for each player. This is the largest part of the work, and it does not depend
-   on the server.
+   on the server. Phase 1 (one human, same behaviour) moves the state into
+   `GV.S.pl`, one concept for each commit, see `src/player.ts`. Done: the
+   stores (`GV.S.res` is now `GV.S.pl[i].res`). Next: the rest of the economy
+   state, the fog of war, the keep, the captain, the banners, and the deeds.
+   Phase 2 adds the second human.
 3. Commands: send each player action (build, train, banner, scout, war cry)
    through a command queue that `GV.onTick` runs, not as a direct call from
    the UI.

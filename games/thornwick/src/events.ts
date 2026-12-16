@@ -14,6 +14,7 @@ import {
 import { lookAt } from './input'
 import { ignite, setTerr } from './lords'
 import { addSoldier, spawnVillager } from './people'
+import { resOf, soleHuman } from './player'
 import { rnd } from './rng'
 import { addB, bmap, reg, season, terrain } from './state'
 import { TALES } from './tales'
@@ -21,7 +22,8 @@ import { GV } from './vars'
 
 export const EVENTS = {
     merchant() {
-        const want = GV.S.res.stone < GV.S.res.wood ? 'stone' : 'wood'
+        const R = resOf(soleHuman()),
+            want = R.stone < R.wood ? 'stone' : 'wood'
         return {
             title: 'A travelling merchant',
             text: 'A trader has pulled his cart up to the gate and lays out his goods.',
@@ -30,7 +32,7 @@ export const EVENTS = {
                     label: 'Buy 60 ' + want,
                     cost: { gold: 40 },
                     act() {
-                        GV.S.res[want] += 60
+                        resOf(soleHuman())[want] += 60
                         note('The merchant unloads 60 ' + want + '.')
                     },
                 },
@@ -38,7 +40,7 @@ export const EVENTS = {
                     label: 'Buy 10 weapons',
                     cost: { gold: 45 },
                     act() {
-                        GV.S.res.weapons += 10
+                        resOf(soleHuman()).weapons += 10
                         note('The merchant unloads 10 weapons.')
                     },
                 },
@@ -46,7 +48,7 @@ export const EVENTS = {
                     label: 'Sell 80 food',
                     cost: { food: 80 },
                     act() {
-                        GV.S.res.gold += 35
+                        resOf(soleHuman()).gold += 35
                         note('The merchant pays 35 gold for the food.')
                     },
                 },
@@ -234,7 +236,7 @@ export const EVENTS = {
         ) {
             return null
         }
-        GV.S.res.food += 50
+        resOf(soleHuman()).food += 50
         note('A fine harvest. The barns take in 50 extra food.')
         return null
     },
@@ -279,11 +281,11 @@ export function pickEvent(i?) {
         return
     }
     if (o.cost) {
-        if (!afford(o.cost)) {
+        if (!afford(soleHuman(), o.cost)) {
             nope('You cannot afford that.')
             return
         }
-        pay(o.cost)
+        pay(soleHuman(), o.cost)
     }
     GV.S.ev = null
     if (o.act) {

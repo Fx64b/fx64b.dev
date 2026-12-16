@@ -1,5 +1,5 @@
 /* Goods made in the village: production chains turn raw goods into better ones.
-   They live in S.res next to food, wood, stone and gold, so costs can use them. */
+   They live in the player stores (P.res) next to food, wood, stone and gold, so costs can use them. */
 import { ICON } from './config'
 
 export const GOODS = [

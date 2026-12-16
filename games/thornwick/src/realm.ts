@@ -7,6 +7,7 @@
 import { $, DAYLEN, DIFF_KEY, KX, KY, SEASONLEN, SEASONS } from './config'
 import { pop, puff } from './helpers'
 import { mulberry } from './noise'
+import { resOf, soleHuman } from './player'
 import { GV } from './vars'
 
 export type Boon = { id: string; name: string; text: string }
@@ -220,12 +221,13 @@ export function applyBoon(id: string) {
         return
     }
     S.boon = id
+    const R = resOf(soleHuman())
     if (id === 'iron') {
-        S.res.tools = (S.res.tools || 0) + 10
+        R.tools = (R.tools || 0) + 10
     } else if (id === 'treasury') {
-        S.res.gold += 150
-        S.res.stone += 100
-        S.res.wood += 100
+        R.gold += 150
+        R.stone += 100
+        R.wood += 100
     }
     chron('Thornwick was founded, blessed with ' + b.name.toLowerCase() + '.')
     puff(KX + 0.5, KY + 0.5, 12, '#e0b23a')

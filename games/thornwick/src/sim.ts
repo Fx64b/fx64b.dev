@@ -41,6 +41,7 @@ import {
     train,
     vUpdate,
 } from './people'
+import { resOf } from './player'
 import { chronTick } from './realm'
 import { rnd } from './rng'
 import { bAt, clampN, isNight, regAt, season, wx, wy } from './state'
@@ -126,14 +127,14 @@ function runTick(dt?) {
         GV.S.eatCd = 8
         const need = pop()
         // The royal court of a Great keep doubles the tax.
-        GV.S.res.gold +=
+        resOf(GV.keep.o).gold +=
             Math.floor(GV.S.vill.length / 10) * (GV.keep.lvl >= 3 ? 2 : 1)
         const mines = GV.regs.reduce(
             (n?, rg?) => n + (rg.owner === 0 && rg.poi === 'mine' ? 1 : 0),
             0
         )
         if (mines) {
-            gain('gold', 4 * mines, KX + 0.5, KY + 0.5)
+            gain(GV.keep.o, 'gold', 4 * mines, KX + 0.5, KY + 0.5)
         }
         if (eat(need)) {
             GV.S.hungry = 0

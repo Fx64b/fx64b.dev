@@ -2,6 +2,7 @@ import { logMsg } from './alerts'
 import { eachNear } from './combat'
 import { $, DEF, KEEP_CAP, N } from './config'
 import { hyp } from './detmath'
+import { resOf } from './player'
 import { rnd } from './rng'
 import {
     bmap,
@@ -44,11 +45,16 @@ export const garr = (b?) =>
         (n?, s?) => n + (s.home === b && s.kind !== 'captain' ? 1 : 0),
         0
     )
-export const afford = (cost?) =>
-    Object.entries<any>(cost).every(([r, n]) => GV.S.res[r] >= n)
-export const pay = (cost?) => {
+/** True when the player `o` has the stores for this cost. */
+export const afford = (o: number, cost: Record<string, number>) => {
+    const R = resOf(o)
+    return Object.entries<any>(cost).every(([r, n]) => R[r] >= n)
+}
+/** The player `o` pays this cost from the stores. */
+export const pay = (o: number, cost: Record<string, number>) => {
+    const R = resOf(o)
     for (const [r, n] of Object.entries<any>(cost)) {
-        GV.S.res[r] -= n
+        R[r] -= n
     }
 }
 export const isWater = (x?, y?) => inMap(x, y) && terrain[x + y * N] === 3
@@ -63,8 +69,9 @@ export const adjWater = (x?, y?) =>
     isWater(x, y + 1) ||
     isWater(x, y - 1)
 export const flam = (b?) => DEF[b.t].flam && !(b.t === 'keep' && b.lvl > 1)
-export function gain(res?, amt?, x?, y?) {
-    GV.S.res[res] += amt
+/** The player `o` gains `amt` of a good, made or brought at x, y. */
+export function gain(o: number, res: string, amt: number, x?, y?) {
+    resOf(o)[res] += amt
     if (seenAt(x, y)) {
         GV.S.floats.push({ x, y, t: 0, txt: '+' + amt, res })
     }

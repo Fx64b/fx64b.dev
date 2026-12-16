@@ -12,6 +12,7 @@ import { setTerr } from './lords'
 import { hsh } from './noise'
 import { door, frontTile, search, terrCost, trace } from './path'
 import { follow, goTo } from './people'
+import { resOf, soleHuman } from './player'
 import { rnd } from './rng'
 import { bmap, regAt, rivById, terrain } from './state'
 import { GV } from './vars'
@@ -20,10 +21,12 @@ import { harvestMul } from './weather'
 /* ---------- state ---------- */
 /** Adds the economy's fields to a fresh game state. */
 export function ecoInit(s?) {
-    for (const g of GOODS) {
-        s.res[g] = 0
+    for (const P of s.pl) {
+        for (const g of GOODS) {
+            P.res[g] = 0
+        }
+        P.res.weapons = 20
     }
-    s.res.weapons = 20
     s.tech = {}
     s.rs = null
     s.trade = []
@@ -133,7 +136,7 @@ export function workMul(u?) {
     return (
         1 +
         0.25 * GV.S.need.sat +
-        (TOOL_JOB[u.role] && GV.S.res.tools >= 1 ? toolBonus() : 0)
+        (TOOL_JOB[u.role] && resOf(u.o).tools >= 1 ? toolBonus() : 0)
     )
 }
 /** Spare food the miller and brewer may use: they leave this much for the people. */
@@ -179,7 +182,8 @@ export function recipeOf(b?) {
 /** The first input that is missing, or ''. */
 function lackOf(b?, rc?) {
     for (const [r, n] of Object.entries<any>(rc.inp)) {
-        const have = GV.S.res[r] - (rc.keep && r === 'food' ? foodReserve() : 0)
+        const have =
+            resOf(b.o)[r] - (rc.keep && r === 'food' ? foodReserve() : 0)
         if (have < n) {
             return r
         }
@@ -218,7 +222,7 @@ export function craftUpdate(u?, dt?) {
                 u.timer = 2
                 return
             }
-            pay(rc.inp)
+            pay(b.o, rc.inp)
             u.make = rc.out
             u.state = 'work'
             u.timer = CRAFT[u.role]
@@ -243,7 +247,7 @@ export function craftUpdate(u?, dt?) {
                 return
             }
             for (const [r, n] of Object.entries<any>(u.make || {})) {
-                gain(r, n, b.cx, b.cy)
+                gain(b.o, r, n, b.cx, b.cy)
             }
             if (b.t === 'smith' && (b.mk || 'both') === 'both') {
                 b.alt = !b.alt
@@ -278,7 +282,7 @@ export function farmYield(b?, se?, millNear?) {
 /* ---------- eating, taverns and needs ---------- */
 /** Feed `need` mouths: bread first for up to half, then food. True when all are fed. */
 export function eat(need?) {
-    const r = GV.S.res
+    const r = resOf(soleHuman())
     // Meat for up to a quarter of the meal and bread for up to half, more when food runs short.
     let meat = Math.min(Math.floor(r.meat || 0), Math.floor(need / 4))
     let bread = Math.min(Math.floor(r.bread), Math.floor(need / 2), need - meat)
@@ -305,8 +309,10 @@ export function eat(need?) {
     return false
 }
 /** Food, bread and meat together, for growth checks. */
-export const stores = () =>
-    GV.S.res.food + GV.S.res.bread + (GV.S.res.meat || 0)
+export const stores = () => {
+    const R = resOf(soleHuman())
+    return R.food + R.bread + (R.meat || 0)
+}
 /** Every 10 seconds: taverns earn gold, more when they pour ale. */
 export function tavernTick() {
     const v = GV.S.vill.length
@@ -320,13 +326,14 @@ export function tavernTick() {
         left -= 12
         let g = Math.floor(n / 3)
         const ale = Math.ceil(n / 4)
-        if (n > 0 && GV.S.res.ale >= ale) {
-            GV.S.res.ale -= ale
+        const R = resOf(b.o)
+        if (n > 0 && R.ale >= ale) {
+            R.ale -= ale
             withAle += n
             g = Math.floor(n / 2)
         }
         if (g > 0) {
-            gain('gold', g, b.x, b.y)
+            gain(b.o, 'gold', g, b.x, b.y)
         }
     }
     GV.S.aleCov = v ? withAle / v : 0
@@ -336,7 +343,7 @@ export const homes = () =>
     GV.S.b.filter((b?) => b.o === 0 && (b.t === 'house' || b.t === 'shouse'))
 export function needsTick() {
     const S = GV.S,
-        r = S.res,
+        r = resOf(soleHuman()),
         n = S.need
     const fish = S.b.some((b?) => b.o === 0 && b.t === 'fisher' && b.w > 0)
     // Grain, fish, bread and meat: any three fill the table.
@@ -460,11 +467,11 @@ export function startResearch(id?) {
         nope('Your scholars are busy with ' + RES_BY[S.rs.id].name + '.')
         return false
     }
-    if (!afford(R.cost)) {
+    if (!afford(soleHuman(), R.cost)) {
         nope('Not enough stores to study ' + R.name.toLowerCase() + '.')
         return false
     }
-    pay(R.cost)
+    pay(soleHuman(), R.cost)
     S.rs = { id, p: 0 }
     note('Your scholars begin to study ' + R.name.toLowerCase() + '.')
     return true
@@ -552,11 +559,11 @@ export function openRoute(id?) {
         nope(rv.name + ' is at war with you. No caravan would be safe.')
         return false
     }
-    if (S.res.gold < ROUTE_COST) {
+    if (resOf(soleHuman()).gold < ROUTE_COST) {
         nope('A trade route costs ' + ROUTE_COST + ' gold to open.')
         return false
     }
-    S.res.gold -= ROUTE_COST
+    resOf(soleHuman()).gold -= ROUTE_COST
     const spec = specOf(rv)
     S.trade.push(newRoute(id, 'wood', spec[0] || 'gold'))
     note(
@@ -573,14 +580,14 @@ export function closeRoute(id?) {
         return
     }
     if (r.c && r.c.cargo && r.c.cargo.n && r.c.cargo.g === r.s && !r.c.back) {
-        S.res[r.s] += r.c.cargo.n
+        resOf(soleHuman())[r.s] += r.c.cargo.n
     }
     S.trade.splice(S.trade.indexOf(r), 1)
 }
 /** About what one caravan of this route would carry out and bring back. */
 export function estimate(rt?) {
     const rv = rivById(rt.r),
-        have = Math.floor(GV.S.res[rt.s] - (RESERVE[rt.s] || 0)),
+        have = Math.floor(resOf(soleHuman())[rt.s] - (RESERVE[rt.s] || 0)),
         n = Math.max(0, Math.min(capOf(rt.s), have)),
         val = n * sellPrice(rv, rt.s),
         back =
@@ -643,7 +650,7 @@ function sendCaravan(rt?, rv?) {
         rt.t = 15
         return false
     }
-    S.res[rt.s] -= e.n
+    resOf(soleHuman())[rt.s] -= e.n
     const d = door(m)
     rt.c = {
         x: d[0],
@@ -765,7 +772,7 @@ function caravanTick(rt?, rv?, dt?) {
     }
     // Home again.
     if (c.cargo && c.cargo.n) {
-        gain(c.cargo.g, c.cargo.n, c.x, c.y)
+        gain(soleHuman(), c.cargo.g, c.cargo.n, c.x, c.y)
     }
     rt.c = null
     rt.st = 'home'
@@ -801,10 +808,12 @@ export const caravans = () =>
 
 /* ---------- the regular economy tick ---------- */
 export const HIST_MAX = 180
-export const goodsTotal = () =>
-    GOODS.reduce((n?, g?) => n + Math.floor(GV.S.res[g]), 0)
+export const goodsTotal = () => {
+    const R = resOf(soleHuman())
+    return GOODS.reduce((n?, g?) => n + Math.floor(R[g]), 0)
+}
 export function sample() {
-    const r = GV.S.res
+    const r = resOf(soleHuman())
     GV.S.hist.push([
         Math.floor(r.food),
         Math.floor(r.wood),
@@ -819,7 +828,8 @@ export function sample() {
 }
 export function ecoTick(dt?) {
     const S = GV.S,
-        T = S.ecoT
+        T = S.ecoT,
+        R = resOf(soleHuman())
     if ((T.need -= dt) <= 0) {
         T.need = 5
         needsTick()
@@ -829,21 +839,21 @@ export function ecoTick(dt?) {
         S.acc.cloth += S.vill.length / 20
         const want = Math.floor(S.acc.cloth)
         if (want > 0) {
-            const used = Math.min(want, Math.floor(S.res.cloth))
-            S.res.cloth -= used
+            const used = Math.min(want, Math.floor(R.cloth))
+            R.cloth -= used
             S.acc.cloth -= want
             S.clothCov = used / want
         } else {
-            S.clothCov = S.res.cloth >= 1 ? 1 : 0
+            S.clothCov = R.cloth >= 1 ? 1 : 0
         }
     }
     if ((T.tools -= dt) <= 0) {
         T.tools = 10
-        if (S.res.tools >= 1) {
+        if (R.tools >= 1) {
             const n = S.vill.filter((u?) => TOOL_JOB[u.role]).length
             S.acc.tools += (n / 40) * (S.tech.tools2 ? 0.5 : 1)
-            const k = Math.min(Math.floor(S.acc.tools), Math.floor(S.res.tools))
-            S.res.tools -= k
+            const k = Math.min(Math.floor(S.acc.tools), Math.floor(R.tools))
+            R.tools -= k
             S.acc.tools -= k
         } else {
             S.acc.tools = 0

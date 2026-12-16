@@ -2,6 +2,7 @@ import { DEF, DF, HOME, KX, KY, N, NN, WALLISH } from './config'
 import { buildVeil } from './ground'
 import { compass, note, toast } from './helpers'
 import { spawnVillager } from './people'
+import { resOf } from './player'
 import { bailey, bmap, claim, rebuildSites, reg, regAt, rivById } from './state'
 import { GV } from './vars'
 import { lordNews } from './world'
@@ -70,7 +71,7 @@ export function refreshOwn(quiet?) {
         if (rg.owner === 0 && rg.poi && !GV.S.loot[rg.id]) {
             GV.S.loot[rg.id] = 1
             if (rg.poi === 'ruins') {
-                GV.S.res.gold += 120
+                resOf(rg.owner).gold += 120
             }
             if (rg.poi === 'hamlet') {
                 for (let i = 0; i < 4; i++) {

@@ -4,6 +4,7 @@ import { KX, KY } from './config'
 import { cap, compass, flam, pop, puff, toast } from './helpers'
 import { ignite } from './lords'
 import { addSoldier, spawnVillager } from './people'
+import { resOf, soleHuman } from './player'
 import { rnd } from './rng'
 import { rivById, season } from './state'
 import { GV } from './vars'
@@ -66,7 +67,7 @@ export const TALES = {
                     label: 'Send him back',
                     act() {
                         rv.truce = Math.max(rv.truce, 300)
-                        GV.S.res.gold += 40
+                        resOf(soleHuman()).gold += 40
                         toast(
                             rv.name +
                                 ' pays 40 gold for the heir and agrees to five minutes of peace.'
@@ -192,7 +193,7 @@ export const TALES = {
                     cost: { food: 30 },
                     act() {
                         cheer(0.12, 120)
-                        GV.S.res.gold += 30
+                        resOf(soleHuman()).gold += 30
                         toast(
                             'Traders at the harvest fair leave 30 gold. The villagers are merrier for a while.'
                         )
@@ -336,7 +337,7 @@ export const TALES = {
                     label: 'Raid while they burn',
                     act() {
                         const g = 40 + 15 * rv.tier
-                        GV.S.res.gold += g
+                        resOf(soleHuman()).gold += g
                         rv.wealth = Math.max(0, rv.wealth - g * 2)
                         rv.atkIn = Math.min(rv.atkIn, 60)
                         rv.nextFoe = 0
@@ -372,13 +373,13 @@ export function talesTick() {
         if (q.k === 'heir') {
             const rv = rivById(q.id)
             if (rv && !rv.dead) {
-                GV.S.res.gold += 100
+                resOf(soleHuman()).gold += 100
                 addSoldier(GV.keep, KX + 0.5, KY + 2.6, 'knight')
                 toast(
                     'Friends of the heir you sheltered send 100 gold, and a knight rides in to serve you.'
                 )
             } else {
-                GV.S.res.gold += 150
+                resOf(soleHuman()).gold += 150
                 toast(
                     'The heir you sheltered sends 150 gold as thanks, then leaves to rebuild his house.'
                 )
