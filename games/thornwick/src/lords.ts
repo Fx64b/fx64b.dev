@@ -19,7 +19,15 @@ import {
     wet,
 } from './helpers'
 import { baileyOf } from './land'
-import { blocks, enemyCost, rivWalk, search, terrCost, trace } from './path'
+import {
+    blocks,
+    enemyCost,
+    flowFor,
+    rivWalk,
+    search,
+    terrCost,
+    trace,
+} from './path'
 import { follow, goTo, hitSold } from './people'
 import {
     captain,
@@ -43,7 +51,7 @@ import {
     baseTerr,
     bmap,
     clampN,
-    flow,
+    flow as flowBase,
     inMap,
     isNight,
     kMul,
@@ -1567,7 +1575,7 @@ export function removeB(b?) {
         GV.selected = null
     }
 }
-export function flowNext(cx?, cy?) {
+export function flowNext(cx?, cy?, flow: Float32Array = flowBase) {
     let bd = flow[cx + cy * N],
         opts = []
     for (let k = 0; k < 4; k++) {
@@ -1586,7 +1594,7 @@ export function flowNext(cx?, cy?) {
     }
     return opts.length
         ? opts[(rnd() * opts.length) | 0]
-        : [player(soleHuman()).kx, player(soleHuman()).ky]
+        : [nearHuman(cx, cy).kx, nearHuman(cx, cy).ky]
 }
 /* Units of other lords that march on lord `fac`, or that lord's own units when marching on it. */
 export function warFoes(fac?, x?, y?, maxD?) {
@@ -2282,11 +2290,11 @@ export function eUpdate(e?, dt?) {
                 terrain[nx[0] + nx[1] * N] >= 4 ||
                 (nb && !isHuman(nb.o) && !DEF[nb.t].walk)
             ) {
-                nx = flowNext(cx, cy)
+                nx = flowNext(cx, cy, flowFor(e))
             }
             e.next = nx
         } else {
-            e.next = flowNext(cx, cy)
+            e.next = flowNext(cx, cy, flowFor(e))
         }
         e.sw = e.next[1] !== cy ? 1 : 0
     }

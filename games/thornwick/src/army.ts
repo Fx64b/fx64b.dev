@@ -6,7 +6,7 @@
 import { WALLISH } from './config'
 import { hyp } from './detmath'
 import { nope, toast } from './helpers'
-import { dist, search, siegeCost } from './path'
+import { dist, search, siegeOf } from './path'
 import { UNITS } from './people'
 import {
     type Player,
@@ -175,8 +175,8 @@ export function bannerFlow(o: number, id?) {
     const stale = !f || f.t !== t || GV.S.t - f.at > FLOW_AGE
     if (stale && GV.flowTick !== GV.S.t) {
         GV.flowTick = GV.S.t
-        // The cheapest step of siegeCost is 0.55 (a road).
-        search([t], -1, siegeCost, true, 0.55)
+        // The cheapest step of siegeOf is 0.55 (a road).
+        search([t], -1, siegeOf(o), true, 0.55)
         if (!f) {
             f = { d: new Float32Array(dist.length), t, at: 0 }
             flows.set(key, f)

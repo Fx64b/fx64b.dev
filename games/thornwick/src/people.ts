@@ -28,14 +28,15 @@ import {
 } from './helpers'
 import { damageB, hitEnemy } from './lords'
 import {
+    costFor,
     door,
     frontTile,
     rivBlock,
     search,
-    siegeCost,
+    siegeOf,
     terrCost,
     trace,
-    walkCost,
+    walkOf,
 } from './path'
 import {
     captain,
@@ -439,7 +440,7 @@ function lineClear(u?, s?, t?, px?, py?, cost?) {
 export function goTo(u?, tx?, ty?, px?, py?, cost?) {
     const s = tileI(u.x, u.y),
         t = tx + ty * N
-    cost = cost || walkCost
+    cost = cost || walkOf(u.o ?? soleHuman())
     let pts = []
     if (s !== t && u.side !== undefined && lineClear(u, s, t, px, py, cost)) {
         u.path = [[px, py]]
@@ -448,7 +449,7 @@ export function goTo(u?, tx?, ty?, px?, py?, cost?) {
     }
     // A soldier far from a target near its banner walks the banner's flow field
     // most of the way, and searches only the last stretch.
-    const lead = cost === siegeCost && u.sq ? flowLead(u, s, tx, ty) : null,
+    const lead = u.sq && cost === siegeOf(u.o) ? flowLead(u, s, tx, ty) : null,
         s2 = lead && lead.length ? lead[lead.length - 1] : s
     // Every cost here is at least 0.55 a tile, so A* keeps the cheapest path.
     if (s2 !== t && search([s2], t, cost, false, 0.55)) {
@@ -781,7 +782,7 @@ export function idleMove(s?, dt?) {
                     clampN(slot[1]),
                     slot[0],
                     slot[1],
-                    siegeCost
+                    siegeOf(s.o)
                 )
             } else if (bn.fx - bn.fy !== 0) {
                 s.face = bn.fx - bn.fy > 0 ? 1 : -1
@@ -799,7 +800,7 @@ export function idleMove(s?, dt?) {
             t[1],
             t[0] + (rnd() - 0.5) * 0.4,
             t[1] + (rnd() - 0.5) * 0.4,
-            siegeCost
+            siegeOf(s.o)
         )
     }
 }
@@ -914,7 +915,7 @@ export function siegeUpdate(s?, dt?) {
             s.rep -= dt
             if (s.rep <= 0 || !s.path) {
                 s.rep = 1.2
-                goTo(s, clampN(b.cx), clampN(b.cy), b.cx, b.cy, siegeCost)
+                goTo(s, clampN(b.cx), clampN(b.cy), b.cx, b.cy, siegeOf(s.o))
             }
             if (s.path) {
                 sMove(s, dt, sSpeed(s))
@@ -928,22 +929,22 @@ export function siegeUpdate(s?, dt?) {
     idleMove(s, dt)
 }
 /* Engineers only step round buildings, never through them, and climb walls with
-   a siege tower. A path cost has no owner: like the costs in path.ts it is for
-   the side of soleHuman() until each human has their own (phase 2). */
-export const engCost = (i?) => {
-    const b = bmap[i]
-    if (
-        b &&
-        b.o !== soleHuman() &&
-        (b.t === 'gate' || (!DEF[b.t].walk && !(b.stw >= 1)))
-    ) {
-        return Infinity
-    }
-    if (b && b.o === soleHuman() && !DEF[b.t].walk) {
-        return Infinity
-    }
-    return terrCost(i, b)
-}
+   a siege tower: the cost for the engineers of human o. */
+export const engOf = (o: number) =>
+    costFor('eng', o, (o) => (i?) => {
+        const b = bmap[i]
+        if (
+            b &&
+            b.o !== o &&
+            (b.t === 'gate' || (!DEF[b.t].walk && !(b.stw >= 1)))
+        ) {
+            return Infinity
+        }
+        if (b && b.o === o && !DEF[b.t].walk) {
+            return Infinity
+        }
+        return terrCost(i, b)
+    })
 const ENG_WALL = { wall: 1, palisade: 1, tower: 1 }
 export function engTarget(s?, bn?) {
     const tunnel = bn.eng === 'tunnel'
@@ -1035,7 +1036,7 @@ export function engUpdate(s?, dt?) {
         s.rep -= dt
         if (s.rep <= 0 || !s.path) {
             s.rep = 1.5
-            if (!goTo(s, clampN(b.cx), clampN(b.cy), b.cx, b.cy, engCost)) {
+            if (!goTo(s, clampN(b.cx), clampN(b.cy), b.cx, b.cy, engOf(s.o))) {
                 s.tb = null
                 s.think = 3
             }
@@ -1195,7 +1196,7 @@ export function sUpdate(s?, dt?) {
             s.rep -= dt
             if (s.rep <= 0 || !s.path) {
                 s.rep = 0.6
-                goTo(s, clampN(e.x), clampN(e.y), e.x, e.y, siegeCost)
+                goTo(s, clampN(e.x), clampN(e.y), e.x, e.y, siegeOf(s.o))
             }
             if (s.path) {
                 const ox = s.x,
@@ -1219,7 +1220,7 @@ export function sUpdate(s?, dt?) {
             s.rep -= dt
             if (s.rep <= 0 || !s.path) {
                 s.rep = 0.9
-                goTo(s, clampN(b.cx), clampN(b.cy), b.cx, b.cy, siegeCost)
+                goTo(s, clampN(b.cx), clampN(b.cy), b.cx, b.cy, siegeOf(s.o))
             }
             if (s.path) {
                 sMove(s, dt, sSpeed(s, 0.9))

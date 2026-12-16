@@ -259,7 +259,15 @@ The owner chose these rules for the first multiplayer version:
       serves the human he visited. The chronicle marks and the cathedral work
       for each human. What is left for `soleHuman()` is mostly commands (step
     5. and the path costs (3c).
-    - 3c: a path cost and road network for each player (`path.ts`).
+    - 3c (done): paths for each player. The path costs take the owner and
+      are made once for each (`walkOf(o)`, `siegeOf(o)`, `planOf(o)`,
+      `engOf(o)`), so a unit walks with the cost of its own owner. The roads
+      are planned for each human in play. The raiders' flow field leads to
+      the nearest keep of a human in play; with more than one human, each
+      human also has a field (`flowsOf`), and a lord's host follows the field
+      of the human it attacks (`flowFor(e)`). The bailey counts the walls of
+      every human. With one human, nothing changes (the stress test is the
+      same: 3.8 ms of simulation per frame in the war at 3x speed).
 - Step 4 (done): last keep standing. `keepFalls(o)` in `lords.ts`: with
   no other human in play the game is over, as in single-player. Else the
   player is out (`P.out`): their buildings, villagers and soldiers are
