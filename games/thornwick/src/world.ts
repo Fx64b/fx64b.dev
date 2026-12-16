@@ -35,13 +35,13 @@ import {
     isLord,
     me,
     ownKeep,
-    soleHuman,
 } from './player'
 import {
     addB,
     anyKnows,
     baseTerr,
     kMul,
+    knows,
     makeRival,
     rebuildProps,
     reg,
@@ -748,7 +748,7 @@ export function worldTick(dt?) {
         // Land a player has found at the edge opens what lies beyond at once.
         for (const rg of GV.regs) {
             if (rg.gen && anyKnows(rg.id) && atEdge(rg)) {
-                growAround(rg, soleHuman())
+                growAround(rg, GV.S.pl.find((P) => knows(P.id, rg.id)).id)
             }
         }
         // The lords push the edge back too, but more slowly.

@@ -144,21 +144,28 @@ function runTick(dt?) {
         P.burnCd = Math.max(0, P.burnCd - dt)
         if (!captain(P.id) && P.capDown > 0 && (P.capDown -= dt) <= 0) {
             addSoldier(ownKeep(P.id), P.kx + 0.5, P.ky + 2.6, 'captain')
-            note('A new captain takes up the banner of Thornwick.')
-        }
-    }
-    if (GV.S.ev) {
-        if ((GV.S.ev.ttl -= dt) <= 0) {
-            const ev = GV.S.ev
-            GV.S.ev = null
-            if (ev.expire) {
-                ev.expire()
+            if (P.id === GV.me) {
+                note('A new captain takes up the banner of ' + P.name + '.')
             }
         }
-    } else if ((GV.S.evCd -= dt) <= 0) {
-        GV.S.evCd = 130 + rnd() * 80
-        startEvent()
     }
+    // Each player's event card. The event code acts for GV.evO (evO()).
+    for (const P of inPlay()) {
+        GV.evO = P.id
+        if (P.ev) {
+            if ((P.ev.ttl -= dt) <= 0) {
+                const ev = P.ev
+                P.ev = null
+                if (ev.expire) {
+                    ev.expire()
+                }
+            }
+        } else if ((P.evCd -= dt) <= 0) {
+            P.evCd = 130 + rnd() * 80
+            startEvent()
+        }
+    }
+    GV.evO = undefined
     rivalsTick(dt)
     worldTick(dt)
 

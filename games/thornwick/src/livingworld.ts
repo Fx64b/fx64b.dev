@@ -327,7 +327,7 @@ export function livingHowMore(b?, P?, now?) {
 export function livingAct(act?, sel?) {
     switch (act) {
         case 'hireKnight':
-            if (hireKnight(sel.u)) {
+            if (hireKnight(sel.u, GV.me)) {
                 GV.selected = null
             }
             return true

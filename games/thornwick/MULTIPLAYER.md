@@ -247,9 +247,18 @@ The owner chose these rules for the first multiplayer version:
       The lords now measure each human by that human's own army, so they
       attack the weaker human: in the two-human war run, human 10 loses the
       keep at tick 3560.
-    - 3b: the village-wide events and tales (they still act for
-      `soleHuman()`), and the lords' choice of a human to attack
-      (`lords.ts`, the plans and guards near `soleHuman()`).
+    - 3b (done): events, tales and the world. Each player has their own
+      event card and clock (`P.ev`, `P.evCd`); the event code acts for
+      `evO()`, which the event loop, `pickEvent(i, who)` and the tales set
+      (`GV.evO`), and its messages go only to that player (`tell()`,
+      `tellNote()`). The lords plan and attack around the human they aim at:
+      the gate of a castle faces the nearest human (`nearHuman()`), the scout
+      and the approach look at the target, and the human who takes a lord's
+      keep gets it. Travellers, herds, wolves and lightning come to one human
+      at a time, in turn by the tick (`pickHuman()`), and a hired knight
+      serves the human he visited. The chronicle marks and the cathedral work
+      for each human. What is left for `soleHuman()` is mostly commands (step
+    5. and the path costs (3c).
     - 3c: a path cost and road network for each player (`path.ts`).
 - Step 4 (done): last keep standing. `keepFalls(o)` in `lords.ts`: with
   no other human in play the game is over, as in single-player. Else the

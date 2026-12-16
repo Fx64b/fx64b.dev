@@ -1,9 +1,9 @@
 /* Stories of the living world: new random events with choices that matter.
    events.ts picks them next to its own; delayed results live in S.wld.later. */
-import { cap, compass, flam, pop, puff, toast, villOf } from './helpers'
+import { cap, compass, flam, pop, puff, tell, villOf } from './helpers'
 import { ignite } from './lords'
 import { addSoldier, spawnVillager } from './people'
-import { ownKeep, player, resOf, soleHuman } from './player'
+import { evO, ownKeep, pl, player, resOf } from './player'
 import { rnd } from './rng'
 import { knows, rivById, season } from './state'
 import { GV } from './vars'
@@ -12,7 +12,7 @@ import { startWeather, wxIs } from './weather'
 const W = () => GV.S.wld
 const knownLords = () =>
     GV.S.riv.filter(
-        (r?) => !r.dead && r.keepB && !r.keepB.dead && knows(soleHuman(), r.r)
+        (r?) => !r.dead && r.keepB && !r.keepB.dead && knows(evO(), r.r)
     )
 const pickOne = (a?) => a[(rnd() * a.length) | 0]
 /** Villagers are merrier (or gloomier) for a while: added to their needs. */
@@ -28,12 +28,13 @@ export function cheer(amt?, secs?) {
 }
 function settlers(n?) {
     let k = 0
-    for (; k < n && pop(soleHuman()) < cap(soleHuman()); k++) {
-        spawnVillager(soleHuman(), false)
+    for (; k < n && pop(evO()) < cap(evO()); k++) {
+        spawnVillager(evO(), false)
     }
     return k
 }
-const later = (secs?, k?, id?) => W().later.push({ t: GV.S.t + secs, k, id })
+const later = (secs?, k?, id?) =>
+    W().later.push({ t: GV.S.t + secs, k, id, o: evO() })
 
 export const TALES = {
     heir() {
@@ -53,9 +54,9 @@ export const TALES = {
                     cost: { food: 20 },
                     act() {
                         rv.atkIn = Math.min(rv.atkIn, 70)
-                        rv.nextFoe = soleHuman()
+                        rv.nextFoe = evO()
                         later(240, 'heir', rv.id)
-                        toast(
+                        tell(
                             'The heir stays at Thornwick. ' +
                                 rv.name +
                                 ' is angry and will march on you sooner.'
@@ -66,8 +67,8 @@ export const TALES = {
                     label: 'Send him back',
                     act() {
                         rv.truce = Math.max(rv.truce, 300)
-                        resOf(soleHuman()).gold += 40
-                        toast(
+                        resOf(evO()).gold += 40
+                        tell(
                             rv.name +
                                 ' pays 40 gold for the heir and agrees to five minutes of peace.'
                         )
@@ -78,7 +79,7 @@ export const TALES = {
         }
     },
     comet() {
-        const ch = GV.S.b.some((b?) => b.o === soleHuman() && b.t === 'chapel')
+        const ch = GV.S.b.some((b?) => b.o === evO() && b.t === 'chapel')
         return {
             title: 'A comet in the sky',
             text: 'A star with a burning tail hangs over the valley at night. The village whispers of omens.',
@@ -91,7 +92,7 @@ export const TALES = {
                     cost: { food: 40 },
                     act() {
                         cheer(0.12, 150)
-                        toast(
+                        tell(
                             'The village feasts under the comet. People are merrier for a while.'
                         )
                     },
@@ -101,7 +102,7 @@ export const TALES = {
                     cost: { gold: 25 },
                     act() {
                         W().bountyT = Math.max(W().bountyT, 150)
-                        toast(
+                        tell(
                             'The priest calls the comet a sign of plenty. Harvests are a third richer for a while.'
                         )
                     },
@@ -110,7 +111,7 @@ export const TALES = {
                     label: 'Pay it no heed',
                     act() {
                         cheer(-0.1, 120)
-                        toast(
+                        tell(
                             'Fear of the omen spreads. The villagers are glum for a while.'
                         )
                     },
@@ -138,7 +139,7 @@ export const TALES = {
                         if (!rv.out) {
                             rv.atkIn += 150
                         }
-                        toast(
+                        tell(
                             'The revolt drags on. ' +
                                 rv.name +
                                 ' loses gold and has no men to spare for a while.'
@@ -150,7 +151,7 @@ export const TALES = {
                     cost: { gold: 30 },
                     act() {
                         rv.truce = Math.max(rv.truce, 360)
-                        toast(
+                        tell(
                             rv.name +
                                 ' puts down the revolt and agrees to six minutes of peace.'
                         )
@@ -169,7 +170,7 @@ export const TALES = {
         const se = season()
         if (
             (se !== 0 && se !== 1) ||
-            !GV.S.b.some((b?) => b.o === soleHuman() && b.t === 'farm') ||
+            !GV.S.b.some((b?) => b.o === evO() && b.t === 'farm') ||
             wxIs('drought')
         ) {
             return null
@@ -182,7 +183,7 @@ export const TALES = {
                     label: 'Bring in every hand',
                     act() {
                         W().bountyT = Math.max(W().bountyT, 150)
-                        toast(
+                        tell(
                             'Everyone helps in the fields. Harvests are a third richer for a while.'
                         )
                     },
@@ -192,8 +193,8 @@ export const TALES = {
                     cost: { food: 30 },
                     act() {
                         cheer(0.12, 120)
-                        resOf(soleHuman()).gold += 30
-                        toast(
+                        resOf(evO()).gold += 30
+                        tell(
                             'Traders at the harvest fair leave 30 gold. The villagers are merrier for a while.'
                         )
                     },
@@ -202,7 +203,7 @@ export const TALES = {
         }
     },
     healer() {
-        const herbs = !player(soleHuman()).tech.herbal,
+        const herbs = !player(evO()).tech.herbal,
             opts: any[] = [
                 {
                     label: 'Tend the wounded',
@@ -211,7 +212,7 @@ export const TALES = {
                         for (const s of GV.S.sold) {
                             s.hp = s.max
                         }
-                        toast(
+                        tell(
                             'The healer tends your soldiers. Every wound is closed.'
                         )
                     },
@@ -222,14 +223,11 @@ export const TALES = {
                 label: 'Buy her herb lore',
                 cost: { gold: 70 },
                 act() {
-                    player(soleHuman()).tech.herbal = 1
-                    if (
-                        player(soleHuman()).rs &&
-                        player(soleHuman()).rs.id === 'herbal'
-                    ) {
-                        player(soleHuman()).rs = null
+                    player(evO()).tech.herbal = 1
+                    if (player(evO()).rs && player(evO()).rs.id === 'herbal') {
+                        player(evO()).rs = null
                     }
-                    toast(
+                    tell(
                         'The healer teaches you herbal lore. Fires burn out faster, and fever spares the village.'
                     )
                 },
@@ -240,7 +238,7 @@ export const TALES = {
                 cost: { gold: 30 },
                 act() {
                     const n = settlers(2)
-                    toast(
+                    tell(
                         n
                             ? 'The healer and her family settle in Thornwick.'
                             : 'The healer would stay, but there is no free home for her.'
@@ -256,7 +254,7 @@ export const TALES = {
         }
     },
     wedding() {
-        if (villOf(soleHuman()) < 6) {
+        if (villOf(evO()) < 6) {
             return null
         }
         return {
@@ -272,7 +270,7 @@ export const TALES = {
                     act() {
                         cheer(0.15, 150)
                         const n = settlers(2)
-                        toast(
+                        tell(
                             'The whole village dances at the wedding.' +
                                 (n
                                     ? ' Relatives come for the feast and stay on.'
@@ -313,10 +311,7 @@ export const TALES = {
             title: 'Fire in a rival town',
             text:
                 'Smoke rises to the ' +
-                compass(
-                    rv.kx - player(soleHuman()).kx,
-                    rv.ky - player(soleHuman()).ky
-                ) +
+                compass(rv.kx - player(evO()).kx, rv.ky - player(evO()).ky) +
                 ': a fire is raging through the town of ' +
                 rv.name +
                 '.',
@@ -331,7 +326,7 @@ export const TALES = {
                                 b.fire = 0
                             }
                         }
-                        toast(
+                        tell(
                             'Your people help put out the fire. ' +
                                 rv.name +
                                 ' is grateful: five minutes of peace.'
@@ -342,11 +337,11 @@ export const TALES = {
                     label: 'Raid while they burn',
                     act() {
                         const g = 40 + 15 * rv.tier
-                        resOf(soleHuman()).gold += g
+                        resOf(evO()).gold += g
                         rv.wealth = Math.max(0, rv.wealth - g * 2)
                         rv.atkIn = Math.min(rv.atkIn, 60)
-                        rv.nextFoe = soleHuman()
-                        toast(
+                        rv.nextFoe = evO()
+                        tell(
                             'Your riders carry off ' +
                                 g +
                                 ' gold. ' +
@@ -375,31 +370,28 @@ export function talesTick() {
             continue
         }
         w.later.splice(w.later.indexOf(q), 1)
-        if (q.k === 'heir') {
+        GV.evO = q.o
+        if (q.k === 'heir' && !(pl(q.o) && player(q.o).out)) {
             const rv = rivById(q.id)
             if (rv && !rv.dead) {
-                resOf(soleHuman()).gold += 100
+                resOf(evO()).gold += 100
                 addSoldier(
-                    ownKeep(soleHuman()),
-                    player(soleHuman()).kx + 0.5,
-                    player(soleHuman()).ky + 2.6,
+                    ownKeep(evO()),
+                    player(evO()).kx + 0.5,
+                    player(evO()).ky + 2.6,
                     'knight'
                 )
-                toast(
+                tell(
                     'Friends of the heir you sheltered send 100 gold, and a knight rides in to serve you.'
                 )
             } else {
-                resOf(soleHuman()).gold += 150
-                toast(
+                resOf(evO()).gold += 150
+                tell(
                     'The heir you sheltered sends 150 gold as thanks, then leaves to rebuild his house.'
                 )
             }
-            puff(
-                player(soleHuman()).kx + 0.5,
-                player(soleHuman()).ky + 2,
-                6,
-                '#e8c45a'
-            )
+            puff(player(evO()).kx + 0.5, player(evO()).ky + 2, 6, '#e8c45a')
         }
     }
+    GV.evO = undefined
 }

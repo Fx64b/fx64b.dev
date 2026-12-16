@@ -2,7 +2,7 @@ import { logMsg } from './alerts'
 import { eachNear } from './combat'
 import { $, DEF, KEEP_CAP, N } from './config'
 import { hyp } from './detmath'
-import { ownKeep, resOf } from './player'
+import { evO, ownKeep, resOf } from './player'
 import { rnd } from './rng'
 import {
     bmap,
@@ -265,6 +265,17 @@ function msgBox() {
         box.addEventListener('mouseleave', () => holdMsgs(false))
     }
     return box
+}
+/** A message of an event or tale: only its own player sees it. */
+export function tell(msg?, opts?) {
+    if (evO() === GV.me) {
+        toast(msg, opts)
+    }
+}
+export function tellNote(msg?, t?) {
+    if (evO() === GV.me) {
+        note(msg, t)
+    }
 }
 export function toast(msg?, opts?) {
     opts = opts || {}

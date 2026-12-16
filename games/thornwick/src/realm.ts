@@ -7,7 +7,7 @@
 import { $, DAYLEN, DIFF_KEY, SEASONLEN, SEASONS } from './config'
 import { pop, puff } from './helpers'
 import { mulberry } from './noise'
-import { me, ownKeep, player, soleHuman } from './player'
+import { type Player, inPlay, me, ownKeep, player, soleHuman } from './player'
 import { GV } from './vars'
 
 export type Boon = { id: string; name: string; text: string }
@@ -78,23 +78,30 @@ const POP_MARKS = [25, 50, 100],
     LAND_MARKS = [3, 6, 10, 15]
 export function chronTick() {
     const S = GV.S
-    if (!S || S.over || !player(soleHuman()).boon) {
+    if (!S || S.over) {
         return
     }
-    const marks = player(soleHuman()).marks
-    const p = pop(soleHuman())
+    for (const P of inPlay()) {
+        if (P.boon) {
+            chronMarks(P)
+        }
+    }
+}
+function chronMarks(P: Player) {
+    const marks = P.marks,
+        o = P.id,
+        p = pop(o)
     for (const m of POP_MARKS) {
         if (p >= m && !marks['p' + m]) {
             marks['p' + m] = 1
-            chron(m + ' people now lived in Thornwick.')
+            chron(m + ' people now lived in ' + P.name + '.', o)
         }
     }
-    const o = soleHuman(),
-        lands = GV.regs.reduce((n, rg) => n + (rg.owner === o ? 1 : 0), 0)
+    const lands = GV.regs.reduce((n, rg) => n + (rg.owner === o ? 1 : 0), 0)
     for (const m of LAND_MARKS) {
         if (lands >= m && !marks['l' + m]) {
             marks['l' + m] = 1
-            chron('The banner of Thornwick flew over ' + m + ' lands.')
+            chron('The banner of ' + P.name + ' flew over ' + m + ' lands.', o)
         }
     }
 }

@@ -1462,7 +1462,7 @@ $('#inspect').addEventListener('click', (e?) => {
 $('#event').addEventListener('click', (e?) => {
     const a = e.target.closest('[data-ev]')
     if (a) {
-        pickEvent(+a.dataset.ev)
+        pickEvent(+a.dataset.ev, GV.me)
         hud()
     }
 })
@@ -1711,8 +1711,8 @@ export function hud() {
     }
     app.classList.toggle('compact', compact())
     const evEl = $('#event')
-    if (GV.S.ev) {
-        const ev = GV.S.ev
+    if (me().ev) {
+        const ev = me().ev
         const h =
             '<h2>' +
             ev.title +

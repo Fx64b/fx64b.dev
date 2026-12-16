@@ -4,7 +4,7 @@
 import { DEF, DF, N } from './config'
 import { flam, note, toast } from './helpers'
 import { ignite } from './lords'
-import { isHomeKeep, isHuman, soleHuman } from './player'
+import { isHomeKeep, isHuman, pickHuman } from './player'
 import { rnd } from './rng'
 import { bmap, clampN, inMap, pathMap, reduceMotion, season } from './state'
 import { GV } from './vars'
@@ -138,9 +138,10 @@ function strike() {
     if (w.hits <= 0 || rnd() > 0.45) {
         return
     }
+    // The storm strikes one village at a time.
+    const H = pickHuman()
     const c = GV.S.b.filter(
-        (b?) =>
-            b.o === soleHuman() && flam(b) && !isHomeKeep(b) && !(b.fire > 0)
+        (b?) => b.o === H && flam(b) && !isHomeKeep(b) && !(b.fire > 0)
     )
     if (!c.length) {
         return

@@ -53,6 +53,10 @@ export type Player = {
     ateMeat: boolean
     aleCov: number
     clothCov: number
+    /** The event card of this player (a choice with a time limit), and the
+     *  time until the next one. */
+    ev: any
+    evCd: number
     /** The village clocks: the next settler, the next meal, the next tavern
      *  takings, and how many meals in a row went short. */
     growCd: number
@@ -98,6 +102,28 @@ export type Player = {
 /** A new player record. */
 /** The names of the realms, one for each seat. */
 export const REALM_NAMES = ['Thornwick', 'Ashford', 'Brackenmoor', 'Dunmere']
+/** The human the running event or tale is for: the event loop, pickEvent()
+ *  and the tales set GV.evO around each call (events.ts). */
+export const evO = (): number => GV.evO ?? soleHuman()
+/** The human in play whose keep is nearest to x, y (the first on a tie). */
+export function nearHuman(x: number, y: number) {
+    let best = null,
+        bd = Infinity
+    for (const P of inPlay()) {
+        const d = (P.kx - x) * (P.kx - x) + (P.ky - y) * (P.ky - y)
+        if (d < bd) {
+            bd = d
+            best = P
+        }
+    }
+    return best || player(soleHuman())
+}
+/** A human in play, in turn by the tick: for the visitors, herds and storms
+ *  that come to one village at a time. The same on every peer. */
+export const pickHuman = (): number => {
+    const L = inPlay()
+    return L.length ? L[GV.S.tn % L.length].id : GV.S.pl[0].id
+}
 /** The humans whose keep stands. */
 export const inPlay = () => GV.S.pl.filter((P) => !P.out)
 export function newPlayer(
@@ -126,6 +152,8 @@ export function newPlayer(
         ateMeat: false,
         aleCov: 0,
         clothCov: 0,
+        ev: null,
+        evCd: 160,
         growCd: 5,
         eatCd: 8,
         tavCd: 10,

@@ -6,7 +6,7 @@
  */
 import { DEF } from './config'
 import { afford, nope, pay, puff, toast } from './helpers'
-import { soleHuman } from './player'
+import { inPlay, soleHuman } from './player'
 import { GV } from './vars'
 
 export const STAGES = [
@@ -50,9 +50,12 @@ export const gwChapel = (o: number) => gwStage(o) >= 2
 const pct = (f: number) => Math.round(f * 100) + '%'
 
 export function gwTick(dt: number) {
-    // The finished cathedral wins the game: what it does with two humans
-    // depends on the victory rule (MULTIPLAYER.md).
-    const c = cathedral(soleHuman())
+    // A finished cathedral wins the game for its owner (winBy in lords.ts).
+    for (const P of inPlay()) {
+        gwTickC(cathedral(P.id), dt)
+    }
+}
+function gwTickC(c: any, dt: number) {
     if (!c || !c.work) {
         return
     }

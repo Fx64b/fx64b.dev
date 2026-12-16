@@ -29,6 +29,7 @@ import {
     isHuman,
     isLord,
     me,
+    nearHuman,
     ownKeep,
     player,
     resOf,
@@ -37,6 +38,7 @@ import {
 import { rnd } from './rng'
 import {
     addB,
+    anyKnows,
     bAt,
     baseTerr,
     bmap,
@@ -45,7 +47,6 @@ import {
     inMap,
     isNight,
     kMul,
-    knows,
     landOwner,
     rebuildProps,
     reg,
@@ -62,8 +63,10 @@ import { VOID, worldDone } from './world'
 export function rivalPlan(rv?) {
     const P = [],
         a = (t?, dx?, dy?) => P.push([t, rv.kx + dx, rv.ky + dy])
-    const dxp = player(soleHuman()).kx - rv.kx,
-        dyp = player(soleHuman()).ky - rv.ky
+    // The gate faces the nearest human.
+    const NH = nearHuman(rv.kx, rv.ky)
+    const dxp = NH.kx - rv.kx,
+        dyp = NH.ky - rv.ky
     const side =
         Math.abs(dxp) >= Math.abs(dyp) ? (dxp > 0 ? 0 : 1) : dyp > 0 ? 2 : 3
     const gate = [
@@ -392,10 +395,8 @@ export function rivalExpand(rv?) {
             if (c.poi) {
                 sc += 1
             }
-            const dp = hyp(
-                c.sx - player(soleHuman()).kx,
-                c.sy - player(soleHuman()).ky
-            )
+            const H = nearHuman(c.sx, c.sy),
+                dp = hyp(c.sx - H.kx, c.sy - H.ky)
             if (dp < 24) {
                 sc -= ((24 - dp) / 6) * (P.agg < 1 ? 0.5 : 1.2)
             }
@@ -698,8 +699,12 @@ export function launch(rv?, foe?) {
     rv.broke = false
     // What the scout saw: the host goes round to the weakest side first.
     rv.wp = null
-    if (rv.atkDir !== null && rv.atkDir !== undefined) {
-        rv.wp = approachPoint(rv.atkDir)
+    if (
+        rv.atkDir !== null &&
+        rv.atkDir !== undefined &&
+        (rv.atkFor === undefined || rv.atkFor === foe)
+    ) {
+        rv.wp = approachPoint(foe, rv.atkDir)
     }
     GV.flowDirty = true
     const eng = [
@@ -757,10 +762,11 @@ export function addHero(rv?, q?, big?) {
     return true
 }
 /* Where a host gathers before it strikes from direction a (an angle from the keep). */
-export function approachPoint(a?, rads?) {
+export function approachPoint(o: number, a?, rads?) {
+    const H = player(o)
     for (const r of rads || [16, 14, 18, 12]) {
-        const x = player(soleHuman()).kx + 0.5 + Math.cos(a) * r,
-            y = player(soleHuman()).ky + 0.5 + Math.sin(a) * r
+        const x = H.kx + 0.5 + Math.cos(a) * r,
+            y = H.ky + 0.5 + Math.sin(a) * r
         const p = freeNear(x, y, 2)
         if (
             inMap(p[0], p[1]) &&
@@ -773,15 +779,15 @@ export function approachPoint(a?, rads?) {
     return null
 }
 /* The scout's report: the side of Thornwick with the least wall, towers and soldiers. */
-export function weakSide(rv?) {
-    const base = Math.atan2(
-        rv.ky - player(soleHuman()).ky,
-        rv.kx - player(soleHuman()).kx
-    )
+export function weakSide(rv: any, o: number) {
+    const H = player(o)
+    const base = Math.atan2(rv.ky - H.ky, rv.kx - H.kx)
     const shooters = GV.S.b.filter(
-        (b?) => b.o === soleHuman() && (DEF[b.t].range || b.t === 'keep')
+        (b?) => b.o === o && (DEF[b.t].range || b.t === 'keep')
     )
-    const guards = GV.S.sold.filter((s?) => !s.sq && s.kind !== 'scout')
+    const guards = GV.S.sold.filter(
+        (s?) => s.o === o && !s.sq && s.kind !== 'scout'
+    )
     let best = base,
         bs = 1e9
     for (let k = 0; k < 8; k++) {
@@ -790,10 +796,10 @@ export function weakSide(rv?) {
             sa = Math.sin(a)
         let sc = Math.min(k, 8 - k) * 0.8
         for (let r = 3; r <= 15; r++) {
-            const x = clampN(player(soleHuman()).kx + 0.5 + ca * r),
-                y = clampN(player(soleHuman()).ky + 0.5 + sa * r),
+            const x = clampN(H.kx + 0.5 + ca * r),
+                y = clampN(H.ky + 0.5 + sa * r),
                 b = bmap[x + y * N]
-            if (b && b.o === soleHuman() && blocks(b)) {
+            if (b && b.o === o && blocks(b)) {
                 sc += b.hp / 60
             }
             if (terrain[x + y * N] === 3) {
@@ -801,8 +807,8 @@ export function weakSide(rv?) {
             }
         }
         for (const r of [7, 11]) {
-            const px = player(soleHuman()).kx + 0.5 + ca * r,
-                py = player(soleHuman()).ky + 0.5 + sa * r
+            const px = H.kx + 0.5 + ca * r,
+                py = H.ky + 0.5 + sa * r
             for (const t of shooters) {
                 const d = DEF[t.t],
                     rg = t.t === 'keep' ? 4.5 : d.range
@@ -1018,9 +1024,11 @@ export function rivalFall(rv?, by?) {
         }
         return
     }
+    // A human takes the keep: the human whose unit struck the last blow.
+    const H = player(isHuman(by) && !player(by).out ? by : soleHuman())
     for (const k in GV.S.rconq) {
         if (GV.S.rconq[k] === rv.id) {
-            player(soleHuman()).conq[k] = 1
+            H.conq[k] = 1
             delete GV.S.rconq[k]
         }
     }
@@ -1036,24 +1044,28 @@ export function rivalFall(rv?, by?) {
     }
     for (const b of GV.S.b) {
         if (b.o === rv.id) {
-            b.o = soleHuman()
+            b.o = H.id
             b.fire = 0
             b.auto = true
         }
     }
-    player(soleHuman()).conq[rv.r] = 1
-    player(soleHuman()).taken++
-    GV.chron?.('The keep of ' + rv.name + ' fell to Thornwick.')
+    H.conq[rv.r] = 1
+    H.taken++
+    GV.chron?.('The keep of ' + rv.name + ' fell to ' + H.name + '.', H.id)
     const g = 120 * rv.tier
-    resOf(soleHuman()).gold += g
+    H.res.gold += g
     GV.ownDirty = GV.flowDirty = GV.pathsDirty = true
-    toast(
-        'The keep of ' +
-            rv.name +
-            ' has fallen. Its lands and ' +
-            g +
-            ' gold are yours.'
-    )
+    if (H.id === GV.me) {
+        toast(
+            'The keep of ' +
+                rv.name +
+                ' has fallen. Its lands and ' +
+                g +
+                ' gold are yours.'
+        )
+    } else {
+        note('The keep of ' + rv.name + ' fell to ' + H.name + '.')
+    }
     // With one human left in play, every lord fallen wins the realm.
     if (GV.S.riv.every((r?) => r.dead) && !GV.S.won && inPlay().length === 1) {
         if (worldDone()) {
@@ -1078,7 +1090,7 @@ export function rivalsTick(dt?) {
         if (
             !rv.awake &&
             (GV.S.t > Math.max(900 + rv.id * 150, (rv.born || 0) + 600) ||
-                knows(soleHuman(), rv.r) ||
+                anyKnows(rv.r) ||
                 GV.regs.some(
                     (rg?) =>
                         rg.owner === rv.id &&
@@ -1172,12 +1184,10 @@ export function rivalsTick(dt?) {
             !rv.keepB.dead
         ) {
             rv.scoutOut = true
-            const a = Math.atan2(
-                    rv.ky - player(soleHuman()).ky,
-                    rv.kx - player(soleHuman()).kx
-                ),
-                goal = approachPoint(a, [11, 13, 9]),
-                m = muster(rv, 0),
+            const H = player(rv.nextFoe),
+                a = Math.atan2(rv.ky - H.ky, rv.kx - H.kx),
+                goal = approachPoint(H.id, a, [11, 13, 9]),
+                m = muster(rv, H.id),
                 p = freeNear(m[0], m[1], 2)
             if (goal) {
                 const sc = spawnEnemy(
@@ -1341,7 +1351,7 @@ export function rivalsTick(dt?) {
                         9,
                         k ? 'looter' : 'raider',
                         'loot',
-                        2 + player(soleHuman()).wave * 0.3,
+                        2 + nearHuman(b.x, b.y).wave * 0.3,
                         b.x + 0.6,
                         b.y + 0.6 + k * 0.3
                     )
@@ -1522,10 +1532,13 @@ export function damageB(b?, dmg?, raw?, by?) {
             )
         }
         if (b.t === 'camp') {
-            resOf(soleHuman()).gold += 60
-            toast(
-                'The bandit camp is burned out. You take 60 gold from their hoard.'
-            )
+            const H = isHuman(by) ? by : soleHuman()
+            resOf(H).gold += 60
+            if (H === GV.me) {
+                toast(
+                    'The bandit camp is burned out. You take 60 gold from their hoard.'
+                )
+            }
             for (const e of GV.S.en) {
                 if (e.fac === 9) {
                     e.tk = e.tk || 'loot'
@@ -1949,7 +1962,10 @@ export function scoutRide(e?, dt?) {
     }
     follow(e, dt, e.inLand ? e.sp * 0.7 : e.sp)
     if (hyp(e.x - e.goal[0], e.y - e.goal[1]) < 1.5) {
-        rv.atkDir = weakSide(rv)
+        // The scout looks at the human its lord means to attack next.
+        const o = isHuman(rv.nextFoe) ? rv.nextFoe : soleHuman()
+        rv.atkDir = weakSide(rv, o)
+        rv.atkFor = o
         e.mode = 'flee'
         e.path = null
     }

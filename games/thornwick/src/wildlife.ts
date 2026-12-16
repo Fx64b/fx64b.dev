@@ -9,7 +9,16 @@ import { compass, gain, nearestSold, note, puff, toast } from './helpers'
 import { setTerr, spawnEnemy } from './lords'
 import { hsh } from './noise'
 import { goTo, goToB, hitSold } from './people'
-import { isHuman, me, ownKeep, player, resOf, soleHuman } from './player'
+import {
+    isHuman,
+    me,
+    nearHuman,
+    ownKeep,
+    pickHuman,
+    player,
+    resOf,
+    soleHuman,
+} from './player'
 import { rnd } from './rng'
 import {
     bailey,
@@ -73,7 +82,8 @@ function stepTo(a?, tx?, ty?, sp?, dt?) {
 export function spawnHerd() {
     const T = GV.trees,
         // Game is drawn to the woods round a hunter's lodge, so hunters find something.
-        lodges = GV.S.b.filter((b?) => b.o === soleHuman() && b.t === 'lodge'),
+        H = player(pickHuman()),
+        lodges = GV.S.b.filter((b?) => b.o === H.id && b.t === 'lodge'),
         lg =
             lodges.length && rnd() < 0.6
                 ? lodges[(rnd() * lodges.length) | 0]
@@ -85,16 +95,13 @@ export function spawnHerd() {
                       Math.round(lg.cy + (rnd() - 0.5) * 22),
                   ]
                 : T[(rnd() * T.length) | 0],
-            d = hyp(
-                p[0] - player(soleHuman()).kx,
-                p[1] - player(soleHuman()).ky
-            )
+            d = hyp(p[0] - H.kx, p[1] - H.ky)
         if (
             !inMap(p[0], p[1]) ||
             terrain[p[0] + p[1] * N] !== 1 ||
             d < 7 ||
             d > 52 ||
-            !knowsAt(soleHuman(), p[0], p[1])
+            !knowsAt(H.id, p[0], p[1])
         ) {
             continue
         }
@@ -336,17 +343,18 @@ export function spawnWolves() {
         return
     }
     // Look for a tree 14 to 32 tiles from the keep, in known land and outside the walls.
+    const H = player(pickHuman())
     for (let k = 0; k < 60; k++) {
         const a = rnd() * 6.283,
             d = 14 + rnd() * 18,
             p = [
-                Math.round(player(soleHuman()).kx + 0.5 + Math.cos(a) * d),
-                Math.round(player(soleHuman()).ky + 0.5 + Math.sin(a) * d),
+                Math.round(H.kx + 0.5 + Math.cos(a) * d),
+                Math.round(H.ky + 0.5 + Math.sin(a) * d),
             ]
         if (
             !inMap(p[0], p[1]) ||
             terrain[p[0] + p[1] * N] !== 1 ||
-            !knowsAt(soleHuman(), p[0], p[1]) ||
+            !knowsAt(H.id, p[0], p[1]) ||
             bailey[p[0] + p[1] * N] > 0
         ) {
             continue
@@ -470,11 +478,10 @@ export function wolfUpdate(e?, dt?) {
         e.think = 0.5
         e.prey = wolfPrey(e)
         if (!e.prey && (!e.wx || hyp(e.wx - e.x, e.wy - e.y) < 0.8)) {
-            const f = 0.15 + rnd() * 0.3
-            e.wx =
-                e.hx + (player(soleHuman()).kx - e.hx) * f + (rnd() - 0.5) * 6
-            e.wy =
-                e.hy + (player(soleHuman()).ky - e.hy) * f + (rnd() - 0.5) * 6
+            const f = 0.15 + rnd() * 0.3,
+                H = nearHuman(e.hx, e.hy)
+            e.wx = e.hx + (H.kx - e.hx) * f + (rnd() - 0.5) * 6
+            e.wy = e.hy + (H.ky - e.hy) * f + (rnd() - 0.5) * 6
         }
     }
     const q = e.prey
@@ -507,7 +514,7 @@ export function wolfUpdate(e?, dt?) {
     } else {
         e.cd = 4
         e.sk = (e.sk || 0) + 1
-        const R = resOf(soleHuman())
+        const R = resOf(isHuman(o.o) ? o.o : soleHuman())
         R.wool = Math.max(0, R.wool - 3)
         puff(o.cx, o.cy, 4, '#f2ecdc')
         if (e.sk >= 2) {

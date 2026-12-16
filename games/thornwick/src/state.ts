@@ -209,8 +209,6 @@ export function blank(seed = (Math.random() * 1e9) | 0, ids: number[] = [0]) {
         tmod: {},
         riv: [],
         loot: {},
-        evCd: 160,
-        ev: null,
         scoutNote: '',
         mineCd: 8,
         t: 0,

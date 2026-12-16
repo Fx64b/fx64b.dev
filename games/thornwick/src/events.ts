@@ -7,23 +7,23 @@ import {
     dropVillager,
     flam,
     nope,
-    note,
     pay,
     pop,
-    toast,
+    tell,
+    tellNote,
     villOf,
 } from './helpers'
 import { lookAt } from './input'
 import { ignite, setTerr } from './lords'
 import { addSoldier, spawnVillager } from './people'
 import {
+    evO,
     isHomeKeep,
     isHomeReg,
     isLord,
     ownKeep,
     player,
     resOf,
-    soleHuman,
 } from './player'
 import { rnd } from './rng'
 import { addB, bmap, knows, reg, season, terrain } from './state'
@@ -32,7 +32,7 @@ import { GV } from './vars'
 
 export const EVENTS = {
     merchant() {
-        const R = resOf(soleHuman()),
+        const R = resOf(evO()),
             want = R.stone < R.wood ? 'stone' : 'wood'
         return {
             title: 'A travelling merchant',
@@ -42,24 +42,24 @@ export const EVENTS = {
                     label: 'Buy 60 ' + want,
                     cost: { gold: 40 },
                     act() {
-                        resOf(soleHuman())[want] += 60
-                        note('The merchant unloads 60 ' + want + '.')
+                        resOf(evO())[want] += 60
+                        tellNote('The merchant unloads 60 ' + want + '.')
                     },
                 },
                 {
                     label: 'Buy 10 weapons',
                     cost: { gold: 45 },
                     act() {
-                        resOf(soleHuman()).weapons += 10
-                        note('The merchant unloads 10 weapons.')
+                        resOf(evO()).weapons += 10
+                        tellNote('The merchant unloads 10 weapons.')
                     },
                 },
                 {
                     label: 'Sell 80 food',
                     cost: { food: 80 },
                     act() {
-                        resOf(soleHuman()).gold += 35
-                        note('The merchant pays 35 gold for the food.')
+                        resOf(evO()).gold += 35
+                        tellNote('The merchant pays 35 gold for the food.')
                     },
                 },
                 { label: 'Send him on' },
@@ -67,7 +67,7 @@ export const EVENTS = {
         }
     },
     mercs() {
-        const g = 70 + 8 * player(soleHuman()).wave
+        const g = 70 + 8 * player(evO()).wave
         return {
             title: 'Swords for hire',
             text: 'Three hard-eyed swordsmen offer to fight under your banner.',
@@ -78,13 +78,13 @@ export const EVENTS = {
                     act() {
                         for (let i = 0; i < 3; i++) {
                             addSoldier(
-                                ownKeep(soleHuman()),
-                                player(soleHuman()).kx + 0.5 + i * 0.3,
-                                player(soleHuman()).ky + 2.6,
+                                ownKeep(evO()),
+                                player(evO()).kx + 0.5 + i * 0.3,
+                                player(evO()).ky + 2.6,
                                 'sword'
                             )
                         }
-                        note('Three mercenaries join your garrison.')
+                        tellNote('Three mercenaries join your garrison.')
                     },
                 },
                 { label: 'Turn them away' },
@@ -92,27 +92,25 @@ export const EVENTS = {
         }
     },
     plague() {
-        if (villOf(soleHuman()) < 8) {
+        if (villOf(evO()) < 8) {
             return null
         }
         if (
-            GV.S.b.some((b?) => b.t === 'chapel' && b.o === soleHuman()) ||
-            player(soleHuman()).tech.herbal
+            GV.S.b.some((b?) => b.t === 'chapel' && b.o === evO()) ||
+            player(evO()).tech.herbal
         ) {
-            note(
+            tellNote(
                 'Fever is going round the valley, but the care of your ' +
-                    (player(soleHuman()).tech.herbal
-                        ? 'herbalists'
-                        : 'chapel') +
+                    (player(evO()).tech.herbal ? 'herbalists' : 'chapel') +
                     ' spares the village.'
             )
             return null
         }
         const lose = () => {
-            for (let i = 0; i < 2 && villOf(soleHuman()) > 2; i++) {
-                dropVillager(soleHuman())
+            for (let i = 0; i < 2 && villOf(evO()) > 2; i++) {
+                dropVillager(evO())
             }
-            toast('The fever takes two villagers before it passes.')
+            tell('The fever takes two villagers before it passes.')
         }
         return {
             title: 'Fever in the village',
@@ -123,7 +121,9 @@ export const EVENTS = {
                     label: 'Pay the healer',
                     cost: { gold: 30 },
                     act() {
-                        note('The healer tends the sick and the fever breaks.')
+                        tellNote(
+                            'The healer tends the sick and the fever breaks.'
+                        )
                     },
                 },
                 { label: 'Let it pass', act: lose },
@@ -133,9 +133,7 @@ export const EVENTS = {
     bandits() {
         const cand = GV.regs.filter(
             (rg?) =>
-                knows(soleHuman(), rg.id) &&
-                !isLord(rg.owner) &&
-                !isHomeReg(rg.id)
+                knows(evO(), rg.id) && !isLord(rg.owner) && !isHomeReg(rg.id)
         )
         if (!cand.length || GV.S.b.some((b?) => b.t === 'camp')) {
             return null
@@ -152,7 +150,7 @@ export const EVENTS = {
                 reg[x + y * N] !== rg.id ||
                 bmap[x + y * N] ||
                 terrain[x + y * N] >= 3 ||
-                hyp(x - player(soleHuman()).kx, y - player(soleHuman()).ky) < 9
+                hyp(x - player(evO()).kx, y - player(evO()).ky) < 9
             ) {
                 continue
             }
@@ -165,10 +163,7 @@ export const EVENTS = {
                 title: 'Bandits in the wild',
                 text:
                     'Outlaws have pitched a camp to the ' +
-                    compass(
-                        x - player(soleHuman()).kx,
-                        y - player(soleHuman()).ky
-                    ) +
+                    compass(x - player(evO()).kx, y - player(evO()).ky) +
                     '. They will raid your village until the camp is burned out.',
                 opts: [
                     {
@@ -203,14 +198,14 @@ export const EVENTS = {
                     cost: { gold: g },
                     act() {
                         rv.truce = 240
-                        note(rv.name + ' agrees to four minutes of peace.')
+                        tellNote(rv.name + ' agrees to four minutes of peace.')
                     },
                 },
                 {
                     label: 'Refuse',
                     act() {
                         rv.atkIn = Math.min(rv.atkIn, 40)
-                        toast(
+                        tell(
                             'The envoy leaves in anger. ' +
                                 rv.name +
                                 ' will come sooner.'
@@ -221,13 +216,13 @@ export const EVENTS = {
         }
     },
     settlers() {
-        if (pop(soleHuman()) + 3 > cap(soleHuman())) {
+        if (pop(evO()) + 3 > cap(evO())) {
             return null
         }
         for (let i = 0; i < 3; i++) {
-            spawnVillager(soleHuman(), false)
+            spawnVillager(evO(), false)
         }
-        note(
+        tellNote(
             'A family of settlers has heard of Thornwick and joins the village.'
         )
         return null
@@ -237,13 +232,13 @@ export const EVENTS = {
             return null
         }
         const c = GV.S.b.filter(
-            (b?) => b.o === soleHuman() && flam(b) && !isHomeKeep(b)
+            (b?) => b.o === evO() && flam(b) && !isHomeKeep(b)
         )
         if (!c.length) {
             return null
         }
         ignite(c[(rnd() * c.length) | 0])
-        toast('A summer storm. Lightning sets a roof alight.', {
+        tell('A summer storm. Lightning sets a roof alight.', {
             key: 'fire',
             tone: 'warn',
         })
@@ -252,12 +247,12 @@ export const EVENTS = {
     harvest() {
         if (
             season() !== 2 ||
-            !GV.S.b.some((b?) => b.t === 'farm' && b.o === soleHuman())
+            !GV.S.b.some((b?) => b.t === 'farm' && b.o === evO())
         ) {
             return null
         }
-        resOf(soleHuman()).food += 50
-        note('A fine harvest. The barns take in 50 extra food.')
+        resOf(evO()).food += 50
+        tellNote('A fine harvest. The barns take in 50 extra food.')
         return null
     },
 }
@@ -282,7 +277,8 @@ export function startEvent() {
             ev = (TALES[id] || EVENTS[id])()
         if (ev) {
             ev.ttl = ev.max = 45
-            GV.S.ev = ev
+            ev.o = evO()
+            player(evO()).ev = ev
             GV.lastEvent = ''
             return
         }
@@ -291,8 +287,10 @@ export function startEvent() {
         }
     }
 }
-export function pickEvent(i?) {
-    const ev = GV.S.ev
+/** Human `who` picks choice i of their event card. */
+export function pickEvent(i: number, who: number) {
+    const P = player(who),
+        ev = P.ev
     if (!ev) {
         return
     }
@@ -300,15 +298,20 @@ export function pickEvent(i?) {
     if (!o) {
         return
     }
+    GV.evO = who
     if (o.cost) {
-        if (!afford(soleHuman(), o.cost)) {
-            nope('You cannot afford that.')
+        if (!afford(who, o.cost)) {
+            if (who === GV.me) {
+                nope('You cannot afford that.')
+            }
+            GV.evO = undefined
             return
         }
-        pay(soleHuman(), o.cost)
+        pay(who, o.cost)
     }
-    GV.S.ev = null
+    P.ev = null
     if (o.act) {
         o.act()
     }
+    GV.evO = undefined
 }
