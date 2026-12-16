@@ -99,9 +99,11 @@ soldiers, then a war) after the spike, in headless Chromium without a GPU:
 | war, zoom 2, 3x |     4.0 |     6.2 |       9.3 |      12.4 |
 
 On `main`, the war at 3x had a sim p95 of about 12 ms and a frame p95 of
-about 20 ms. The simulation of one full realm costs a few milliseconds a frame,
-so 2 to 4 human realms fit in the 33 ms budget. Most of the frame is the render,
-and each peer renders only its own view.
+about 20 ms. Estimate, not measured: the simulation of one full realm costs a few
+milliseconds a frame (sim p95 4.4 ms in the war at 1x), so 2 to 4 human realms
+probably fit in the 33 ms budget. Most of the frame is the render, and each peer
+renders only its own view. A peer that is behind must also run faster than real
+time to catch up. Measure this after the per-player refactor.
 
 ## Spike results (December 2026)
 
@@ -182,6 +184,9 @@ Limits:
 3. Commands: send each player action (build, train, banner, scout, war cry)
    through a command queue that `GV.onTick` runs, not as a direct call from
    the UI.
-4. Snapshot and load, for desync repair and reconnect.
+4. Snapshot and load, for desync repair and reconnect. A snapshot must also
+   carry, or rebuild on all peers at the same tick, the simulation state
+   outside `GV.S`: the cooldowns in `GV`, the dirty flags, `GV.curSeason`, and
+   the banner flow cache in `army.ts`.
 5. The relay in Go on Fly: rooms with a 6-character code, public and private
    rooms, the turn clock, and hash checks.
