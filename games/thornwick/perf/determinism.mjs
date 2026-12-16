@@ -10,17 +10,19 @@
  * log of each random draw up to the first bad checkpoint, and prints the
  * first draw that differs and the parts of the state that differ.
  *
- * This shows that the simulation does not depend on the frame rate, the
- * camera or the render, in one browser engine. It does not show that two
- * different engines (Chromium, Firefox, WebKit) agree.
+ * With one engine (the default), this shows that the simulation does not
+ * depend on the frame rate, the camera or the render. With --engine-b firefox
+ * or webkit, page B runs in that engine, so the test also shows that the two
+ * engines agree (CI: .github/workflows/thornwick-determinism.yml).
  *
  * Run the game, then the test:
  *   pnpm dev:game
- *   node games/thornwick/perf/determinism.mjs [--ticks 9000] [--seed 12345] [--url ...]
+ *   node games/thornwick/perf/determinism.mjs [--ticks 9000] [--seed 12345]
+ *       [--engine-a chromium] [--engine-b firefox] [--url ...]
  * Exits with 1 when the hashes differ.
  */
 /* global console, process, window, document, setTimeout */
-import { chromium } from 'playwright'
+import * as pw from 'playwright'
 
 const args = process.argv.slice(2)
 const opt = (k, d) => (args.includes(k) ? args[args.indexOf(k) + 1] : d)
@@ -28,11 +30,23 @@ const url = opt('--url', 'http://localhost:5174/games/thornwick/')
 const TICKS = +opt('--ticks', 9000)
 const SEED = +opt('--seed', 12345)
 const CHECK = 150
+const ENGINES = {
+    A: opt('--engine-a', 'chromium'),
+    B: opt('--engine-b', 'chromium'),
+}
 // Negative control: page B changes one bit of the random state at this tick,
 // so the test must report a difference.
 const SABOTAGE = +opt('--sabotage', -1)
 
-const browser = await chromium.launch()
+for (const e of Object.values(ENGINES)) {
+    if (!['chromium', 'firefox', 'webkit'].includes(e)) {
+        throw new Error('unknown engine: ' + e)
+    }
+}
+const browsers = { A: await pw[ENGINES.A].launch() }
+browsers.B = ENGINES.B === ENGINES.A ? browsers.A : await pw[ENGINES.B].launch()
+const closeAll = () =>
+    Promise.all([...new Set(Object.values(browsers))].map((b) => b.close()))
 
 /* The commands of the "player", the same on both pages. Each runs at the start
    of its tick, before the simulation moves, as lockstep will run them. */
@@ -143,7 +157,7 @@ function installScript(T, log) {
 }
 
 async function run(kind, drawsFrom, drawsTo) {
-    const page = await browser.newPage({
+    const page = await browsers[kind].newPage({
         viewport:
             kind === 'A'
                 ? { width: 800, height: 600 }
@@ -286,8 +300,8 @@ const t0 = Date.now()
 const [A, B] = await Promise.all([run('A', -1, -1), run('B', -1, -1)])
 const info = (r) =>
     `tick ${r.tn}, ${r.rn} draws, ${r.buildings} buildings, ${r.pop} villagers, ${r.soldiers} soldiers, ${r.enemies} enemies, ${r.tech} studies done${r.study ? ', studying ' + r.study : ''}${r.over ? ', game over' : ''}`
-console.log('A:', info(A))
-console.log('B:', info(B))
+console.log(`A (${ENGINES.A}):`, info(A))
+console.log(`B (${ENGINES.B}):`, info(B))
 
 if (A.rnOut || B.rnOut) {
     console.log(
@@ -320,12 +334,12 @@ if (
     console.log(
         `same state at all ${n} checkpoints (every ${CHECK} ticks) in ${((Date.now() - t0) / 1000).toFixed(0)} s`
     )
-    await browser.close()
+    await closeAll()
     process.exit(0)
 }
 if (bad < 0) {
     console.log('page B has fewer checkpoints than page A')
-    await browser.close()
+    await closeAll()
     process.exit(1)
 }
 const [tn, ha] = A.hashes[bad],
@@ -344,7 +358,9 @@ const m = Math.max(A2.draws.length, B2.draws.length)
 for (let i = 0; i < m; i++) {
     const a = A2.draws[i],
         b = B2.draws[i]
-    if (!a || !b || a[0] !== b[0] || a[2] !== b[2] || a[3] !== b[3]) {
+    // Call sites are written differently by each engine, so compare the tick,
+    // the draw number and the value; print the sites to help.
+    if (!a || !b || a[0] !== b[0] || a[1] !== b[1] || a[3] !== b[3]) {
         console.log('first different draw:')
         console.log(
             '  A:',
@@ -362,5 +378,5 @@ for (let i = 0; i < m; i++) {
         )
     }
 }
-await browser.close()
+await closeAll()
 process.exit(1)

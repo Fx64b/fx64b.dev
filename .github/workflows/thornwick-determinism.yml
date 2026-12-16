@@ -1,0 +1,77 @@
+name: Thornwick determinism
+
+# Multiplayer lockstep needs the same simulation result in every browser.
+# Page A runs in Chromium, page B in the engine of the matrix; the test
+# compares a hash of the game state every 150 ticks
+# (games/thornwick/perf/determinism.mjs, games/thornwick/MULTIPLAYER.md).
+
+on:
+    pull_request:
+        branches:
+            - 'main'
+        paths:
+            - 'games/thornwick/**'
+            - '.github/workflows/thornwick-determinism.yml'
+    workflow_dispatch:
+
+jobs:
+    determinism:
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+
+        strategy:
+            fail-fast: false
+            matrix:
+                engine: [chromium, firefox, webkit]
+
+        steps:
+            - uses: actions/checkout@v7
+
+            - name: Use Node.js 24.x
+              uses: actions/setup-node@v7
+              with:
+                  node-version: 24.x
+
+            - uses: pnpm/action-setup@v6
+              name: Install pnpm
+
+            - name: Get pnpm store directory
+              shell: bash
+              run: |
+                  echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+
+            - uses: actions/cache@v6
+              name: Setup pnpm cache
+              with:
+                  path: ${{ env.STORE_PATH }}
+                  key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+                  restore-keys: |
+                      ${{ runner.os }}-pnpm-store-
+
+            - name: Install dependencies
+              run: pnpm install
+
+            - name: Install browsers
+              run: pnpm exec playwright install --with-deps chromium ${{ matrix.engine }}
+
+            - name: Start the game
+              run: |
+                  pnpm dev:game > dev-game.log 2>&1 &
+                  for i in $(seq 1 60); do
+                    if curl -sf http://localhost:5174/games/thornwick/ > /dev/null; then
+                      exit 0
+                    fi
+                    sleep 1
+                  done
+                  cat dev-game.log
+                  exit 1
+
+            - name: Chromium against ${{ matrix.engine }}
+              run: |
+                  status=0
+                  for seed in 1 12345; do
+                    echo "## seed $seed"
+                    node games/thornwick/perf/determinism.mjs --ticks 18000 --seed "$seed" \
+                      --engine-a chromium --engine-b ${{ matrix.engine }} || status=1
+                  done
+                  exit $status

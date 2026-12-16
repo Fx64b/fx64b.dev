@@ -11,7 +11,7 @@
  * Run the game, then the test:
  *   pnpm dev:game
  *   node games/thornwick/perf/stress.mjs [--budget 33] [--raster] [--url ...]
- * Needs Playwright with Chromium (pnpm add -D playwright && pnpm exec playwright install chromium).
+ * Needs the browser: pnpm exec playwright install chromium.
  * Exits with 1 when the p95 frame of any phase is over the budget (ms).
  */
 /* global console, process, window, document, performance, setTimeout */
