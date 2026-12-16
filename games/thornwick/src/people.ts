@@ -37,7 +37,7 @@ import {
     trace,
     walkCost,
 } from './path'
-import { player, resOf, soleHuman } from './player'
+import { captain, player, resOf, soleHuman } from './player'
 import { rnd } from './rng'
 import {
     bAt,
@@ -200,7 +200,7 @@ export function addSoldier(home?, x?, y?, kind?) {
     const U = UNITS[kind],
         max =
             kind === 'captain'
-                ? 120 + 30 * GV.S.capLvl
+                ? 120 + 30 * player(home.o).capLvl
                 : Math.round(
                       U.hp * (player(home.o).boon === 'warriors' ? 1.2 : 1)
                   )
@@ -244,7 +244,7 @@ export function addSoldier(home?, x?, y?, kind?) {
     }
     GV.S.sold.push(s)
     if (kind === 'captain') {
-        GV.capU = s
+        GV.caps[s.o] = s
     }
     return s
 }
@@ -255,19 +255,16 @@ export const smithBonus = () =>
     ) * 2
 export function sDmg(s?, tgt?) {
     const U = UNITS[s.kind]
-    let d = s.kind === 'captain' ? 12 + 3 * GV.S.capLvl : U.dmg
+    const P = player(s.o),
+        cap = captain(s.o)
+    let d = s.kind === 'captain' ? 12 + 3 * P.capLvl : U.dmg
     if (!U.siege) {
         d += smithBonus()
     }
-    if (
-        s !== GV.capU &&
-        GV.capU &&
-        !GV.capU.dead &&
-        hyp(GV.capU.x - s.x, GV.capU.y - s.y) < 4.5
-    ) {
+    if (s !== cap && cap && !cap.dead && hyp(cap.x - s.x, cap.y - s.y) < 4.5) {
         d *= 1.2
     }
-    if (GV.S.cry > 0) {
+    if (P.cry > 0) {
         d *= 1.5
     }
     if (U.big && tgt && BIG[tgt.type]) {
@@ -280,7 +277,7 @@ export function sDmg(s?, tgt?) {
     return d * GV.blessMul
 }
 export const sSpeed = (s?, f?) =>
-    UNITS[s.kind].sp * (f || 1) * (GV.S.cry > 0 ? 1.3 : 1)
+    UNITS[s.kind].sp * (f || 1) * (player(s.o).cry > 0 ? 1.3 : 1)
 export function setJob(u?, b?) {
     u.job = b
     u.role = b ? DEF[b.t].role : 'idle'
@@ -727,7 +724,7 @@ export function attackB(s?, b?) {
             t: 0,
             dur: 0.3,
             dmg: sDmg(s) * 0.5,
-            burn: GV.S.burnT > 0,
+            burn: player(s.o).burnT > 0,
         })
     } else {
         s.cd = U.cd
@@ -1054,7 +1051,7 @@ export function sUpdate(s?, dt?) {
         U = UNITS[s.kind],
         arch = !!U.ranged,
         shield = s.kind === 'shield',
-        hold = !mopR && (bn ? bn.st : GV.S.stance) === 'hold',
+        hold = !mopR && (bn ? bn.st : player(s.o).stance) === 'hold',
         hi = arch ? s.hi || 0 : 0
     const [ax, ay] = anchorOf(s)
     if (s.hunt && (s.hunt.dead || (s.huntT -= dt) <= 0)) {
@@ -1147,7 +1144,7 @@ export function sUpdate(s?, dt?) {
                         t: 0,
                         dur: 0.3,
                         dmg: sDmg(s, e),
-                        burn: GV.S.burnT > 0,
+                        burn: player(s.o).burnT > 0,
                         bolt: U.pierce ? 1 : 0,
                     })
                 } else {
@@ -1252,9 +1249,9 @@ export function hitSold(s?, dmg?, how?, att?) {
         if (s.post && s.post.arch === s) {
             s.post.arch = null
         }
-        if (s === GV.capU) {
-            GV.capU = null
-            GV.S.capDown = 60
+        if (s === captain(s.o)) {
+            GV.caps[s.o] = null
+            player(s.o).capDown = 60
             shock(s.x, s.y, 0, null, 35, 10)
             toast(
                 'The captain has fallen. A new one will take up the banner in a while.'
@@ -1366,15 +1363,16 @@ export function sendScout(rgId?) {
     return true
 }
 export function warCry() {
-    if (!GV.capU) {
+    const P = player(soleHuman())
+    if (!captain(P.id)) {
         nope('The captain must be alive to sound the war cry.')
         return
     }
-    if (GV.S.cryCd > 0) {
+    if (P.cryCd > 0) {
         return
     }
-    GV.S.cry = 15
-    GV.S.cryCd = 90
+    P.cry = 15
+    P.cryCd = 90
     for (const s of GV.S.sold) {
         if (UNITS[s.kind].dmg && !UNITS[s.kind].siege) {
             puff(s.x, s.y, 3, '#e8c45a')
@@ -1385,17 +1383,18 @@ export function warCry() {
     )
 }
 export function fireArrows() {
-    if (GV.S.burnCd > 0) {
+    const P = player(soleHuman()),
+        R = P.res
+    if (P.burnCd > 0) {
         return
     }
-    const R = resOf(soleHuman())
     if (R.wood < 20) {
         nope('Fire arrows need 20 wood for pitch and kindling.')
         return
     }
     R.wood -= 20
-    GV.S.burnT = 12
-    GV.S.burnCd = 100
+    P.burnT = 12
+    P.burnCd = 100
     note(
         'Braziers are lit along the walls. For twelve seconds every arrow flies burning.'
     )

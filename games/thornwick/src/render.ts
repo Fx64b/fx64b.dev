@@ -27,6 +27,7 @@ import {
     livingDrawList,
 } from './livingworld'
 import { hsh } from './noise'
+import { isHuman, player } from './player'
 import { R, propSprite, sprite, unitSprite } from './sprites'
 import {
     bAt,
@@ -1007,7 +1008,8 @@ export function render() {
             }
             if (
                 !en &&
-                GV.S.cry > 0 &&
+                isHuman(u.o) &&
+                player(u.o).cry > 0 &&
                 role !== 'scout' &&
                 ((GV.animT * 6 + u.x * 3) | 0) % 3 === 0
             ) {

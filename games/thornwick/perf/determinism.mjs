@@ -132,7 +132,8 @@ function installScript(T, log, scenario) {
         o.won = S.won ? 1 : 0
         o.keepHp = keep().hp
         o.keepLvl = keep().lvl
-        o.capHp = GV.capU ? GV.capU.hp : -1
+        const cap = GV.caps ? GV.caps[0] : GV.capU
+        o.capHp = cap ? cap.hp : -1
         o.tech = Object.keys(pv('tech') || {}).length
         o.study = pv('rs') ? pv('rs').p : -1
         o.disc = Object.keys(pv('disc') || {}).length

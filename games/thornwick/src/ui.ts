@@ -84,7 +84,7 @@ import {
     unitOpen,
     warCry,
 } from './people'
-import { me, soleHuman } from './player'
+import { captain, me, player, soleHuman } from './player'
 import { showBoons } from './realm'
 import { propSprite, sprite } from './sprites'
 import {
@@ -521,10 +521,10 @@ export function armyHTML(close?) {
         (parts.length
             ? parts.join(', ') + '. '
             : 'No soldiers yet. Build a barracks to train them. ') +
-        (GV.capU
-            ? 'Led by the captain, level ' + GV.S.capLvl + '.'
+        (captain(GV.me)
+            ? 'Led by the captain, level ' + me().capLvl + '.'
             : 'The captain has fallen and returns in ' +
-              fmtTime(GV.S.capDown) +
+              fmtTime(me().capDown) +
               '.') +
         '</p>'
     h +=
@@ -556,39 +556,39 @@ export function armyHTML(close?) {
         home +
         (home === 1 ? ' soldier' : ' soldiers') +
         '</span><div class="seg"><button class="btn" data-act="stance:charge" aria-pressed="' +
-        (GV.S.stance === 'charge') +
+        (me().stance === 'charge') +
         '">Charge</button><button class="btn" data-act="stance:hold" aria-pressed="' +
-        (GV.S.stance === 'hold') +
+        (me().stance === 'hold') +
         '">Hold</button></div></div>'
     h +=
         '<p class="note">' +
-        (GV.S.stance === 'charge'
+        (me().stance === 'charge'
             ? 'Soldiers in no squad ride out to meet raiders anywhere on your land.'
             : 'Soldiers in no squad stay close to their barracks and let raiders come to them.') +
         ' Archers man the stone walls.</p>'
     const cs =
-        GV.S.cry > 0
+        me().cry > 0
             ? 'Sounding'
-            : GV.S.cryCd > 0
-              ? 'Ready in ' + fmtTime(GV.S.cryCd)
-              : GV.capU
+            : me().cryCd > 0
+              ? 'Ready in ' + fmtTime(me().cryCd)
+              : captain(GV.me)
                 ? 'Ready'
                 : 'Needs the captain'
     h +=
         '<div class="row"><button class="btn" data-act="cry"' +
-        (GV.S.cryCd > 0 || !GV.capU ? ' disabled' : '') +
+        (me().cryCd > 0 || !captain(GV.me) ? ' disabled' : '') +
         '>War cry</button><span class="note" style="margin:0">' +
         cs +
         '</span></div>'
     const fs =
-        GV.S.burnT > 0
+        me().burnT > 0
             ? 'Burning'
-            : GV.S.burnCd > 0
-              ? 'Ready in ' + fmtTime(GV.S.burnCd)
+            : me().burnCd > 0
+              ? 'Ready in ' + fmtTime(me().burnCd)
               : 'Ready'
     h +=
         '<div class="row"><button class="btn" data-act="fire"' +
-        (GV.S.burnCd > 0 || me().res.wood < 20 ? ' disabled' : '') +
+        (me().burnCd > 0 || me().res.wood < 20 ? ' disabled' : '') +
         '>Fire arrows</button><span class="costs">' +
         costHTML({ wood: 20 }) +
         '</span><span class="note" style="margin:0">' +
@@ -1338,7 +1338,7 @@ $('#inspect').addEventListener('click', (e?) => {
         return
     }
     if (act.startsWith('stance:')) {
-        GV.S.stance = act.slice(7)
+        player(soleHuman()).stance = act.slice(7)
         hud()
         return
     }

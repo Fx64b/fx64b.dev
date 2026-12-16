@@ -20,7 +20,7 @@ import {
 import { baileyOf } from './land'
 import { blocks, enemyCost, rivWalk, search, terrCost, trace } from './path'
 import { follow, goTo, hitSold } from './people'
-import { resOf, soleHuman } from './player'
+import { captain, player, resOf, soleHuman } from './player'
 import { rnd } from './rng'
 import {
     addB,
@@ -1408,20 +1408,20 @@ export function hitEnemy(e?, dmg?, by?) {
             e.y
         )
         puff(e.x, e.y, 4, '#b9b0a0')
+        const P = player(soleHuman()),
+            cap = captain(P.id)
         if (
-            GV.capU &&
-            !GV.capU.dead &&
-            hyp(GV.capU.x - e.x, GV.capU.y - e.y) < 5 &&
-            ++GV.S.capXp >= GV.S.capLvl * 5
+            cap &&
+            !cap.dead &&
+            hyp(cap.x - e.x, cap.y - e.y) < 5 &&
+            ++P.capXp >= P.capLvl * 5
         ) {
-            GV.S.capXp = 0
-            GV.S.capLvl++
-            GV.capU.max += 30
-            GV.capU.hp = GV.capU.max
+            P.capXp = 0
+            P.capLvl++
+            cap.max += 30
+            cap.hp = cap.max
             note(
-                'The captain grows in renown and is now level ' +
-                    GV.S.capLvl +
-                    '.'
+                'The captain grows in renown and is now level ' + P.capLvl + '.'
             )
         }
     }

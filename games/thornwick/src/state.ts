@@ -30,7 +30,8 @@ GV.S = undefined
 // The owner id of the player who looks at this screen (player.ts, me()).
 GV.me = 0
 GV.keep = undefined
-GV.capU = null
+// The living captain of each player (player.ts, captain()).
+GV.caps = {}
 GV.flowDirty = true
 GV.pathsDirty = true
 GV.ownDirty = true
@@ -191,16 +192,8 @@ export function blank(seed = (Math.random() * 1e9) | 0) {
         conq: {},
         loot: {},
         banners: [],
-        capLvl: 1,
-        capXp: 0,
-        capDown: 0,
         evCd: 160,
         ev: null,
-        stance: 'charge',
-        cry: 0,
-        cryCd: 0,
-        burnT: 0,
-        burnCd: 0,
         scoutNote: '',
         mineCd: 8,
         t: 0,
@@ -338,7 +331,7 @@ export function newGame(seed?: number) {
     genWorld(GV.S.seed)
     applyTerrain()
     GV.parts = []
-    GV.capU = null
+    GV.caps = {}
     GV.keep = addB('keep', KX, KY, true, 0)
     for (let k = 0; k < GV.rivSpots.length; k++) {
         const rv = makeRival(k)

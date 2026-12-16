@@ -31,6 +31,7 @@ import {
     train,
     warCry,
 } from './people'
+import { captain } from './player'
 import { applyBoon } from './realm'
 import { cam, render } from './render'
 import { tick } from './sim'
@@ -248,7 +249,7 @@ export async function boot() {
     pick,
     UNITS,
     get capU() {
-        return GV.capU
+        return captain(GV.me)
     },
     inspectHTML,
     flowAt(x?, y?) {

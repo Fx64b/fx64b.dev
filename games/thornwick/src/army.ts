@@ -8,6 +8,7 @@ import { hyp } from './detmath'
 import { nope, toast } from './helpers'
 import { dist, search, siegeCost } from './path'
 import { UNITS } from './people'
+import { captain, soleHuman } from './player'
 import { regAt, rivById, tileI } from './state'
 import { GV } from './vars'
 
@@ -337,7 +338,8 @@ export function assignSquads() {
         s.path = null
     }
     // The captain rides with the largest squad.
-    if (GV.capU && !GV.capU.dead) {
+    const cap = captain(soleHuman())
+    if (cap && !cap.dead) {
         let big = null
         for (const b of B) {
             if (
@@ -348,9 +350,9 @@ export function assignSquads() {
             }
         }
         const id = big ? big.id : 0
-        if (GV.capU.sq !== id) {
-            GV.capU.sq = id
-            GV.capU.path = null
+        if (cap.sq !== id) {
+            cap.sq = id
+            cap.path = null
         }
     }
     // Places in the line: shield-bearers in front, archers behind.

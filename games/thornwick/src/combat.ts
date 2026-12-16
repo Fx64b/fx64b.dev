@@ -5,6 +5,7 @@
 import { DEF, N } from './config'
 import { hyp } from './detmath'
 import { note } from './helpers'
+import { captain, player } from './player'
 import { rnd } from './rng'
 import { bAt, clampN, inMap, ownedT, reg, terrain } from './state'
 import { GV } from './vars'
@@ -196,7 +197,10 @@ export function moraleTick(u?, dt?, bannerAt?) {
             }
         } else if (o.side === u.side) {
             al += weight(o)
-            if (o === GV.capU || (o.type === 'hero' && o.fac === u.fac)) {
+            if (
+                (o.kind === 'captain' && o === captain(o.o)) ||
+                (o.type === 'hero' && o.fac === u.fac)
+            ) {
                 lead = true
             }
         }
@@ -218,7 +222,7 @@ export function moraleTick(u?, dt?, bannerAt?) {
         if (ownedT(clampN(u.x), clampN(u.y))) {
             d += 2
         }
-        if (GV.S.cry > 0) {
+        if (player(u.o).cry > 0) {
             d += 12
         }
     }

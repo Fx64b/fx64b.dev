@@ -203,8 +203,9 @@ Limits:
    stores (`GV.S.res` is now `GV.S.pl[i].res`) and the economy (research, trade
    routes, needs, history, the founding boon) and the fog of war (`disc`; the
    simulation asks `knows(o, region)`, and `rg.disc` is only the fog on the
-   screen of the viewer). Next: the keep, the captain, the banners, and the
-   deeds.
+   screen of the viewer), the captain and the war orders (stance, war cry, fire
+   arrows; `GV.capU` is now the cache `GV.caps[o]`, read with `captain(o)`).
+   Next: the keep, the banners, and the deeds.
    Phase 2 adds the second human.
 3. Commands: send each player action (build, train, banner, scout, war cry)
    through a command queue that `GV.onTick` runs, not as a direct call from

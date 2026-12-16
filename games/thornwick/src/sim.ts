@@ -41,7 +41,7 @@ import {
     train,
     vUpdate,
 } from './people'
-import { player, resOf, soleHuman } from './player'
+import { captain, player, resOf, soleHuman } from './player'
 import { chronTick } from './realm'
 import { rnd } from './rng'
 import { bAt, clampN, isNight, knows, regAt, season, wx, wy } from './state'
@@ -175,13 +175,15 @@ function runTick(dt?) {
             }
         }
     }
-    GV.S.cry = Math.max(0, GV.S.cry - dt)
-    GV.S.cryCd = Math.max(0, GV.S.cryCd - dt)
-    GV.S.burnT = Math.max(0, GV.S.burnT - dt)
-    GV.S.burnCd = Math.max(0, GV.S.burnCd - dt)
-    if (!GV.capU && GV.S.capDown > 0 && (GV.S.capDown -= dt) <= 0) {
-        addSoldier(GV.keep, KX + 0.5, KY + 2.6, 'captain')
-        note('A new captain takes up the banner of Thornwick.')
+    for (const P of GV.S.pl) {
+        P.cry = Math.max(0, P.cry - dt)
+        P.cryCd = Math.max(0, P.cryCd - dt)
+        P.burnT = Math.max(0, P.burnT - dt)
+        P.burnCd = Math.max(0, P.burnCd - dt)
+        if (!captain(P.id) && P.capDown > 0 && (P.capDown -= dt) <= 0) {
+            addSoldier(GV.keep, KX + 0.5, KY + 2.6, 'captain')
+            note('A new captain takes up the banner of Thornwick.')
+        }
     }
     if (GV.S.ev) {
         if ((GV.S.ev.ttl -= dt) <= 0) {
@@ -387,7 +389,7 @@ function runTick(dt?) {
                             t: 0,
                             dur: 0.28,
                             by: b.o,
-                            burn: b.o === 0 && GV.S.burnT > 0,
+                            burn: b.o === 0 && player(b.o).burnT > 0,
                             dmg: isKeep
                                 ? KEEP_DMG[b.lvl - 1]
                                 : b.t === 'mangonel'

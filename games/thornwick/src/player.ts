@@ -43,6 +43,17 @@ export type Player = {
     ateMeat: boolean
     aleCov: number
     clothCov: number
+    /** The captain: level, experience, and the time until a new one comes. */
+    capLvl: number
+    capXp: number
+    capDown: number
+    /** War orders: the stance of soldiers without a banner, the war cry and
+     *  the fire arrows (time left and cooldown). */
+    stance: string
+    cry: number
+    cryCd: number
+    burnT: number
+    burnCd: number
     /** The regions this player has found (region id -> 1). The simulation
      *  asks knows() in state.ts; rg.disc is only the fog of the viewer. */
     disc: Record<number, number>
@@ -73,6 +84,14 @@ export function newPlayer(id: number): Player {
         aleCov: 0,
         clothCov: 0,
         ecoT: { need: 0, cloth: 10, tools: 10, hist: 10, warn: 0 },
+        capLvl: 1,
+        capXp: 0,
+        capDown: 0,
+        stance: 'charge',
+        cry: 0,
+        cryCd: 0,
+        burnT: 0,
+        burnCd: 0,
         disc: {},
     }
 }
@@ -90,6 +109,10 @@ export function pl(id: number): Player | null {
 
 /** The human player with this owner id. Only for an id that is human. */
 export const player = (id: number): Player => pl(id) as Player
+
+/** The living captain of player o, or null. GV.caps is a cache that
+    addSoldier and the death of a captain keep; the units are in GV.S.sold. */
+export const captain = (o: number) => GV.caps[o] || null
 
 /** The player who looks at this screen. Only the UI and the render use it. */
 export const me = (): Player => pl(GV.me) as Player
