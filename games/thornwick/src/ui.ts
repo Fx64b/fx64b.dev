@@ -1642,6 +1642,10 @@ GV.hud = hud
 GV.lastSpeed = 1
 /* Pause toggles: a second press goes on at the speed from before. */
 export function setSpeed(n?) {
+    // A shared game runs at the pace of the relay, for all alike.
+    if (GV.net) {
+        return
+    }
     if (n === 0 && GV.speed === 0) {
         n = GV.lastSpeed || 1
     }
@@ -1683,6 +1687,10 @@ export function rememberDiff(d?) {
 }
 // In a kingdom that has not started yet, the help sheet and the tour can still change its difficulty.
 export function pickStartDiff(d?) {
+    // The difficulty of a shared game is the room's.
+    if (GV.net) {
+        return
+    }
     rememberDiff(d)
     if (GV.S && GV.S.t < 1) {
         GV.S.diff = d
@@ -1703,7 +1711,7 @@ export function showHelp(on?) {
     if (!on) {
         return
     }
-    const fresh = !!GV.S && GV.S.t < 1
+    const fresh = !!GV.S && GV.S.t < 1 && !GV.net
     $('#helpDiff').hidden = !fresh
     $('#helpDiffNow').hidden = fresh
     if (fresh) {
@@ -1727,7 +1735,10 @@ export function showNew(on?) {
     const i = $('#newkDiff')
     i.value = GV.nextDiff
     i._show()
-    $('#newkWarn').hidden = !GV.S || GV.S.over || GV.S.won
+    $('#newkWarn').hidden = !GV.net && (!GV.S || GV.S.over || GV.S.won)
+    $('#newkWarn').textContent = GV.net
+        ? 'This leaves the shared game: your realm falls.'
+        : 'This erases your current kingdom.'
     $('#newkGo').focus()
 }
 $('#helpBtn').addEventListener('click', () => showHelp(true))
@@ -1761,6 +1772,10 @@ $('#overKeep').addEventListener('click', () => {
     GV.overOpen = false
 })
 export function restart() {
+    // A new kingdom alone: leave the shared game first.
+    if (GV.net) {
+        GV.netLeave?.()
+    }
     $('#over').hidden = true
     GV.overOpen = false
     newGame()

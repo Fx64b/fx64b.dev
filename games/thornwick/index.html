@@ -101,6 +101,12 @@
                         <button class="btn" data-speed="2">2×</button>
                         <button class="btn" data-speed="3">3×</button>
                     </div>
+                    <span
+                        id="netBadge"
+                        class="pill soft"
+                        role="status"
+                        hidden
+                    ></span>
                     <button class="btn wideonly" id="realmBtn">
                         <span data-hi="realm"></span>Realm
                     </button>
@@ -868,6 +874,102 @@
                             Found kingdom</button
                         ><button class="btn" id="newkCancel">Cancel</button>
                     </div>
+                    <p class="note mp-hint">
+                        Or play against friends, each with a village:
+                        <button class="btn" id="newkMp">
+                            Play with others
+                        </button>
+                    </p>
+                </div>
+            </div>
+
+            <div class="veil" id="lobby" hidden>
+                <div
+                    class="sheet"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="lobbyTitle"
+                >
+                    <h2 id="lobbyTitle">Play with others</h2>
+                    <p>
+                        Two to four players, each with a village in a ring round
+                        the middle of the realm. The rival lords take the other
+                        places. The last keep standing wins.
+                    </p>
+                    <p class="note" id="lobbyStatus" role="status"></p>
+                    <div id="lobbyHome">
+                        <label class="field"
+                            >Your name
+                            <input
+                                id="lobbyName"
+                                type="text"
+                                maxlength="24"
+                                autocomplete="nickname"
+                        /></label>
+                        <h3>New room</h3>
+                        <label class="check"
+                            ><input type="checkbox" id="lobbyPub" /> Show it in
+                            the list of open rooms</label
+                        >
+                        <button class="btn primary" id="lobbyCreate">
+                            Open a room
+                        </button>
+                        <h3>Join a room</h3>
+                        <div class="row2 join">
+                            <input
+                                id="lobbyCode"
+                                type="text"
+                                maxlength="6"
+                                placeholder="Code"
+                                aria-label="Room code"
+                                autocapitalize="characters"
+                            /><button class="btn" id="lobbyJoin">Join</button>
+                        </div>
+                        <h3>Open rooms</h3>
+                        <ul id="lobbyRooms" class="rooms"></ul>
+                        <button class="btn" id="lobbyRefresh">Refresh</button>
+                    </div>
+                    <div id="lobbyRoom" hidden>
+                        <p>
+                            Room code: <b id="lobbyRoomCode" class="code"></b>
+                            <button class="btn" id="lobbyCopy">
+                                Copy invite link
+                            </button>
+                        </p>
+                        <ul id="lobbyPlayers" class="rooms"></ul>
+                        <div class="diff">
+                            <label for="lobbyDiff"
+                                >Difficulty: <b data-diff-name></b
+                            ></label>
+                            <input
+                                type="range"
+                                id="lobbyDiff"
+                                min="0"
+                                max="4"
+                                step="1"
+                                value="2"
+                            />
+                            <div class="ticks" aria-hidden="true">
+                                <span>Gentle</span><span>Easy</span
+                                ><span>Normal</span><span>Hard</span
+                                ><span>Brutal</span>
+                            </div>
+                            <p class="note" data-diff-note></p>
+                        </div>
+                        <label class="check" id="lobbyRoomPubBox"
+                            ><input type="checkbox" id="lobbyRoomPub" /> Show it
+                            in the list of open rooms</label
+                        >
+                        <p class="note" id="lobbyWait"></p>
+                        <div class="row2">
+                            <button class="btn primary" id="lobbyStart">
+                                Start the game</button
+                            ><button class="btn" id="lobbyLeave">
+                                Leave the room
+                            </button>
+                        </div>
+                    </div>
+                    <button class="btn" id="lobbyClose">Close</button>
                 </div>
             </div>
 

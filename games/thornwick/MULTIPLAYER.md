@@ -332,10 +332,49 @@ o)`, `sendScout(rg, o)`, ...). Found on the way: training took any
   `runCmd(id, ...)` and fails if a result belongs to someone else. A
   browser check clicks the buttons of each panel with a fake net (commands
   only queue) and finds no click that changes `simHash`.
-  Left for step 6: the difficulty is a parameter of the room (now
-  `GV.nextDiff` from local storage), and in a shared game there is no local
-  pause, speed or restart.
-- Step 6: the relay (next steps, item 5).
+  Step 6 made the difficulty a parameter of the room, and took the local
+  pause, speed and restart out of a shared game.
+- Step 6, done: the relay, the net layer and the lobby.
+    - The relay (`relay/`, Go, one dependency: `github.com/coder/websocket`)
+      keeps the rooms in memory: a 6-character code, public or private, up to
+      4 seats with the owner ids 0, 10, 11, 12 in seat order. The host chooses
+      the difficulty and starts the game with two players or more; the AI
+      lords take the other places. Then a turn goes out every 100 ms (3 ticks),
+      with the commands of that time, each stamped with the owner id of its
+      sender: a client cannot act for another player. A seat sends at most 8
+      commands a turn, 4 KB each.
+    - Each peer sends the hash of its state every 150 ticks (only when it is
+      near the newest turn); when two hashes differ, the relay tells all
+      peers, and the game shows "out of step". There is no repair yet (next
+      steps, item 4).
+    - A lost connection keeps the seat: the client tries again for some time,
+      and a reload takes the seat back with the token in session storage. The
+      relay sends the turns with commands so far, and the client runs the
+      game again from the seed, as fast as it can. A player who leaves on
+      purpose resigns: the relay puts a `resign` command in the next turn, and
+      the keep falls on every peer.
+    - `src/net.ts` (no DOM): turn n runs at tick n*3+1 (`GV.onTick`). A peer
+      runs a tick only when its turn has come. It runs at the pace of the
+      relay, 1.5 times as fast when it is more than 4 turns behind, and as many
+      ticks as fit in 12 ms a frame when it is more than 30 ticks behind. A
+      hidden tab gets no animation frames, so a timer runs its ticks once a
+      second. In a shared game `step()` never pauses and never takes the
+      frame-time flush of the dirty maps.
+    - `src/lobby.ts` and the `#lobby` sheet: "Play with others" in the New
+      kingdom sheet; a name, a new room (public or private), join by code or
+      from the list of open rooms, an invite link (`?room=CODE`). The top bar
+      shows the room code, the round trip time, and "catching up" or "out of
+      step". Names from other players go on the page as text only, and the
+      relay keeps only letters, digits, spaces and `-_.'`.
+    - The relay URL comes from `VITE_THORNWICK_RELAY` at build time (default
+      `wss://thornwick-relay.fly.dev/ws`).
+      Checks: `go test -race` in `relay/` (rooms, start, commands with owner
+      ids, hash mismatch, rejoin with the log, resign, a seat freed in the
+      lobby). An end-to-end run with the local relay and two browsers: the same
+      hashes at the same ticks after commands from both seats, after one page
+      stalls for 4 seconds, and after a reload with rejoin; the speed buttons do
+      nothing; when one player leaves, the other wins. `simHash()` costs about
+      5 ms, once every 5 seconds.
 
 ## Next steps
 
@@ -393,9 +432,8 @@ o)`, `sendScout(rg, o)`, ...). Found on the way: training took any
    The fall of a keep follows the rule "last keep standing" (phase 2,
    step 4).
    Phase 2 adds the second human.
-3. Commands: send each player action (build, train, banner, scout, war cry)
-   through a command queue that `GV.onTick` runs, not as a direct call from
-   the UI.
+3. Commands (done, phase 2 steps 5 and 6): each player action goes through
+   a command queue that `GV.onTick` runs, not as a direct call from the UI.
    State that is only for the viewer (`rg.disc`, `seenAt()`, `me()`) must not
    reach the simulation or `simHash()`: each peer has a different viewer.
    `simHash()` leaves `rg.disc` out, and the fingerprint in
@@ -407,8 +445,8 @@ o)`, `sendScout(rg, o)`, ...). Found on the way: training took any
    captain (`GV.keeps`, `GV.caps`), and the caches of the land: `claim`, the
    trees and rocks of each player (`GV.myTrees`, `GV.myRocks`) and the bonus of
    the standing stones (`GV.bless`). `refreshOwn()` rebuilds the land caches.
-5. The relay in Go on Fly: rooms with a 6-character code, public and private
-   rooms, the turn clock, and hash checks.
-   The relay is a folder of its own, with its own `fly.toml` and `Dockerfile`,
-   so that it can be imported into Fly.io as it is. When it is ready, the
-   owner gets the full Fly.io config and the steps to deploy it.
+5. The relay in Go on Fly (done, phase 2 step 6): `relay/`, with its own
+   `fly.toml`, `Dockerfile` and `README.md` (the deploy steps). Before
+   launch: test that an open WebSocket keeps the Machine running (see
+   Hosting), and play a long game with friends to see the speed of a rejoin
+   late in the game.

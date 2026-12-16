@@ -31,9 +31,9 @@ go test -race ./...
 
 ## Settings
 
-| Variable          | Default | Use                                                                                    |
-| ----------------- | ------- | -------------------------------------------------------------------------------------- |
-| `PORT`            | `8080`  | Listen port                                                                            |
+| Variable          | Default | Use                                                                                                             |
+| ----------------- | ------- | --------------------------------------------------------------------------------------------------------------- |
+| `PORT`            | `8080`  | Listen port                                                                                                     |
 | `ALLOWED_ORIGINS` | (empty) | Host patterns of the pages that may connect, comma separated, e.g. `fx64b.dev,*.example.com`. Empty allows all. |
 
 ## Deploy to Fly.io

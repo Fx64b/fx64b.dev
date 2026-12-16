@@ -14,6 +14,7 @@ import { initFrame } from './hudui'
 import { lookAt, pick, readTheme, resize } from './input'
 import { refreshOwn } from './land'
 import * as LIVING from './livingworld'
+import { lobbyBoot, openLobby } from './lobby'
 import {
     chooseFoe,
     countRivals,
@@ -24,6 +25,7 @@ import {
     spawnEnemy,
     weakSide,
 } from './lords'
+import { netStep } from './net'
 import { recomputePaths } from './path'
 import {
     UNITS,
@@ -75,19 +77,24 @@ export const SMOKE = {
 }
 export function step(real?) {
     GV.animT += real
+    // A shared game never waits for one screen: no pause, no speed, and the
+    // ticks come at the pace of the relay (net.ts).
+    const shared = !!GV.net
     const run =
         GV.S &&
         !GV.S.over &&
-        GV.speed > 0 &&
-        !GV.helpOpen &&
-        !GV.tourOpen &&
-        // With more humans, one player's end panel must not stop the game
-        // of the others.
-        (!GV.overOpen || GV.S.pl.length > 1) &&
-        !GV.newOpen &&
-        !GV.realmOpen &&
-        !GV.boonOpen
-    if (GV.S && !run) {
+        (shared ||
+            (GV.speed > 0 &&
+                !GV.helpOpen &&
+                !GV.tourOpen &&
+                // With more humans, one player's end panel must not stop the
+                // game of the others.
+                (!GV.overOpen || GV.S.pl.length > 1) &&
+                !GV.newOpen &&
+                !GV.lobbyOpen &&
+                !GV.realmOpen &&
+                !GV.boonOpen))
+    if (GV.S && !run && !shared) {
         // While the realm stands still, show the changes at once. While it
         // runs, tick() rebuilds the maps (sim.ts).
         if (GV.ownDirty) {
@@ -97,7 +104,9 @@ export function step(real?) {
             recomputePaths()
         }
     }
-    if (run) {
+    if (run && shared) {
+        netStep(real)
+    } else if (run) {
         GV.acc += real * GV.speed
         let n = 0
         while (GV.acc >= STEP && n++ < 12) {
@@ -187,6 +196,7 @@ export async function boot() {
     readTheme()
     newGame()
     openTour()
+    lobbyBoot()
     initFrame()
     buildCards()
     resize()
@@ -203,6 +213,7 @@ export async function boot() {
     },
     issue,
     runCmd,
+    openLobby,
     tick,
     damageB,
     chooseFoe,

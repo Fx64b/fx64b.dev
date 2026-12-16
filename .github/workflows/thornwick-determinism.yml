@@ -54,7 +54,27 @@ jobs:
             - name: Install browsers
               run: pnpm exec playwright install --with-deps chromium ${{ matrix.engine }}
 
+            # The relay of shared games (games/thornwick/relay), for its
+            # tests and the end-to-end run below.
+            - name: Use Go
+              if: matrix.engine == 'chromium'
+              uses: actions/setup-go@v6
+              with:
+                  go-version-file: games/thornwick/relay/go.mod
+                  cache-dependency-path: games/thornwick/relay/go.sum
+
+            - name: Relay tests
+              if: matrix.engine == 'chromium'
+              working-directory: games/thornwick/relay
+              run: |
+                  go vet ./...
+                  go test -race ./...
+                  go build -o "$RUNNER_TEMP/relay" .
+                  PORT=8090 "$RUNNER_TEMP/relay" > "$RUNNER_TEMP/relay.log" 2>&1 &
+
             - name: Start the game
+              env:
+                  VITE_THORNWICK_RELAY: ws://localhost:8090/ws
               run: |
                   pnpm dev:game > dev-game.log 2>&1 &
                   for i in $(seq 1 60); do
@@ -107,3 +127,9 @@ jobs:
                   echo "## --scenario pvp --seed 5, four humans"
                   node games/thornwick/perf/determinism.mjs --ticks 6000 --scenario pvp --seed 5 --humans 4 || status=1
                   exit $status
+
+            # A shared game through the relay: two pages, one room, the same
+            # hashes after commands, a stall and a reload with rejoin.
+            - name: Shared game through the relay
+              if: matrix.engine == 'chromium'
+              run: node games/thornwick/perf/netplay.mjs

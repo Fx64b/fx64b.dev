@@ -1062,7 +1062,7 @@ export function openTour(card?: number) {
         raf = requestAnimationFrame(loop)
     }
 }
-function closeTour() {
+export function closeTour() {
     GV.tourOpen = false
     veil.hidden = true
     stage.replaceChildren()

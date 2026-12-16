@@ -2516,3 +2516,79 @@ button.pill:hover {
         animation: none;
     }
 }
+
+/* ---------- playing with others (lobby.ts) ---------- */
+body.net .seg.speed,
+body.net #helpDiff {
+    display: none !important;
+}
+#netBadge {
+    white-space: nowrap;
+}
+#netBadge.bad {
+    color: var(--madder);
+}
+.mp-hint {
+    margin-top: 14px;
+}
+.mp-hint .btn {
+    margin-left: 6px;
+}
+.sheet .field {
+    display: grid;
+    gap: 4px;
+    margin: 8px 0;
+}
+.sheet .check {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin: 6px 0;
+}
+.sheet input[type='text'] {
+    font: inherit;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--surface2);
+    color: inherit;
+    min-width: 0;
+}
+.sheet .join {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+.sheet .join input {
+    width: 9em;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+}
+.sheet .join .btn {
+    margin-top: 0;
+}
+.sheet .code {
+    font-size: 20px;
+    letter-spacing: 0.12em;
+}
+.rooms {
+    list-style: none;
+    padding: 0 !important;
+}
+.rooms li {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 8px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    margin: 0 0 6px;
+}
+.rooms li .btn {
+    margin-top: 0;
+    padding: 4px 12px;
+}
+.rooms .off {
+    color: var(--muted);
+}

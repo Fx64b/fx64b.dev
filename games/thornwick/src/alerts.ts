@@ -252,6 +252,7 @@ window.addEventListener('keydown', (e?) => {
         GV.helpOpen ||
         GV.tourOpen ||
         GV.newOpen ||
+        GV.lobbyOpen ||
         GV.overOpen ||
         /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as any)?.tagName || '')
     ) {

@@ -11,6 +11,7 @@ import { TRADE_GOODS, closeRoute, openRoute, startResearch } from './eco'
 import { pickEvent } from './events'
 import { gwAct } from './greatwork'
 import { note, toast } from './helpers'
+import { keepFalls } from './lords'
 import { UNITS, fireArrows, huntDown, sendScout, train, warCry } from './people'
 import { player } from './player'
 import { applyBoon } from './realm'
@@ -190,3 +191,10 @@ onCmd('event', (o, a) => pickEvent(int(a.i), o))
 onCmd('knight', (o, a) => hireKnight(trav(a.id), o))
 onCmd('sendOn', (o, a) => sendOn(trav(a.id), o))
 onCmd('gw', (o, a) => gwAct('gw', own(o, a), o))
+// A player who leaves a shared game gives up: the relay sends this for them.
+onCmd('resign', (o) => {
+    for (const Q of GV.S.pl) {
+        GV.chron?.(player(o).name + ' left the realm.', Q.id)
+    }
+    keepFalls(o)
+})

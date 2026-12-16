@@ -177,6 +177,7 @@ func (r *Room) connected() int {
 func (r *Room) startMsg(seat int) map[string]any {
 	return map[string]any{
 		"t":      "start",
+		"code":   r.Code,
 		"seed":   r.Seed,
 		"ids":    r.IDs,
 		"diff":   r.Diff,
