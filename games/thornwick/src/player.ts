@@ -21,6 +21,10 @@ import { GV } from './vars'
 
 export type Player = {
     id: number
+    /** The name of the realm, shown to the other players. */
+    name: string
+    /** The keep fell: the player is out and watches the rest of the game. */
+    out: boolean
     /** The tile of the keep (its corner, like b.x, b.y) and the home region. */
     kx: number
     ky: number
@@ -92,14 +96,21 @@ export type Player = {
 }
 
 /** A new player record. */
+/** The names of the realms, one for each seat. */
+export const REALM_NAMES = ['Thornwick', 'Ashford', 'Brackenmoor', 'Dunmere']
+/** The humans whose keep stands. */
+export const inPlay = () => GV.S.pl.filter((P) => !P.out)
 export function newPlayer(
     id: number,
     kx = MIDX,
     ky = MIDY,
-    home = MIDREG
+    home = MIDREG,
+    name = REALM_NAMES[0]
 ): Player {
     return {
         id,
+        name,
+        out: false,
         kx,
         ky,
         home,
@@ -181,6 +192,14 @@ export const resOf = (id: number) => (pl(id) as Player).res
 
 /**
  * The owner id of the one human player. A marker for code that does not yet
- * say which human it acts for: phase 2 replaces each call.
+ * say which human it acts for: phase 2 replaces each call. With more humans
+ * it is the first whose keep stands.
  */
-export const soleHuman = (): number => GV.S.pl[0].id
+export const soleHuman = (): number => {
+    for (const P of GV.S.pl) {
+        if (!P.out) {
+            return P.id
+        }
+    }
+    return GV.S.pl[0].id
+}

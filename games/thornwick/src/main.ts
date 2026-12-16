@@ -85,7 +85,9 @@ export function step(real?) {
         GV.speed > 0 &&
         !GV.helpOpen &&
         !GV.tourOpen &&
-        !GV.overOpen &&
+        // With more humans, one player's end panel must not stop the game
+        // of the others.
+        (!GV.overOpen || GV.S.pl.length > 1) &&
         !GV.newOpen &&
         !GV.realmOpen &&
         !GV.boonOpen

@@ -11,6 +11,7 @@ import { UNITS } from './people'
 import {
     type Player,
     captain,
+    inPlay,
     isHuman,
     isLord,
     player,
@@ -230,7 +231,7 @@ function endSiege(b: any, o: number) {
 }
 /* Shares soldiers out among the banners of each player. Run about once a second. */
 export function assignSquads() {
-    for (const P of GV.S.pl) {
+    for (const P of inPlay()) {
         squadsOf(P)
     }
 }

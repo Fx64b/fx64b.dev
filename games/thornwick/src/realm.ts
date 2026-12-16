@@ -63,11 +63,13 @@ function when(t: number) {
 }
 /** Add a line to the chronicle of the human player. The callers tell the story
     of Thornwick, so this writes to soleHuman() until a second human exists. */
-export function chron(text: string) {
+/** A line in the chronicle of human o (by default the realm of the
+    village-wide events, until each has their own). */
+export function chron(text: string, o: number = soleHuman()) {
     if (!GV.S) {
         return
     }
-    player(soleHuman()).chron.push({ t: GV.S.t, text })
+    player(o).chron.push({ t: GV.S.t, text })
 }
 GV.chron = chron
 
@@ -116,7 +118,7 @@ export function renown() {
             Math.floor(pop(P.id) / 2) +
             40 * ((ownKeep(P.id) ? ownKeep(P.id).lvl : 1) - 1) +
             60 * (cath ? cath.stage || 0 : 0) +
-            (S.won ? 300 : 0)
+            (S.won && S.winner === P.id ? 300 : 0)
     return Math.round(raw * (DIFF_MUL[S.diff] ?? 1))
 }
 const BEST_KEY = DIFF_KEY + '.best'

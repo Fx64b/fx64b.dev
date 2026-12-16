@@ -1612,7 +1612,10 @@ export function hud() {
         } else {
             p1 = 'Thornwick'
             p2 = 'Peace'
-            p3 = GV.S.won ? 'the realm is yours' : 'no rival in sight'
+            p3 =
+                GV.S.won && GV.S.winner === GV.me
+                    ? 'the realm is yours'
+                    : 'no rival in sight'
         }
     }
     $('#p1').textContent = p1

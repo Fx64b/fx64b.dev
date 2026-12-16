@@ -25,9 +25,10 @@ import { hyp } from './detmath'
 import { rivalFortify } from './fortify'
 import { buildVeil, staleGround } from './ground'
 import { compass, note } from './helpers'
-import { endScreen, rivalExpand, rivalPlan, rivalStep } from './lords'
+import { rivalExpand, rivalPlan, rivalStep, winBy } from './lords'
 import { hsh, mulberry, vnoise } from './noise'
 import {
+    inPlay,
     isHomeKeep,
     isHomeReg,
     isHuman,
@@ -769,9 +770,9 @@ export function worldTick(dt?) {
         !S.won &&
         S.riv.length &&
         S.riv.every((rv?) => rv.dead) &&
+        inPlay().length === 1 &&
         worldDone()
     ) {
-        S.won = true
-        endScreen(true)
+        winBy(inPlay()[0].id, 'realm')
     }
 }

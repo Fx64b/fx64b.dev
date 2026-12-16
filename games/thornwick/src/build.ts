@@ -22,6 +22,7 @@ import {
     isLord,
     me,
     ownKeep,
+    player,
     resOf,
     soleHuman,
 } from './player'
@@ -81,6 +82,9 @@ export function placeErr(t: string, x: number, y: number, o: number) {
             const k = X + Y * N,
                 tr = terrain[k],
                 rg = GV.regs[reg[k]]
+            if (player(o).out) {
+                return 'Your keep has fallen. You can only watch.'
+            }
             if (!knows(o, rg.id)) {
                 return 'That land is unknown. Claim the regions next to it first.'
             }

@@ -37,7 +37,15 @@ import {
     trace,
     walkCost,
 } from './path'
-import { captain, me, ownKeep, player, resOf, soleHuman } from './player'
+import {
+    captain,
+    inPlay,
+    me,
+    ownKeep,
+    player,
+    resOf,
+    soleHuman,
+} from './player'
 import { rnd } from './rng'
 import {
     bAt,
@@ -309,7 +317,7 @@ export function assignJobs() {
             u.job.w++
         }
     }
-    for (const P of GV.S.pl) {
+    for (const P of inPlay()) {
         jobsFor(P.id)
     }
 }

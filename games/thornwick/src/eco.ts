@@ -22,7 +22,14 @@ import { setTerr } from './lords'
 import { hsh } from './noise'
 import { door, frontTile, search, terrCost, trace } from './path'
 import { follow, goTo } from './people'
-import { type Player, isHuman, player, resOf, soleHuman } from './player'
+import {
+    type Player,
+    inPlay,
+    isHuman,
+    player,
+    resOf,
+    soleHuman,
+} from './player'
 import { rnd } from './rng'
 import { bmap, knows, regAt, rivById, rocksOf, terrain, treesOf } from './state'
 import { GV } from './vars'
@@ -94,7 +101,7 @@ export function harvest(x?, y?, n?) {
     delete GV.S.amt[i]
     clearSite(x, y, t)
     puff(x, y, 5, t === 1 ? '#6c9a4a' : '#b5b4aa')
-    for (const P of GV.S.pl) {
+    for (const P of inPlay()) {
         siteWarn(P, t)
     }
 }
@@ -798,7 +805,7 @@ function caravanTick(P: Player, rt?, rv?, dt?) {
 }
 /** Each player's trade routes. */
 export function tradeTick(dt?) {
-    for (const P of GV.S.pl) {
+    for (const P of inPlay()) {
         tradeTickP(P, dt)
     }
 }
@@ -852,7 +859,7 @@ export function sample(P: Player) {
     }
 }
 export function ecoTick(dt?) {
-    for (const P of GV.S.pl) {
+    for (const P of inPlay()) {
         ecoTickP(P, dt)
     }
     tradeTick(dt)

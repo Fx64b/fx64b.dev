@@ -66,12 +66,15 @@ export function gwTick(dt: number) {
     c.prog = 0
     c.drop = 1
     puff(c.cx, c.cy, 18, '#e0b23a')
-    toast(S.done, { tone: 'good' })
+    if (c.o === GV.me) {
+        toast(S.done, { tone: 'good' })
+    }
     GV.chron?.(
-        'The ' + S.name.toLowerCase() + ' of the cathedral were finished.'
+        'The ' + S.name.toLowerCase() + ' of the cathedral were finished.',
+        c.o
     )
     if (c.stage >= STAGES.length) {
-        GV.endScreen?.('wonder')
+        GV.winBy?.(c.o, 'wonder')
     }
 }
 

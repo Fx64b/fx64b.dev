@@ -45,6 +45,7 @@ import {
 import {
     type Player,
     captain,
+    inPlay,
     isHuman,
     me,
     ownKeep,
@@ -122,7 +123,7 @@ function runTick(dt?) {
         revealBySoldiers()
     }
 
-    for (const P of GV.S.pl) {
+    for (const P of inPlay()) {
         villageTick(P, dt, se)
     }
     ecoTick(dt)
@@ -136,7 +137,7 @@ function runTick(dt?) {
             }
         }
     }
-    for (const P of GV.S.pl) {
+    for (const P of inPlay()) {
         P.cry = Math.max(0, P.cry - dt)
         P.cryCd = Math.max(0, P.cryCd - dt)
         P.burnT = Math.max(0, P.burnT - dt)

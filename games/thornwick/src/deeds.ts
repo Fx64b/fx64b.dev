@@ -8,7 +8,7 @@
 import { $, ICON } from './config'
 import { amountText } from './goods'
 import { pop, puff, toast } from './helpers'
-import { ownKeep, player, resOf, soleHuman } from './player'
+import { inPlay, ownKeep, player, resOf, soleHuman } from './player'
 import { GV } from './vars'
 
 type Deed = {
@@ -138,7 +138,7 @@ export const DEEDS: Deed[] = [
         name: 'The crown',
         text: 'Take every rival keep once the realm has reached its full size, or finish the great cathedral.',
         reward: {},
-        prog: (o) => [GV.S.won ? 1 : 0, 1],
+        prog: (o) => [GV.S.won && GV.S.winner === o ? 1 : 0, 1],
     },
 ]
 
@@ -168,7 +168,7 @@ export function checkDeeds() {
     if (!GV.S || !ownKeep(soleHuman()) || GV.S.over) {
         return
     }
-    for (const P of GV.S.pl) {
+    for (const P of inPlay()) {
         deedsOf(P.id)
     }
 }

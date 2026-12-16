@@ -23,6 +23,7 @@ import { blocks, enemyCost, rivWalk, search, terrCost, trace } from './path'
 import { follow, goTo, hitSold } from './people'
 import {
     captain,
+    inPlay,
     isHomeKeep,
     isHomeReg,
     isHuman,
@@ -1053,10 +1054,10 @@ export function rivalFall(rv?, by?) {
             g +
             ' gold are yours.'
     )
-    if (GV.S.riv.every((r?) => r.dead) && !GV.S.won) {
+    // With one human left in play, every lord fallen wins the realm.
+    if (GV.S.riv.every((r?) => r.dead) && !GV.S.won && inPlay().length === 1) {
         if (worldDone()) {
-            GV.S.won = true
-            endScreen(true)
+            winBy(inPlay()[0].id, 'realm')
         } else {
             toast(
                 'Every known keep has fallen. Beyond the mist, other lords may yet rise.'
@@ -1296,30 +1297,33 @@ export function rivalsTick(dt?) {
                 (0.85 + rnd() * 0.3) *
                 DF().atk *
                 P.agg
-            if (isHuman(rv.foe)) {
+            if (isHuman(rv.foe) && !player(rv.foe).out) {
                 const H = player(rv.foe)
                 H.wave++
                 if (H.wave === 1) {
                     GV.chron?.(
                         'The first host, sent by ' +
                             rv.name +
-                            ', was beaten back.'
+                            ', was beaten back.',
+                        H.id
                     )
                 } else if (H.wave % 5 === 0) {
-                    GV.chron?.(H.wave + ' attacks had been beaten back.')
+                    GV.chron?.(H.wave + ' attacks had been beaten back.', H.id)
                 }
                 const bonus = 10 + 5 * Math.round(rv.pw)
-                resOf(soleHuman()).gold += bonus
-                toast(
-                    'The host of ' +
-                        rv.name +
-                        (rv.broke ? ' flees' : ' is beaten back') +
-                        '. You gather ' +
-                        bonus +
-                        ' gold from the field.'
-                )
-                rv.broke = false
+                resOf(H.id).gold += bonus
+                if (H.id === GV.me) {
+                    toast(
+                        'The host of ' +
+                            rv.name +
+                            (rv.broke ? ' flees' : ' is beaten back') +
+                            '. You gather ' +
+                            bonus +
+                            ' gold from the field.'
+                    )
+                }
             }
+            rv.broke = false
             rv.foe = null
             rv.route = null
             rv.wp = null
@@ -1496,7 +1500,7 @@ export function damageB(b?, dmg?, raw?, by?) {
     if (b.hp <= 0) {
         if (isHomeKeep(b)) {
             b.hp = 0
-            endScreen(false)
+            keepFalls(b.o)
             return
         }
         puff(b.cx, b.cy, 12, '#8a7f70')
@@ -2342,44 +2346,152 @@ export function eUpdate(e?, dt?) {
         e.y += (dy / d) * st
     }
 }
-export function endScreen(won?) {
-    if (!won) {
+/*
+ * The end of the game, in the game state (the same on every peer).
+ */
+/** The keep of human o has fallen. With no other human left, the game is
+    over; else the player is out: their realm is gone, and they can watch. */
+export function keepFalls(o: number) {
+    const P = player(o),
+        left = inPlay().filter((Q) => Q.id !== o)
+    GV.chron?.('The keep of ' + P.name + ' fell.', o)
+    if (!left.length) {
         GV.S.over = true
+        endScreen(false)
+        return
     }
-    $('#overTitle').textContent =
-        won === 'wonder'
-            ? 'The great work is done'
-            : won
-              ? 'The realm is yours'
-              : 'The keep has fallen'
-    $('#overText').textContent =
-        won === 'wonder'
-            ? 'The bells of the great cathedral ring over Thornwick, and the lords of the realm come to kneel before it. You broke ' +
-              me().wave +
-              ' attacks along the way. You may rule on in peace, or begin again.'
-            : won
-              ? 'Every rival keep has fallen and all the land flies the banner of Thornwick. You broke ' +
-                me().wave +
-                ' attacks along the way. You may rule on in peace, or begin again.'
-              : me().wave === 0
-                ? 'The first host broke through. Next time, raise a palisade and a watchtower, or train soldiers, before the pennant runs out.'
-                : 'Thornwick broke ' +
-                  me().wave +
-                  (me().wave === 1 ? ' attack' : ' attacks') +
-                  ' and sheltered ' +
-                  pop(GV.me) +
-                  ' people at the end.'
-    $('#overKeep').hidden = !won
-    if (won) {
-        GV.S.won = true
+    P.out = true
+    P.trade = []
+    P.rs = null
+    P.banners = []
+    P.conq = {}
+    for (const Q of left) {
+        GV.chron?.('The keep of ' + P.name + ' fell.', Q.id)
     }
+    for (const b of GV.S.b.filter((x?) => x.o === o)) {
+        removeB(b)
+    }
+    for (const s of GV.S.sold) {
+        if (s.o === o) {
+            s.dead = true
+        }
+    }
+    for (const u of GV.S.vill) {
+        if (u.o === o) {
+            u.dead = true
+        }
+    }
+    GV.S.vill = GV.S.vill.filter((u?) => u.o !== o)
+    // The hosts sent against the fallen keep go home.
+    for (const rv of GV.S.riv) {
+        if (rv.nextFoe === o) {
+            rv.nextFoe = null
+        }
+        if (rv.foe === o) {
+            rv.q = []
+            for (const e of GV.S.en) {
+                if (e.fac === rv.id && e.mode === 'atk') {
+                    e.mode = 'flee'
+                    e.path = null
+                }
+            }
+        }
+    }
+    GV.ownDirty = GV.flowDirty = GV.pathsDirty = true
+    if (left.length === 1) {
+        winBy(left[0].id, 'last')
+    }
+    if (o === GV.me) {
+        endScreen('out')
+    } else {
+        toast('The keep of ' + P.name + ' has fallen.', { tone: 'warn' })
+    }
+}
+/** Human o wins the realm: 'realm' (every lord fell), 'wonder' (the great
+    cathedral) or 'last' (the keeps of the other humans fell). */
+export function winBy(o: number, how: string) {
+    if (GV.S.won) {
+        return
+    }
+    GV.S.won = true
+    GV.S.winner = o
+    GV.S.winHow = how
     GV.chron?.(
-        won === 'wonder'
+        how === 'wonder'
             ? 'The great cathedral was finished, and the realm knelt.'
-            : won
+            : how === 'realm'
               ? 'The last rival keep fell. The realm was won.'
-              : 'The keep of Thornwick fell.'
+              : 'The keeps of the other realms fell. The realm was won.',
+        o
     )
+    if (o === GV.me) {
+        endScreen(how === 'realm' ? true : how)
+    } else {
+        endScreen('beaten', o)
+    }
+}
+GV.winBy = winBy
+/*
+ * The end panel, for the viewer only: it changes no game state.
+ * won: true or 'realm' (all lords fell), 'wonder', 'last' (the viewer won),
+ * false (the viewer's keep fell and the game is over), 'out' (the viewer's
+ * keep fell and the others play on), 'beaten' (human `who` won).
+ */
+export function endScreen(won?, who?: number) {
+    const how = won === true ? 'realm' : won || 'lost',
+        W = who !== undefined ? player(who) : null,
+        waves = (n: number) => n + (n === 1 ? ' attack' : ' attacks')
+    $('#overTitle').textContent =
+        how === 'wonder'
+            ? 'The great work is done'
+            : how === 'realm'
+              ? 'The realm is yours'
+              : how === 'last'
+                ? 'The last keep standing'
+                : how === 'beaten'
+                  ? W.name + ' has won the realm'
+                  : 'The keep has fallen'
+    $('#overText').textContent =
+        how === 'wonder'
+            ? 'The bells of the great cathedral ring over ' +
+              me().name +
+              ', and the lords of the realm come to kneel before it. You broke ' +
+              waves(me().wave) +
+              ' along the way. You may rule on in peace, or begin again.'
+            : how === 'realm'
+              ? 'Every rival keep has fallen and all the land flies the banner of ' +
+                me().name +
+                '. You broke ' +
+                waves(me().wave) +
+                ' along the way. You may rule on in peace, or begin again.'
+              : how === 'last'
+                ? 'The keeps of the other realms have fallen, and ' +
+                  me().name +
+                  ' alone still stands. You broke ' +
+                  waves(me().wave) +
+                  ' along the way. You may rule on, or begin again.'
+                : how === 'beaten'
+                  ? (GV.S.winHow === 'wonder'
+                        ? W.name + ' finished the great cathedral.'
+                        : W.name + ' is the last keep standing.') +
+                    ' The realm is theirs. You can watch on, or begin again.'
+                  : how === 'out'
+                    ? 'The keep of ' +
+                      me().name +
+                      ' has fallen, and the realm is lost. The other players fight on: you can watch the rest of the game, or begin again.'
+                    : me().wave === 0
+                      ? 'The first host broke through. Next time, raise a palisade and a watchtower, or train soldiers, before the pennant runs out.'
+                      : me().name +
+                        ' broke ' +
+                        waves(me().wave) +
+                        ' and sheltered ' +
+                        pop(GV.me) +
+                        ' people at the end.'
+    $('#overKeep').hidden = how === 'lost'
+    $('#overKeep').textContent =
+        how === 'out' || how === 'beaten'
+            ? 'Watch the game'
+            : 'Rule on in peace'
     GV.renderChronicle?.()
     $('#over').hidden = false
     GV.overOpen = true

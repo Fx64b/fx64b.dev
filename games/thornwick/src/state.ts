@@ -18,7 +18,14 @@ import { rivalPlan, rivalStep } from './lords'
 import { hsh } from './noise'
 import { recomputePaths } from './path'
 import { addSoldier, spawnVillager } from './people'
-import { isHuman, newPlayer, ownKeep, player, soleHuman } from './player'
+import {
+    REALM_NAMES,
+    isHuman,
+    newPlayer,
+    ownKeep,
+    player,
+    soleHuman,
+} from './player'
 import { rnd } from './rng'
 import { GV } from './vars'
 import { closeUnopened, genWorld, lordCols, worldInit } from './world'
@@ -188,7 +195,11 @@ export function blank(seed = (Math.random() * 1e9) | 0, ids: number[] = [0]) {
         // The number of the last tick (sim.ts).
         tn: 0,
         // The human players (player.ts).
-        pl: ids.map((id) => newPlayer(id)),
+        pl: ids.map((id, k) =>
+            newPlayer(id, undefined, undefined, undefined, REALM_NAMES[k])
+        ),
+        /** The human who won the realm, or -1. */
+        winner: -1,
         b: [],
         vill: [],
         sold: [],

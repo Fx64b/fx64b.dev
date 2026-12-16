@@ -2,7 +2,15 @@ import { DEF, DF, N, NN, WALLISH } from './config'
 import { buildVeil } from './ground'
 import { compass, note, toast } from './helpers'
 import { spawnVillager } from './people'
-import { isHuman, isLord, me, ownKeep, resOf, soleHuman } from './player'
+import {
+    inPlay,
+    isHuman,
+    isLord,
+    me,
+    ownKeep,
+    resOf,
+    soleHuman,
+} from './player'
 import {
     bailey,
     bmap,
@@ -26,10 +34,10 @@ export function refreshOwn(quiet?) {
             GV.regs[rv.r].owner = rv.id
         }
     }
-    for (const P of GV.S.pl) {
+    for (const P of inPlay()) {
         GV.regs[P.home].owner = P.id
     }
-    for (const P of GV.S.pl) {
+    for (const P of inPlay()) {
         for (const k in P.conq) {
             if (GV.regs[+k].owner === -1) {
                 GV.regs[+k].owner = P.id
@@ -60,7 +68,7 @@ export function refreshOwn(quiet?) {
         }
     }
     refreshClaims()
-    for (const P of GV.S.pl) {
+    for (const P of inPlay()) {
         for (const rg of GV.regs) {
             if (rg.owner === P.id) {
                 P.disc[rg.id] = 1
