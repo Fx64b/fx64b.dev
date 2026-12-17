@@ -21,7 +21,7 @@
  *       [--engine-a chromium] [--engine-b firefox] [--url ...]
  * Exits with 1 when the hashes differ.
  */
-/* global console, process, window, document, setTimeout */
+/* global console, process, window, document, setTimeout, performance */
 import * as pw from 'playwright'
 
 const args = process.argv.slice(2)
@@ -53,6 +53,11 @@ const HID = +opt('--human', 0)
 // a player sees does not change the simulation. The script builds a small
 // village for the second human; the commands still act for the first.
 const HUMANS = +opt('--humans', 1)
+// Snapshot test: page B saves the game at this tick (snapshot.ts), plays
+// another realm for a while, then loads the save and goes on. Page A goes on
+// without a save. From this tick on, the checkpoints also compare a hash of
+// the whole snapshot, which covers more than simHash.
+const SNAP = +opt('--snap', -1)
 if (HUMANS > 1 && GOLDEN) {
     throw new Error('the golden traces are for one human')
 }
@@ -519,7 +524,11 @@ function installScript(T, log, scenario, HID) {
             if (log.rngOk && !log.rngOk() && !log.rngBad) {
                 log.rngBad = tn
             }
-            log.hashes.push([tn, T.simHash()])
+            const h = T.simHash()
+            if (log.snapAt >= 0 && tn >= log.snapAt) {
+                h.snap = log.digest(T.takeSnapshot())
+            }
+            log.hashes.push([tn, h])
             log.fps.push([tn, fp()])
             const n = GV.S.sold.length
             if (log.lastSold !== undefined && n < log.lastSold) {
@@ -607,6 +616,7 @@ async function run(kind, drawsFrom, drawsTo) {
             SCENARIO,
             HID,
             HUMANS,
+            SNAP,
             drawsFrom,
             drawsTo,
             script,
@@ -651,6 +661,14 @@ async function run(kind, drawsFrom, drawsTo) {
                 draws: [],
                 drawsFrom,
                 drawsTo,
+                snapAt: SNAP,
+                digest: (s) => {
+                    let h = 0x811c9dc5 | 0
+                    for (let i = 0; i < s.length; i++) {
+                        h = Math.imul(h ^ s.charCodeAt(i), 0x01000193)
+                    }
+                    return h >>> 0
+                },
             }
             // The generator state is a counter: seed + draws * step. A module
             // that wrote the same field (as eco.ts once did with rs) breaks it.
@@ -668,6 +686,32 @@ async function run(kind, drawsFrom, drawsTo) {
                     }
                     on(tn)
                 }
+            }
+            /* Save the game, play another realm, load the save. The load must
+               give back the same snapshot. */
+            const snapTest = async () => {
+                const me = GV.me,
+                    out = { tn: GV.S.tn },
+                    t0 = performance.now()
+                const s = T.takeSnapshot()
+                out.takeMs = Math.round(performance.now() - t0)
+                out.bytes = s.length
+                const p = await T.packSnapshot(s)
+                out.packed = p.length
+                const on = GV.onTick,
+                    rnOut = GV.rnOut
+                GV.onTick = null
+                T.newGame(SEED + 99, [me])
+                for (let i = 0; i < 300; i++) {
+                    T.tick(1 / 30)
+                }
+                const t1 = performance.now()
+                T.loadSnapshot(await T.unpackSnapshot(p), me)
+                out.loadMs = Math.round(performance.now() - t1)
+                GV.onTick = on
+                GV.rnOut = rnOut
+                out.same = T.takeSnapshot() === s
+                return out
             }
             if (kind === 'A') {
                 while (GV.S.tn < TICKS && !GV.S.over) {
@@ -701,6 +745,9 @@ async function run(kind, drawsFrom, drawsTo) {
                         await new Promise((r) => setTimeout(r, 0))
                     }
                     f++
+                    if (SNAP >= 0 && !log.snap && GV.S.tn >= SNAP) {
+                        log.snap = await snapTest()
+                    }
                 }
             }
             return {
@@ -731,6 +778,7 @@ async function run(kind, drawsFrom, drawsTo) {
                 fps: log.fps,
                 cover: { ...log.cover, boon: log.pv('boon') || '' },
                 draws: log.draws,
+                snap: log.snap,
             }
         },
         {
@@ -742,6 +790,7 @@ async function run(kind, drawsFrom, drawsTo) {
             SCENARIO,
             HID,
             HUMANS,
+            SNAP,
             drawsFrom,
             drawsTo,
             script: installScript.toString(),
@@ -841,10 +890,28 @@ if (A.rngBad || B.rngBad) {
         `something else wrote the random state: A at tick ${A.rngBad}, B at tick ${B.rngBad}`
     )
 }
+if (SNAP >= 0) {
+    const sn = B.snap
+    if (!sn || !sn.same) {
+        console.log(
+            sn
+                ? `the loaded snapshot differs from the saved one (tick ${sn.tn})`
+                : `page B took no snapshot (tick ${SNAP})`
+        )
+        goldenBad = true
+    } else {
+        console.log(
+            `snapshot at tick ${sn.tn}: ${(sn.bytes / 1e6).toFixed(2)} MB, packed ${(sn.packed / 1e3).toFixed(0)} KB, take ${sn.takeMs} ms, load ${sn.loadMs} ms`
+        )
+    }
+}
 let bad = -1
 const n = Math.min(A.hashes.length, B.hashes.length)
 for (let i = 0; i < n; i++) {
-    if (A.hashes[i][1].all !== B.hashes[i][1].all) {
+    if (
+        A.hashes[i][1].all !== B.hashes[i][1].all ||
+        A.hashes[i][1].snap !== B.hashes[i][1].snap
+    ) {
         bad = i
         break
     }

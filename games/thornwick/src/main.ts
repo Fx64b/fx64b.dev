@@ -41,6 +41,12 @@ import { applyBoon } from './realm'
 import { cam, render } from './render'
 import { tick } from './sim'
 import { simHash } from './simhash'
+import {
+    loadSnapshot,
+    packSnapshot,
+    takeSnapshot,
+    unpackSnapshot,
+} from './snapshot'
 import { propSprite, sprite, unitSprite } from './sprites'
 import {
     addB,
@@ -213,6 +219,10 @@ export async function boot() {
     },
     issue,
     runCmd,
+    takeSnapshot,
+    loadSnapshot,
+    packSnapshot,
+    unpackSnapshot,
     openLobby,
     netDrop: dropConnection,
     tick,

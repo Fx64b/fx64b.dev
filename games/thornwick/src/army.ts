@@ -193,6 +193,16 @@ export function bannerFlow(o: number, id?) {
     // A field for a banner that has moved leads to the wrong place.
     return f && f.t === t ? f : null
 }
+/** The banner fields, for a snapshot (snapshot.ts). */
+export const bannerFlows = () => [...flows]
+/** Put back the banner fields of a snapshot. Call after GV.S is set. */
+export function setBannerFlows(l: [string, any][]) {
+    flowsS = GV.S
+    flows.clear()
+    for (const [k, f] of l) {
+        flows.set(k, f)
+    }
+}
 /* After a siege, the squad goes for what is left within this many tiles. */
 export const MOP_R = 13
 /* Hostile units or rival buildings of player o left within MOP_R of a place. */

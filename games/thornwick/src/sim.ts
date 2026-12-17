@@ -21,7 +21,7 @@ import {
     stores,
     tavernTick,
 } from './eco'
-import { startEvent } from './events'
+import { cardOf, startEvent } from './events'
 import { gwTick } from './greatwork'
 import { tintAll } from './ground'
 import {
@@ -173,10 +173,10 @@ function runTick(dt?) {
         GV.evO = P.id
         if (P.ev) {
             if ((P.ev.ttl -= dt) <= 0) {
-                const ev = P.ev
+                const ex = cardOf(P.ev).expire
                 P.ev = null
-                if (ev.expire) {
-                    ev.expire()
+                if (ex) {
+                    ex()
                 }
             }
         } else if ((P.evCd -= dt) <= 0) {

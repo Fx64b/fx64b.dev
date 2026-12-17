@@ -128,6 +128,24 @@ jobs:
                   node games/thornwick/perf/determinism.mjs --ticks 6000 --scenario pvp --seed 5 --humans 4 || status=1
                   exit $status
 
+            # Snapshot (snapshot.ts): page B saves the game, plays another
+            # realm, loads the save and must stay in step with page A, which
+            # never saves. The checkpoints after the save also compare a hash
+            # of the whole snapshot.
+            - name: Same state after a snapshot is loaded
+              run: |
+                  status=0
+                  echo "## --seed 12345, page B in ${{ matrix.engine }}"
+                  node games/thornwick/perf/determinism.mjs --ticks 6000 --seed 12345 --snap 3000 \
+                    --engine-a chromium --engine-b ${{ matrix.engine }} || status=1
+                  if [ "${{ matrix.engine }}" = chromium ]; then
+                    echo "## --scenario war --seed 7"
+                    node games/thornwick/perf/determinism.mjs --ticks 9000 --scenario war --seed 7 --snap 4000 || status=1
+                    echo "## --scenario pvp --seed 5, four humans"
+                    node games/thornwick/perf/determinism.mjs --ticks 6000 --scenario pvp --seed 5 --humans 4 --snap 3000 || status=1
+                  fi
+                  exit $status
+
             # A shared game through the relay: two pages, one room, the same
             # hashes after commands, a stall and a reload with rejoin.
             - name: Shared game through the relay

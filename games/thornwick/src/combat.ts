@@ -45,6 +45,19 @@ export function buildGrid() {
         }
     }
 }
+/** The grid cells in use and their units, for a snapshot (snapshot.ts). */
+export const gridCells = () => used.map((k) => [k, cells[k]] as [number, any[]])
+/** Put back the grid of a snapshot. */
+export function setGridCells(l: [number, any[]][]) {
+    for (const k of used) {
+        cells[k].length = 0
+    }
+    used.length = 0
+    for (const [k, us] of l) {
+        used.push(k)
+        cells[k].push(...us)
+    }
+}
 export function eachNear(x?, y?, r?, fn?) {
     const x0 = cellXY(x - r),
         x1 = cellXY(x + r),
