@@ -404,10 +404,40 @@ function lineClear(u?, s?, t?, px?, py?, cost?) {
     }
     return true
 }
+/* After a search finds no way, places this near the target (in tiles) count as the
+   same place for a short time. A soldier picks a new spot by its banner each time. */
+const NOWAY_R = 3
+function noWay(u?, tx?, ty?, cost?) {
+    u.path = null
+    u.nwT = GV.S.t + 2 + Math.random() * 1.5
+    u.nwC = cost
+    u.nwX = tx
+    u.nwY = ty
+    return false
+}
 export function goTo(u?, tx?, ty?, px?, py?, cost?) {
     const s = tileI(u.x, u.y),
         t = tx + ty * N
     cost = cost || walkCost
+    // A unit that found no way to a place does not look again at once. Behind a
+    // closed ring of walls each search covers the whole map, and many callers
+    // ask again every frame while the unit has no path.
+    if (
+        u.nwT > GV.S.t &&
+        u.nwC === cost &&
+        Math.abs(u.nwX - tx) + Math.abs(u.nwY - ty) <= NOWAY_R
+    ) {
+        u.path = null
+        return false
+    }
+    // The banner's flow field holds every tile with a way to the banner. A
+    // target with a way there, from a tile without one, cannot be reached.
+    if (cost === siegeCost && u.sq) {
+        const f = bannerFlow(u.sq)
+        if (f && f.d[t] < Infinity && !(f.d[s] < Infinity)) {
+            return noWay(u, tx, ty, cost)
+        }
+    }
     let pts = []
     if (s !== t && u.side !== undefined && lineClear(u, s, t, px, py, cost)) {
         u.path = [[px, py]]
@@ -441,8 +471,7 @@ export function goTo(u?, tx?, ty?, px?, py?, cost?) {
         s !== t &&
         !(Math.abs((s % N) - tx) + Math.abs(((s / N) | 0) - ty) <= 1)
     ) {
-        u.path = null
-        return false
+        return noWay(u, tx, ty, cost)
     } else {
         pts = [[px, py]]
     }
