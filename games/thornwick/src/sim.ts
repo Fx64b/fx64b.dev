@@ -513,9 +513,9 @@ export function tick(dt?) {
 
 /*
  * Towers, watchtowers and mangonels that have no foe in reach shoot at foe
- * buildings near them: a bandit camp, or the buildings of a lord at war with
- * their owner. Never at a lord at peace, so a tower on the border does not
- * start a war by itself.
+ * buildings near them. Yours shoot at a bandit camp, and at the buildings of
+ * every lord you have no trade route with, or who is at war with you. A
+ * lord's shoot at the buildings of whoever that lord is at war with.
  */
 const SIEGE_SHOOTERS = { watch: 1, tower: 1, mangonel: 1 }
 /* The owners whose buildings the defences of owner o may shoot at, or null. */
@@ -525,7 +525,10 @@ function foeOwners(o?) {
     if (o === 0) {
         set[9] = 1
         for (const rv of GV.S.riv) {
-            if (!rv.dead && lordHostile(rv)) {
+            if (
+                !rv.dead &&
+                (lordHostile(rv) || !GV.S.trade.some((r?) => r.r === rv.id))
+            ) {
                 set[rv.id] = 1
             }
         }
