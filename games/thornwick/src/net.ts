@@ -13,12 +13,24 @@
  * Every HASH_EVERY ticks each peer sends the hash of its state; the relay
  * tells all peers when two hashes differ.
  *
+ * Snapshots (snapshot.ts): when hashes differ, the relay asks the first
+ * connected peer for its state before a coming turn n, and the other peers
+ * load it at that point. A screen that comes back after a reload loads a
+ * snapshot too, instead of running the whole game again. While a screen
+ * waits for a snapshot, it runs no ticks.
+ *
  * This file has no DOM: the lobby (lobby.ts) shows what it reports.
  */
 import { type Cmd, runCmd } from './cmd'
 import { STEP } from './config'
 import { tick } from './sim'
 import { simHash } from './simhash'
+import {
+    loadSnapshot,
+    packSnapshot,
+    takeSnapshot,
+    unpackSnapshot,
+} from './snapshot'
 import { newGame } from './state'
 import { GV } from './vars'
 
@@ -32,6 +44,12 @@ const BUDGET = 12
 /** Time for ticks in one timer call while the tab is hidden (ms). */
 const HIDDEN_BUDGET = 250
 const PING_MS = 20000
+/** The characters of one snapshot chunk (the relay takes 16 KB a message). */
+const CHUNK = 14000
+/** Snapshot chunks sent at once, and the time between (ms): the relay takes
+    60 messages a second. */
+const CHUNKS_AT_ONCE = 6
+const CHUNK_MS = 250
 const SAVE_KEY = 'thornwick.net'
 
 export type Player = {
@@ -59,7 +77,9 @@ export type NetEvent =
     | { t: 'room'; room: RoomInfo }
     | { t: 'start'; rejoin: boolean; fresh: boolean }
     | { t: 'err'; msg: string }
-    | { t: 'desync'; n: number }
+    | { t: 'desync'; n: number; fix: boolean }
+    | { t: 'synced'; loaded: boolean; fresh: boolean }
+    | { t: 'snapfail'; repair: boolean }
     | { t: 'left'; seat: number; lost: boolean }
     | { t: 'back'; seat: number }
     | { t: 'pong'; ms: number }
@@ -84,6 +104,15 @@ export type Game = {
     ended?: string
     /** The last hash reports: [tick, hash]. */
     hashes: [number, number][]
+    /** The snapshot this screen waits for: the state before turn n, and the
+        chunks so far. A repair, or a rejoin after a reload. */
+    wait: { n: number; parts: string[]; repair: boolean } | null
+    /** This screen sends its state before turn give (-1: none asked). */
+    give: number
+    /** A repair is under way. */
+    fixing: boolean
+    /** The turns before this one are in the loaded snapshot. */
+    floor: number
     send(c: Cmd): void
 }
 
@@ -279,12 +308,42 @@ function onMsg(m: any) {
             }
             emit({ t: 'err', msg: String(m.msg || 'Error') })
             break
-        case 'desync':
-            if (GV.net) {
-                GV.net.desync = m.n
+        case 'desync': {
+            const g = GV.net as Game | null,
+                fix = typeof m.snap === 'number'
+            if (g) {
+                g.desync = m.n
+                g.fixing = fix
+                // The others load the state of the seat that sends it.
+                if (fix && m.from !== g.seat) {
+                    g.wait = { n: m.snap, parts: [], repair: true }
+                }
             }
-            emit({ t: 'desync', n: m.n })
+            emit({ t: 'desync', n: m.n, fix })
             break
+        }
+        case 'snapreq':
+            if (GV.net && typeof m.n === 'number') {
+                GV.net.give = m.n
+            }
+            break
+        case 'snap':
+            snapPart(m)
+            break
+        case 'snapfail':
+            snapFail(m.n)
+            break
+        case 'synced': {
+            // A repair is done: the peers that load the state say so
+            // themselves (loadNet).
+            const g = GV.net as Game | null
+            if (g && !g.wait) {
+                g.desync = -1
+                g.fixing = false
+                emit({ t: 'synced', loaded: false, fresh: false })
+            }
+            break
+        }
         case 'left':
             emit({ t: 'left', seat: m.seat, lost: !!m.lost })
             break
@@ -327,6 +386,14 @@ function startMsg(m: any) {
         acc: 0,
         desync: -1,
         hashes: [],
+        // The relay sends a snapshot to a screen back after a reload.
+        wait:
+            typeof m.snap === 'number'
+                ? { n: m.snap, parts: [], repair: false }
+                : null,
+        give: -1,
+        fixing: false,
+        floor: 0,
         send(c: Cmd) {
             send({ t: 'cmd', c })
         },
@@ -355,13 +422,134 @@ function startMsg(m: any) {
 
 function onTurn(n: number, c: any[]) {
     const g = GV.net as Game | null
-    if (!g || typeof n !== 'number') {
+    if (!g || typeof n !== 'number' || n < g.floor) {
         return
     }
     if (Array.isArray(c) && c.length) {
         g.turns.set(n, c)
     }
     g.last = Math.max(g.last, n)
+}
+
+/* ---------- snapshots ---------- */
+
+/** Sends the state of this screen, which is now before turn g.give. */
+function giveSnap(g: Game) {
+    const n = g.give
+    g.give = -1
+    let s: string
+    try {
+        if (GV.S.tn !== n * g.k) {
+            throw new Error('not at the asked tick')
+        }
+        s = takeSnapshot()
+    } catch (err) {
+        // eslint-disable-next-line no-console
+        console.error('snapshot failed', err)
+        send({ t: 'snapno', n })
+        return
+    }
+    packSnapshot(s).then(
+        (p) => {
+            const of = Math.max(1, Math.ceil(p.length / CHUNK))
+            let i = 0
+            const next = () => {
+                if (GV.net !== g || !connected()) {
+                    return
+                }
+                for (let j = 0; j < CHUNKS_AT_ONCE && i < of; j++, i++) {
+                    send({
+                        t: 'snap',
+                        n,
+                        i,
+                        of,
+                        d: p.slice(i * CHUNK, (i + 1) * CHUNK),
+                    })
+                }
+                if (i < of) {
+                    setTimeout(next, CHUNK_MS)
+                }
+            }
+            next()
+        },
+        () => send({ t: 'snapno', n })
+    )
+}
+
+/** A chunk of the snapshot this screen waits for. */
+function snapPart(m: any) {
+    const g = GV.net as Game | null,
+        w = g?.wait
+    if (
+        !w ||
+        m.n !== w.n ||
+        m.i !== w.parts.length ||
+        typeof m.d !== 'string' ||
+        typeof m.of !== 'number'
+    ) {
+        return
+    }
+    w.parts.push(m.d)
+    if (w.parts.length === m.of) {
+        loadNet(g, w)
+    }
+}
+
+/** Loads the snapshot that has come: the game goes on from turn w.n. */
+async function loadNet(g: Game, w: NonNullable<Game['wait']>) {
+    let json: string
+    try {
+        json = await unpackSnapshot(w.parts.join(''))
+    } catch (err) {
+        // eslint-disable-next-line no-console
+        console.error('snapshot unpack failed', err)
+        snapFail(w.n)
+        return
+    }
+    // The player may have left the game in the meantime.
+    if (GV.net !== g || g.wait !== w) {
+        return
+    }
+    try {
+        loadSnapshot(json, g.ids[g.seat])
+        if (GV.S.tn !== w.n * g.k) {
+            throw new Error('the snapshot is of another tick')
+        }
+    } catch (err) {
+        // eslint-disable-next-line no-console
+        console.error('snapshot load failed', err)
+        // The state is half loaded: start the game again and run the
+        // turns that are left. A repair cannot: its turns have run.
+        newGame(g.seed, g.ids, g.ids[g.seat])
+        snapFail(w.n)
+        return
+    }
+    for (const n of [...g.turns.keys()]) {
+        if (n < w.n) {
+            g.turns.delete(n)
+        }
+    }
+    g.floor = w.n
+    g.wait = null
+    g.acc = 0
+    g.desync = -1
+    g.fixing = false
+    emit({ t: 'synced', loaded: true, fresh: !w.repair })
+}
+
+/** The snapshot of turn n does not come. A rejoin runs the turns instead; a
+    repair leaves the game out of step. */
+function snapFail(n: number) {
+    const g = GV.net as Game | null
+    if (!g) {
+        return
+    }
+    g.fixing = false
+    const w = g.wait
+    if (w && w.n === n) {
+        g.wait = null
+        emit({ t: 'snapfail', repair: w.repair })
+    }
 }
 
 /** The game is over for this screen: back to a game alone. */
@@ -439,6 +627,14 @@ export function netStep(real: number, budget = BUDGET) {
     if (!g || !GV.S || GV.S.over || g.ended) {
         return
     }
+    // No tick runs while a snapshot is on its way: it replaces the state.
+    if (g.wait) {
+        g.acc = 0
+        return
+    }
+    if (g.give >= 0 && GV.S.tn >= g.give * g.k) {
+        giveSnap(g)
+    }
     let gap = behind()
     if (gap <= 0) {
         // Wait for the next turn; do not save time for later.
@@ -450,6 +646,10 @@ export function netStep(real: number, budget = BUDGET) {
     const far = gap > 30,
         t0 = performance.now()
     while (gap > 0 && (far || g.acc >= STEP) && !GV.S.over) {
+        // The state that the relay asked for is the state between two ticks.
+        if (g.give >= 0 && GV.S.tn >= g.give * g.k) {
+            giveSnap(g)
+        }
         tick(STEP)
         g.acc = Math.max(0, g.acc - STEP)
         gap--

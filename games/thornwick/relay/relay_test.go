@@ -262,3 +262,139 @@ func TestLostSeat(t *testing.T) {
 	d.send(map[string]any{"t": "rejoin", "code": code, "token": tok})
 	d.next("err")
 }
+
+// startGame makes a room of n players and starts it.
+func startGame(t *testing.T, url string, n int) ([]*tc, []map[string]any) {
+	cs, rooms := []*tc{}, []map[string]any{}
+	for i := 0; i < n; i++ {
+		c := dial(t, url)
+		if i == 0 {
+			c.send(map[string]any{"t": "create", "name": "Ann"})
+		} else {
+			c.send(map[string]any{"t": "join", "code": rooms[0]["code"], "name": "P"})
+		}
+		cs = append(cs, c)
+		rooms = append(rooms, c.next("room"))
+	}
+	cs[0].send(map[string]any{"t": "start"})
+	for _, c := range cs {
+		c.next("start")
+	}
+	return cs, rooms
+}
+
+func TestSnapRepair(t *testing.T) {
+	srv := httptest.NewServer(newServerMux())
+	defer srv.Close()
+	cs, _ := startGame(t, srv.URL, 3)
+	a, b, c := cs[0], cs[1], cs[2]
+	// A desync: the first seat sends its state, the others load it.
+	a.send(map[string]any{"t": "hash", "n": 150, "h": 1})
+	b.send(map[string]any{"t": "hash", "n": 150, "h": 2})
+	req := a.next("snapreq")
+	n := req["n"].(float64)
+	for _, x := range cs {
+		d := x.next("desync")
+		if d["snap"].(float64) != n || d["from"].(float64) != 0 {
+			t.Fatalf("bad desync: %v", d)
+		}
+	}
+	// Only the asked seat may send, and only in order.
+	b.send(map[string]any{"t": "snap", "n": n, "i": 0, "of": 2, "d": "xx"})
+	a.send(map[string]any{"t": "snap", "n": n, "i": 0, "of": 2, "d": "ab"})
+	a.send(map[string]any{"t": "snap", "n": n, "i": 1, "of": 2, "d": "cd"})
+	for _, x := range []*tc{b, c} {
+		p0, p1 := x.next("snap"), x.next("snap")
+		if p0["d"] != "ab" || p1["d"] != "cd" || p1["i"].(float64) != 1 || p1["n"].(float64) != n {
+			t.Fatalf("bad chunks: %v %v", p0, p1)
+		}
+	}
+	for _, x := range cs {
+		if d := x.next("synced"); d["n"].(float64) != n {
+			t.Fatalf("bad synced: %v", d)
+		}
+	}
+	// Hashes of before the repair no longer count; new ones do.
+	floor := int(n) * TicksPerTurn
+	a.send(map[string]any{"t": "hash", "n": floor, "h": 5})
+	b.send(map[string]any{"t": "hash", "n": floor, "h": 6})
+	a.send(map[string]any{"t": "hash", "n": floor + 150, "h": 5})
+	b.send(map[string]any{"t": "hash", "n": floor + 150, "h": 6})
+	if d := c.next("desync"); d["n"].(float64) != float64(floor+150) || d["snap"] == nil {
+		t.Fatalf("bad second desync: %v", d)
+	}
+	// A chunk out of order ends the transfer.
+	n2 := a.next("snapreq")["n"].(float64)
+	a.send(map[string]any{"t": "snap", "n": n2, "i": 1, "of": 2, "d": "zz"})
+	if f := c.next("snapfail"); f["n"].(float64) != n2 {
+		t.Fatalf("bad fail: %v", f)
+	}
+}
+
+func TestSnapRepairLimit(t *testing.T) {
+	srv := httptest.NewServer(newServerMux())
+	defer srv.Close()
+	cs, _ := startGame(t, srv.URL, 2)
+	a, b := cs[0], cs[1]
+	tick := 150
+	for k := 0; k <= maxRepairs; k++ {
+		a.send(map[string]any{"t": "hash", "n": tick, "h": 1})
+		b.send(map[string]any{"t": "hash", "n": tick, "h": 2})
+		d := b.next("desync")
+		if k == maxRepairs {
+			if d["snap"] != nil {
+				t.Fatalf("repair %d after the limit: %v", k, d)
+			}
+			break
+		}
+		n := a.next("snapreq")["n"].(float64)
+		a.send(map[string]any{"t": "snap", "n": n, "i": 0, "of": 1, "d": "s"})
+		b.next("snap")
+		tick = int(n)*TicksPerTurn + 150
+	}
+}
+
+func TestSnapRejoin(t *testing.T) {
+	srv := httptest.NewServer(newServerMux(func(s *Server) { s.snapMinTurn = 2 }))
+	defer srv.Close()
+	cs, rooms := startGame(t, srv.URL, 2)
+	a, b := cs[0], cs[1]
+	// Wait for a few turns.
+	for {
+		if a.next("turn")["n"].(float64) >= 3 {
+			break
+		}
+	}
+	b.conn.CloseNow()
+	a.next("left")
+	// A reload (fresh) gets a snapshot; the log comes too, for a fallback.
+	b2 := dial(t, srv.URL)
+	b2.send(map[string]any{"t": "rejoin", "code": rooms[1]["code"], "token": rooms[1]["token"], "fresh": true})
+	st := b2.next("start")
+	req := a.next("snapreq")
+	if st["snap"] == nil || st["snap"] != req["n"] {
+		t.Fatalf("no snapshot for a fresh rejoin: %v %v", st["snap"], req)
+	}
+	// The sender goes: the rejoin runs the turns instead.
+	a.conn.CloseNow()
+	if f := b2.next("snapfail"); f["n"] != req["n"] {
+		t.Fatalf("bad fail: %v", f)
+	}
+	// A rejoin that keeps its state gets no snapshot.
+	a2 := dial(t, srv.URL)
+	a2.send(map[string]any{"t": "rejoin", "code": rooms[0]["code"], "token": rooms[0]["token"]})
+	if st := a2.next("start"); st["snap"] != nil {
+		t.Fatalf("snapshot for a kept state: %v", st["snap"])
+	}
+}
+
+func TestSnapTimeout(t *testing.T) {
+	srv := httptest.NewServer(newServerMux(func(s *Server) { s.xferTimeout = 300 * time.Millisecond }))
+	defer srv.Close()
+	cs, _ := startGame(t, srv.URL, 2)
+	a, b := cs[0], cs[1]
+	a.send(map[string]any{"t": "hash", "n": 150, "h": 1})
+	b.send(map[string]any{"t": "hash", "n": 150, "h": 2})
+	a.next("snapreq")
+	b.next("snapfail")
+}

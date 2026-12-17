@@ -213,11 +213,36 @@ function onEvent(e: NetEvent) {
             break
         case 'desync':
             toast(
-                'This screen is out of step with the other players (tick ' +
-                    e.n +
-                    '). The game here no longer matches theirs: start a new shared game.',
+                e.fix
+                    ? 'The screens of the players no longer match (tick ' +
+                          e.n +
+                          '). The game puts them back in step.'
+                    : 'This screen is out of step with the other players (tick ' +
+                          e.n +
+                          '). The game here no longer matches theirs: start a new shared game.',
                 { tone: 'warn' }
             )
+            break
+        case 'synced':
+            if (e.fresh) {
+                // Back after a reload: the realm is the loaded one.
+                buildCards()
+                centreCam()
+                clampCam()
+                hud()
+            } else {
+                toast('The screens of the players match again.', {
+                    tone: 'good',
+                })
+            }
+            break
+        case 'snapfail':
+            if (e.repair) {
+                toast(
+                    'The game could not be put back in step: start a new shared game.',
+                    { tone: 'warn' }
+                )
+            }
             break
         case 'left':
             if (GV.net) {
@@ -282,6 +307,8 @@ function badge() {
     let txt = 'Room ' + g.code
     if (g.ended) {
         txt += ' · ended'
+    } else if (g.wait || g.fixing) {
+        txt += ' · loading the realm…'
     } else if (g.desync >= 0) {
         txt += ' · out of step'
     } else if (lost) {
@@ -294,7 +321,7 @@ function badge() {
     if (b.textContent !== txt) {
         b.textContent = txt
     }
-    b.classList.toggle('bad', g.desync >= 0 || lost || !!g.ended)
+    b.classList.toggle('bad', (g.desync >= 0 && !g.fixing) || lost || !!g.ended)
     b.title = g.names
         .map((n, k) => n + ': ' + (GV.S.pl[k]?.name || ''))
         .join(', ')
@@ -397,7 +424,15 @@ export function lobbyBoot() {
                 stop()
             }
         })
-        connect(() => send({ t: 'rejoin', code: seat.code, token: seat.token }))
+        // This screen has no state of the game: it asks for a snapshot.
+        connect(() =>
+            send({
+                t: 'rejoin',
+                code: seat.code,
+                token: seat.token,
+                fresh: true,
+            })
+        )
     } else if (code && /^[A-Za-z0-9]{6}$/.test(code)) {
         openLobby(code)
     }

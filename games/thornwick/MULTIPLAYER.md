@@ -86,8 +86,7 @@ The speed control and the modal windows pause the simulation today (`run` in
 
 Every 150 ticks each peer sends `simHash()` (`src/simhash.ts`) to the server.
 When the hashes do not agree, the server asks one peer for a snapshot and sends
-it to the others. This needs snapshot and load code again: commit `bb29365`
-removed the old save code, and it is a good starting point.
+it to the others (done: see "Snapshot step" below).
 
 ## Hosting (Fly.io)
 
@@ -357,13 +356,14 @@ o)`, `sendScout(rg, o)`, ...). Found on the way: training took any
       the kinds once and three numbers for each piece.
     - Each peer sends the hash of its state every 150 ticks (only when it is
       near the newest turn); when two hashes differ, the relay tells all
-      peers, and the game shows "out of step". There is no repair yet (next
-      steps, item 4).
+      peers, and the game shows "out of step". The relay then repairs the game
+      with a snapshot (see "Snapshot step").
     - A lost connection keeps the seat: the client tries again for some time,
       and a reload takes the seat back with the token in session storage. The
       relay sends the turns with commands so far, and the client runs the
       game again from the seed, as fast as it can. A connection that comes
-      back without a reload gets only the turns it missed. A player who
+      back without a reload gets only the turns it missed. Since the
+      snapshot step, a reload loads a snapshot instead. A player who
       leaves on purpose resigns: the relay puts a `resign` command in the next
       turn, and the keep falls on every peer. A seat with no connection for 3
       minutes resigns too (a closed tab cannot come back). When the relay
@@ -401,6 +401,72 @@ o)`, `sendScout(rg, o)`, ...). Found on the way: training took any
       comes back after it. With 80 ± 40 ms of network jitter on one page
       (by hand), the ticks run as smoothly as without it. `simHash()` costs
       about 5 ms, once every 5 seconds.
+
+### Snapshot step
+
+- `src/snapshot.ts`: `takeSnapshot()` writes the whole simulation as JSON;
+  `loadSnapshot(json, me)` builds the game of the same seed with `newGame()`
+  and then puts the snapshot over it. The snapshot holds:
+    - `GV.S`, `GV.regs` (without `rg.disc`, the fog of the viewer: the loader
+      works it out for its own player), and the simulation keys of `GV`
+      (`SNAP_GV`: the cooldowns, the dirty flags, `curSeason`, the keeps and
+      captains, the trees and rocks, the travellers, the carts and roads, the
+      wild animals and their arrows, `warOn`, the start spots, and more);
+    - the tile maps (`terrain`, `pathMap`, `bailey`, `claim`, `flow`, `reg`),
+      the buildings on the tile map, the flow field of each human
+      (`flowsOf`), the banner fields (`army.ts`) and the unit grid of the
+      tick (`combat.ts`).
+- The encoder keeps each object once and writes a reference for each other
+  path to it, so a building in `GV.S.b`, in the tile map and in an order is
+  still one object after a load. It keeps `undefined`, `NaN`, the infinities,
+  `-0`, holes in arrays, typed arrays, Maps and Sets. Objects of the fixed
+  tables (`DEF`, `LORDS`, `UNITS`, ...) are written as a name. It refuses a
+  function, a class or a DOM node, and names the path in the error. The
+  floating texts and the drop of new buildings are written as their start
+  value: each screen animates them at its own frame rate.
+- The event cards held closures. Each event and tale is now `make()` (the
+  checks, the random draws and what happens at once; it returns the facts of
+  the card) and `card(a)`, which makes the same card again from those facts.
+  `GV.S.pl[i].ev` holds `k`, `a` and the text; `cardOf(ev)` gives the acts.
+  The golden traces did not change.
+- Size and time: 1.5-4 MB of JSON, 120-400 KB packed (gzip and base64,
+  `packSnapshot`). Taking one costs 15-60 ms, loading 55-100 ms.
+- Protocol (`relay/`, `src/net.ts`):
+    - The relay asks one peer (`snapreq`, turn n = the next turn but one) for
+      its state before turn n. No peer has turn n yet, so none has run past
+      it. The peer takes the snapshot between two ticks, packs it and sends it
+      in chunks of 14 000 characters, 6 chunks every 250 ms (`snap`). The
+      relay passes each chunk on to the waiting seats at once and keeps
+      nothing. A chunk out of order, a sender that goes, `snapno`, or 60
+      seconds end the transfer (`snapfail` to all).
+    - Rejoin after a reload: the client says `fresh`, and in a game of 50
+      turns or more the start message names the turn of a snapshot of the
+      first connected seat. The client still gets the log: if the snapshot
+      fails, it runs the turns from the seed as before. A connection that
+      comes back without a reload keeps its state and gets no snapshot.
+    - Repair: when the hashes differ, the first connected seat sends its
+      state and every other peer loads it (`desync` names the turn and the
+      sender). When the last chunk has passed, the relay says `synced`, and
+      forgets the hashes up to that tick. A game is repaired at most 3
+      times; then, or when the transfer fails, it stays "out of step".
+    - While a screen waits for a snapshot it runs no ticks. After the load it
+      drops the turns before n and runs on from tick n*3.
+- Checks:
+    - `perf/determinism.mjs --snap T` (CI, all three engines): page B saves
+      at tick T, plays another realm for 300 ticks, loads the save and goes
+      on; page A never saves. The loaded game must give the same snapshot at
+      once, and from tick T the checkpoints also compare a hash of the whole
+      snapshot, which covers more than `simHash()`. A negative control (a key
+      left out) fails.
+    - `go test -race` in `relay/`: a repair with three seats, the chunks in
+      order and from the asked seat only, the hashes after a repair, the
+      limit of repairs, a fresh rejoin, a sender that goes, the time limit.
+    - `perf/netplay.mjs`: the reload loads a snapshot (in step after about
+      1.5 s); then B's state is broken on purpose, and the relay repairs it.
+- Not in `simHash()` (but in the snapshot): the travellers, carts, roads and
+  wild animals in `GV`, `flowsOf`, the banner fields and `GV.fogCd`. A
+  difference there shows in the hash some ticks later, through the random
+  draws.
 
 ## Next steps
 
@@ -464,13 +530,8 @@ o)`, `sendScout(rg, o)`, ...). Found on the way: training took any
    reach the simulation or `simHash()`: each peer has a different viewer.
    `simHash()` leaves `rg.disc` out, and the fingerprint in
    `perf/determinism.mjs` reads the fog of the first human, not `rg.disc`.
-4. Snapshot and load, for desync repair and reconnect. A snapshot must also
-   carry, or rebuild on all peers at the same tick, the simulation state
-   outside `GV.S`: the cooldowns in `GV`, the dirty flags, `GV.curSeason`, and
-   the banner flow cache in `army.ts`, the caches of each player's keep and
-   captain (`GV.keeps`, `GV.caps`), and the caches of the land: `claim`, the
-   trees and rocks of each player (`GV.myTrees`, `GV.myRocks`) and the bonus of
-   the standing stones (`GV.bless`). `refreshOwn()` rebuilds the land caches.
+4. Snapshot and load, for desync repair and reconnect (done, see "Snapshot
+   step").
 5. The relay in Go on Fly (done, phase 2 step 6): `relay/`, with its own
    `fly.toml`, `Dockerfile` and `README.md` (the deploy steps). Before
    launch: test that an open WebSocket keeps the Machine running (see

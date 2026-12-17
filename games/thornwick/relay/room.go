@@ -34,6 +34,36 @@ const (
 	hashKeep        = 8
 )
 
+// The snapshot transfer (MULTIPLAYER.md, snapshot step): one peer sends the
+// whole state, packed, in chunks; the relay passes them on and keeps none.
+const (
+	// snapChunk is the most characters of one chunk (the read limit is
+	// maxMsgBytes for each message).
+	snapChunk     = 14000
+	maxSnapChunks = 450
+	// maxRepairs is how often one game may be put back in step.
+	maxRepairs = 3
+)
+
+const (
+	// xferTimeout ends a transfer that does not finish.
+	xferTimeout = 60 * time.Second
+	// snapMinTurn: a rejoin to a younger game runs the turns again instead.
+	snapMinTurn = 50
+)
+
+// Xfer is a snapshot transfer of a room: the state after the last tick of
+// turn N-1, from seat From to the seats in To.
+type Xfer struct {
+	N       int
+	From    int
+	To      map[int]bool
+	Got     int // the chunks passed on so far
+	Of      int
+	Repair  bool
+	started time.Time
+}
+
 const (
 	// sweepEvery is how often the relay looks for rooms and seats to close.
 	sweepEvery = 15 * time.Second
@@ -84,9 +114,14 @@ type Room struct {
 	log     []Turn
 	hashes  map[int]map[int]uint32 // tick -> seat -> hash
 	desync  bool
-	created time.Time
-	empty   time.Time // when the last connection went, zero while someone is here
-	stop    chan struct{}
+	// The snapshot transfer under way, the repairs so far, and the tick up
+	// to which hashes are from before the last repair.
+	xfer      *Xfer
+	repairs   int
+	hashFloor int
+	created   time.Time
+	empty     time.Time // when the last connection went, zero while someone is here
+	stop      chan struct{}
 }
 
 func randCode() string {
@@ -247,6 +282,9 @@ func (r *Room) clock() {
 				r.srv.drop(r)
 				return
 			}
+			if r.xfer != nil && time.Since(r.xfer.started) > r.srv.xferTimeout {
+				r.failXfer()
+			}
 			tu := Turn{N: r.turn, C: r.buf}
 			if tu.C == nil {
 				tu.C = []Cmd{}
@@ -313,7 +351,7 @@ func (r *Room) resignLost(grace time.Duration) {
 // addHash compares the state hash of each peer at a tick. Peers that differ
 // are out of step: all are told.
 func (r *Room) addHash(seat, tick int, h uint32) {
-	if !r.Started || r.desync {
+	if !r.Started || r.desync || tick <= r.hashFloor {
 		return
 	}
 	m := r.hashes[tick]
@@ -330,8 +368,93 @@ func (r *Room) addHash(seat, tick int, h uint32) {
 	for _, v := range m {
 		if v != h {
 			r.desync = true
-			r.broadcast(map[string]any{"t": "desync", "n": tick})
+			r.repair(tick)
 			return
 		}
 	}
+}
+
+// repair puts a game that is out of step back in step: the first connected
+// seat sends its state, and every other peer loads it. Without a peer to
+// send, or after maxRepairs, the game stays out of step. Call with mu held.
+func (r *Room) repair(tick int) {
+	from := r.donor(nil)
+	if r.repairs >= maxRepairs || r.xfer != nil || from < 0 {
+		r.broadcast(map[string]any{"t": "desync", "n": tick})
+		return
+	}
+	to := map[int]bool{}
+	for i, s := range r.Seats {
+		if i != from && s.Conn != nil && !s.Left {
+			to[i] = true
+		}
+	}
+	r.repairs++
+	n := r.askSnap(from, to, true)
+	r.broadcast(map[string]any{"t": "desync", "n": tick, "snap": n, "from": from})
+}
+
+// donor is the first connected seat that is in the game and not in skip, or
+// -1. Call with mu held.
+func (r *Room) donor(skip map[int]bool) int {
+	for i, s := range r.Seats {
+		if s.Conn != nil && !s.Left && !skip[i] {
+			return i
+		}
+	}
+	return -1
+}
+
+// askSnap starts a transfer from seat from to the seats in to. The
+// snapshot is of the state before turn r.turn+1: no peer has that turn yet,
+// so none has run past it. It returns the turn. Call with mu held.
+func (r *Room) askSnap(from int, to map[int]bool, repair bool) int {
+	n := r.turn + 1
+	r.xfer = &Xfer{N: n, From: from, To: to, Repair: repair, started: time.Now()}
+	r.Seats[from].Conn.sendJSON(map[string]any{"t": "snapreq", "n": n})
+	return n
+}
+
+// snapPart passes a chunk of the snapshot from seat to the waiting seats.
+// A chunk out of order ends the transfer. Call with mu held.
+func (r *Room) snapPart(seat, n, i, of int, d string) {
+	x := r.xfer
+	if x == nil || seat != x.From || n != x.N {
+		return
+	}
+	if i != x.Got || of < 1 || of > maxSnapChunks || (x.Of != 0 && of != x.Of) ||
+		len(d) > snapChunk {
+		r.failXfer()
+		return
+	}
+	x.Of = of
+	x.Got++
+	b, _ := json.Marshal(map[string]any{"t": "snap", "n": n, "i": i, "of": of, "d": d})
+	for k := range x.To {
+		if k < len(r.Seats) && r.Seats[k].Conn != nil {
+			r.Seats[k].Conn.send(b)
+		}
+	}
+	if x.Got == x.Of {
+		r.xfer = nil
+		if x.Repair {
+			// The hashes of before the repair no longer count.
+			r.desync = false
+			r.hashFloor = x.N * TicksPerTurn
+			r.hashes = map[int]map[int]uint32{}
+			r.broadcast(map[string]any{"t": "synced", "n": x.N})
+		}
+	}
+}
+
+// failXfer ends the transfer: the waiting seats run the turns instead (a
+// rejoin), or stay out of step (a repair). All seats are told, so that none
+// waits for the repair. Call with mu held.
+func (r *Room) failXfer() {
+	x := r.xfer
+	if x == nil {
+		return
+	}
+	r.xfer = nil
+	r.broadcast(map[string]any{"t": "snapfail", "n": x.N})
 }

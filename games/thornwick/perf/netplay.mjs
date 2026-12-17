@@ -9,7 +9,9 @@
  *     node games/thornwick/perf/netplay.mjs
  *
  * Page A opens a room, page B joins with the invite link, A starts. Both send
- * commands; then B stalls for 4 s, then B reloads and takes its seat back.
+ * commands; then B stalls for 4 s, then B reloads and takes its seat back
+ * (with a snapshot of A's state), then B loses its connection. Then B's state
+ * is broken on purpose: the relay finds the desync, and B loads A's state.
  * After each part the hashes that both pages sent for the same ticks must be
  * equal. At the end B leaves, and A must win.
  */
@@ -125,6 +127,8 @@ function fail(msg) {
                 diff: T.S.diff,
                 last: G.net.last,
                 desync: G.net.desync,
+                floor: G.net.floor,
+                wait: !!G.net.wait,
                 ended: G.net.ended || '',
                 hashes: G.net.hashes,
                 speed: G.speed,
@@ -210,8 +214,9 @@ function fail(msg) {
     await sleep(7000)
     t = await compare('after a stall', t)
 
-    // B reloads the page: it takes its seat back and replays the game.
+    // B reloads the page: it takes its seat back and loads a snapshot of A.
     await B.reload()
+    const t0 = Date.now()
     await B.waitForFunction(
         () =>
             window.__thornwick &&
@@ -220,8 +225,11 @@ function fail(msg) {
         null,
         { timeout: 60000 }
     )
+    console.log('B in step after the reload in', Date.now() - t0, 'ms')
     await sleep(8000)
     t = await compare('after a reload', t)
+    console.log('B loaded the state before turn', b.floor)
+    if (!(b.floor > 0)) fail('the reload did not load a snapshot')
 
     // B loses the connection without a reload: it connects again, takes its
     // seat back and gets only the turns it missed.
@@ -229,6 +237,22 @@ function fail(msg) {
     await sleep(9000)
     await compare('after a lost connection', t)
     if (b.badge.includes('connecting')) fail('no reconnect')
+
+    // B's state breaks (as a bug would): the relay sees the hashes differ,
+    // A sends its state, and B loads it.
+    const floor0 = b.floor
+    await B.evaluate(() => {
+        window.__thornwick.S.rngS ^= 1
+    })
+    await B.waitForFunction(
+        (f) => window.__thornwick.GV.net.floor > f,
+        floor0,
+        { timeout: 30000 }
+    )
+    await sleep(8000)
+    b = await info(B)
+    console.log('B repaired: state before turn', b.floor)
+    await compare('after a repair', b.floor * 3)
 
     // The largest order: a copied wall of 600 pieces fits in one command.
     const big = await A.evaluate(() => {

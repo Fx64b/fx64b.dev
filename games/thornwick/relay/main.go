@@ -3,8 +3,10 @@
 // The game runs in lockstep (MULTIPLAYER.md): every browser runs the same
 // simulation. The relay does not run the game. It keeps the rooms, sends a
 // turn of player commands every 100 ms to every player of a room, and checks
-// that their state hashes agree. Rooms live in memory: one small machine is
-// enough, and it can stop when no one plays.
+// that their state hashes agree. When they do not, or when a player comes back
+// after a reload, it passes a snapshot of the state from one player to the
+// others. Rooms live in memory: one small machine is enough, and it can stop
+// when no one plays.
 package main
 
 import (
@@ -33,8 +35,10 @@ type Server struct {
 	mu      sync.Mutex
 	rooms   map[string]*Room
 	origins []string
-	// The times of the sweep; the tests make them short.
-	sweepEvery, lostGrace time.Duration
+	// The times of the sweep and of a snapshot transfer, and the youngest
+	// game that a rejoin gets a snapshot of; the tests make them short.
+	sweepEvery, lostGrace, xferTimeout time.Duration
+	snapMinTurn                        int
 }
 
 // Client is one browser connection.
@@ -68,7 +72,8 @@ func (c *Client) err(msg string) {
 }
 
 func newServer(opts ...func(*Server)) *Server {
-	s := &Server{rooms: map[string]*Room{}, sweepEvery: sweepEvery, lostGrace: lostGrace}
+	s := &Server{rooms: map[string]*Room{}, sweepEvery: sweepEvery, lostGrace: lostGrace,
+		xferTimeout: xferTimeout, snapMinTurn: snapMinTurn}
 	for _, o := range opts {
 		o(s)
 	}
@@ -172,6 +177,13 @@ type msg struct {
 	C     json.RawMessage `json:"c"`
 	N     int             `json:"n"`
 	H     uint32          `json:"h"`
+	// A rejoin from a screen that has no state of the game: it wants a
+	// snapshot.
+	Fresh bool `json:"fresh"`
+	// A chunk of a snapshot.
+	I  int    `json:"i"`
+	Of int    `json:"of"`
+	D  string `json:"d"`
 }
 
 func (s *Server) handle(c *Client, m msg) {
@@ -245,6 +257,10 @@ func (s *Server) handle(c *Client, m msg) {
 		if old := r.Seats[seat].Conn; old != nil {
 			old.once.Do(old.close)
 		}
+		// The old connection was to send a snapshot: it will not.
+		if r.xfer != nil && r.xfer.From == seat {
+			r.failXfer()
+		}
 		r.Seats[seat].Conn = c
 		r.Seats[seat].lostAt = time.Time{}
 		c.room, c.seat = r, seat
@@ -253,6 +269,18 @@ func (s *Server) handle(c *Client, m msg) {
 			st := r.startMsg(seat)
 			st["log"] = r.log
 			st["turn"] = r.turn
+			// A screen with no state of the game loads a snapshot of another
+			// peer when the game is old enough; else it runs the turns.
+			if m.Fresh && r.turn >= s.snapMinTurn {
+				if x := r.xfer; x != nil && !x.Repair && x.Got == 0 && x.From != seat {
+					x.To[seat] = true
+					st["snap"] = x.N
+				} else if x == nil {
+					if from := r.donor(map[int]bool{seat: true}); from >= 0 {
+						st["snap"] = r.askSnap(from, map[int]bool{seat: true}, false)
+					}
+				}
+			}
 			c.sendJSON(st)
 			r.broadcast(map[string]any{"t": "back", "seat": seat})
 		}
@@ -318,6 +346,21 @@ func (s *Server) handle(c *Client, m msg) {
 			r.addHash(c.seat, m.N, m.H)
 			r.mu.Unlock()
 		}
+	case "snap":
+		if r := c.room; r != nil {
+			r.mu.Lock()
+			r.snapPart(c.seat, m.N, m.I, m.Of, m.D)
+			r.mu.Unlock()
+		}
+	case "snapno":
+		// The asked peer cannot send the snapshot.
+		if r := c.room; r != nil {
+			r.mu.Lock()
+			if r.xfer != nil && r.xfer.From == c.seat && r.xfer.N == m.N {
+				r.failXfer()
+			}
+			r.mu.Unlock()
+		}
 	case "leave":
 		s.leave(c, true)
 	case "ping":
@@ -355,6 +398,10 @@ func (s *Server) leave(c *Client, purpose bool) {
 		// realm falls in the next turn on every peer. A lost connection keeps
 		// the seat for lostGrace.
 		r.Seats[c.seat].Conn = nil
+		// The peer that sends a snapshot is gone: the transfer fails.
+		if r.xfer != nil && r.xfer.From == c.seat {
+			r.failXfer()
+		}
 		if purpose {
 			r.resign(c.seat)
 		} else if !r.Seats[c.seat].Left {
