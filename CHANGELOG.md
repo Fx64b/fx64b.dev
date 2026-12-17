@@ -28,6 +28,27 @@
 * migrate site from Next.js to Vite + React-TS with SSG ([39f441a](https://github.com/Fx64b/fx64b.dev/commit/39f441a746b83f702dbe5765360bdc142af89914))
 * several improvements to the ui ([43d9a25](https://github.com/Fx64b/fx64b.dev/commit/43d9a256e4ef772cf1a269c3fc6ea69985570ae3))
 
+## [5.15.0](https://github.com/Fx64b/fx64b.dev/compare/fx64b.dev-v5.14.0...fx64b.dev-v5.15.0) (2026-12-17)
+
+
+### Features
+
+* **thornwick:** towers and mangonels attack nearby foe buildings ([1bcb273](https://github.com/Fx64b/fx64b.dev/commit/1bcb273e845a660a77dcbe6145edd138c523c8da))
+* **thornwick:** towers and mangonels shoot at foe buildings ([1b95dbd](https://github.com/Fx64b/fx64b.dev/commit/1b95dbd9eee506ce187c85f8e1d0f7a481ae157d))
+* **thornwick:** towers shoot lords you do not trade with ([dca63bc](https://github.com/Fx64b/fx64b.dev/commit/dca63bc2d758f4e370e57af520ebb596ce011645))
+
+
+### Bug Fixes
+
+* **thornwick:** banner lag, tower rule for trade, and sim hitches ([f4fbc78](https://github.com/Fx64b/fx64b.dev/commit/f4fbc78aaa16607b22d45c70d3070168e3a5c660))
+* **thornwick:** stop path searches every frame when no way exists ([65f303e](https://github.com/Fx64b/fx64b.dev/commit/65f303eba95aa60692f8bf8067a599ee4f5c8609))
+
+
+### Performance Improvements
+
+* **thornwick:** remove sim spikes from props, flow and combat scans ([05fc33f](https://github.com/Fx64b/fx64b.dev/commit/05fc33fe5766703601007adb6dcd8fe07d702ab8))
+* **thornwick:** spread ground repaint and mip copies over frames ([c8bb559](https://github.com/Fx64b/fx64b.dev/commit/c8bb5595127fc45aa7022fa5ecea655f5dbc6649))
+
 ## [5.14.0](https://github.com/Fx64b/fx64b.dev/compare/fx64b.dev-v5.13.0...fx64b.dev-v5.14.0) (2026-12-16)
 
 
