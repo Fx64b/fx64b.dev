@@ -27,6 +27,16 @@ writes the human's id as 0, so a difference in the second run is code that
 still means "owner 0". Record the traces again only when a change is meant to
 change how single-player plays.
 
+How to record them again after such a change on `main` (done for the war
+trace when towers and mangonels began to shoot at foe buildings, main commit
+1b95dbd): apply the change to commit 72e54f9 in a separate worktree (outside
+the repository folder, or vitest also runs its tests), use the harness of
+commit bc96e37 (the one that recorded the traces; check first that it still
+gives the old traces there), and record. Then merge `main`, port the change to
+the players' owners, and check the branch against the new traces, as owner 0
+and as owner 10. `main` itself cannot record them: there `eco.ts` still writes
+the random state.
+
 ## Decision: deterministic lockstep with a thin relay
 
 Each browser runs the full simulation. The server does not simulate. It only

@@ -368,6 +368,9 @@ export const ENAME = {
     ram: 'Battering ram',
     catapult: 'Catapult',
 }
+/* How towers, watchtowers and mangonels treat foe buildings (sim.ts). */
+const SIEGE_HOW =
+    'When no raider is in reach, it shoots at foe buildings in reach: a bandit camp, or the buildings of a lord who is at war with you. Buildings that shoot back come first. Arrows do half damage to buildings. A building under fire does not repair. Rival towers do the same to your buildings while their lord is at war with you.'
 const UNIT_ORDER = [
     'sword',
     'pike',
@@ -775,6 +778,7 @@ export function howHTML(b?) {
                 P.push(
                     'Shoots the nearest raider within 5.5 tiles every second for 12 damage. At night its reach drops by a quarter, unless a brazier is within 4 tiles.'
                 )
+                P.push(SIEGE_HOW)
             }
             if (b.t === 'palisade') {
                 P.push(
@@ -795,6 +799,7 @@ export function howHTML(b?) {
             P.push(
                 'Shoots the nearest raider within 4 tiles every second for 7 damage. At night its reach drops by a quarter, unless a brazier is within 4 tiles. Made of timber, so it can burn.'
             )
+            P.push(SIEGE_HOW)
             break
         case 'mangonel':
             P.push(
@@ -803,6 +808,7 @@ export function howHTML(b?) {
             P.push(
                 'It cannot hit raiders closer than 2.5 tiles. Protect it with walls or soldiers.'
             )
+            P.push(SIEGE_HOW)
             break
         case 'bridge':
             P.push(

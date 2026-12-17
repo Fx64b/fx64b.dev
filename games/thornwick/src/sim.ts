@@ -16,6 +16,7 @@ import {
     ecoTick,
     fireMul,
     growMul,
+    hostileTo,
     reachBonus,
     stores,
     tavernTick,
@@ -62,7 +63,17 @@ import {
 } from './player'
 import { chronTick } from './realm'
 import { rnd } from './rng'
-import { bAt, clampN, isNight, knows, regAt, season, wx, wy } from './state'
+import {
+    bAt,
+    clampN,
+    isNight,
+    knows,
+    regAt,
+    rivById,
+    season,
+    wx,
+    wy,
+} from './state'
 import { GV } from './vars'
 import { rangeMul } from './weather'
 import { worldTick } from './world'
@@ -285,6 +296,13 @@ function runTick(dt?) {
                 foeT[o] = w.length ? GV.S.sold.concat(w) : GV.S.sold
             }
             return foeT[o]
+        },
+        foeBT = {},
+        foeBldOf = (o?) => {
+            if (!foeBT[o]) {
+                foeBT[o] = foeBuildings(o)
+            }
+            return foeBT[o]
         }
     for (const b of GV.S.b.slice()) {
         if (b.dead) {
@@ -300,7 +318,13 @@ function runTick(dt?) {
                 GV.flowDirty = true
             }
         }
-        if (b.hp < b.max && b.t !== 'stakes' && !(b.fire > 0)) {
+        // A building under fire from a tower or a mangonel does not mend.
+        if (
+            b.hp < b.max &&
+            b.t !== 'stakes' &&
+            !(b.fire > 0) &&
+            !(b.shotT > GV.S.t)
+        ) {
             if (isHuman(b.o)) {
                 // A siege by another human stops the repairs too.
                 if (calm && !(pvp() && foeSoldNear(b.o, b.cx, b.cy, 9))) {
@@ -316,8 +340,13 @@ function runTick(dt?) {
             b.cd -= dt
             // Only worked out when the building can shoot, and once per tick per lord.
             const targets =
-                b.cd > 0 ? null : isHuman(b.o) ? foesOf(b.o) : targetsOf(b.o)
-            if (targets && targets.length) {
+                    b.cd > 0
+                        ? null
+                        : isHuman(b.o)
+                          ? foesOf(b.o)
+                          : targetsOf(b.o),
+                foeB = targets && SIEGE_SHOOTERS[b.t] ? foeBldOf(b.o) : null
+            if (targets && (targets.length || (foeB && foeB.length))) {
                 let range = isKeep
                     ? isHuman(b.o) && b.lvl >= 3
                         ? 5.5
@@ -336,7 +365,9 @@ function runTick(dt?) {
                     range += 1
                 }
                 range *= rangeMul()
-                let e = nearest(targets, b.cx, b.cy, range)
+                let e = targets.length
+                    ? nearest(targets, b.cx, b.cy, range)
+                    : null
                 const mang = b.t === 'mangonel' && isHuman(b.o)
                 if (e && mang && hyp(e.x - b.cx, e.y - b.cy) < 2.5) {
                     e = null
@@ -386,7 +417,7 @@ function runTick(dt?) {
                                   : d.dmg,
                         })
                     }
-                } else {
+                } else if (!(foeB && shootBuilding(b, d, range, foeB))) {
                     b.cd = 0.25
                 }
             } else if (b.cd <= 0) {
@@ -486,8 +517,15 @@ function runTick(dt?) {
             }
         } else if (a.b) {
             if (!a.b.dead) {
-                damageB(a.b, a.dmg)
-                if (a.burn && !a.b.dead && !isHuman(a.b.o) && rnd() < 0.25) {
+                damageB(a.b, a.dmg, false, a.by)
+                // Fire arrows set foe buildings alight: a lord's, or with more
+                // humans another human's.
+                if (
+                    a.burn &&
+                    !a.b.dead &&
+                    (!isHuman(a.b.o) || (pvp() && a.b.o !== a.by)) &&
+                    rnd() < 0.25
+                ) {
                     ignite(a.b)
                 }
             }
@@ -515,6 +553,124 @@ function runTick(dt?) {
     GV.S.floats = GV.S.floats.filter((f?) => f.t < 1.2)
 }
 
+/*
+ * Towers, watchtowers and mangonels that have no foe in reach shoot at foe
+ * buildings near them: a bandit camp, or the buildings of a lord at war with
+ * their owner. Never at a lord at peace, so a tower on the border does not
+ * start a war by itself.
+ */
+const SIEGE_SHOOTERS = { watch: 1, tower: 1, mangonel: 1 }
+/* The owners whose buildings the defences of owner o may shoot at, or null.
+   A human's: the bandits, the lords at war with that human, and with more
+   than one human the other humans in play. A lord's: the humans it is at
+   war with, and a lord it fights. */
+function foeOwners(o?) {
+    const set = {}
+    let any = false
+    if (isHuman(o)) {
+        set[9] = 1
+        for (const rv of GV.S.riv) {
+            if (!rv.dead && hostileTo(rv, o)) {
+                set[rv.id] = 1
+            }
+        }
+        if (pvp()) {
+            for (const Q of inPlay()) {
+                if (Q.id !== o) {
+                    set[Q.id] = 1
+                }
+            }
+        }
+        return set
+    }
+    const rv = rivById(o)
+    if (!rv || rv.dead) {
+        return null
+    }
+    for (const Q of inPlay()) {
+        if (hostileTo(rv, Q.id)) {
+            set[Q.id] = 1
+            any = true
+        }
+    }
+    for (const x of GV.S.riv) {
+        if (
+            x !== rv &&
+            !x.dead &&
+            ((rv.out && rv.foe === x.id) || (x.out && x.foe === rv.id))
+        ) {
+            set[x.id] = 1
+            any = true
+        }
+    }
+    return any ? set : null
+}
+/* The buildings the defences of owner o may shoot at. Once a tick per owner. */
+function foeBuildings(o?) {
+    const set = foeOwners(o)
+    return set ? GV.S.b.filter((x?) => set[x.o] && !x.dead && x.max > 0) : []
+}
+/* Shoot at the best foe building in reach. Buildings that shoot back come first.
+   Gives false when there is none. */
+function shootBuilding(b?, d?, range?, list?) {
+    const mang = b.t === 'mangonel'
+    let best = null,
+        bs = Infinity
+    for (const o of list) {
+        if (o.dead) {
+            continue
+        }
+        const dc = hyp(o.cx - b.cx, o.cy - b.cy)
+        // A mangonel cannot throw at what stands too close.
+        if (dc - (o.s - 1) / 2 > range || (mang && dc < 2.5)) {
+            continue
+        }
+        const sc = dc - (DEF[o.t].range || o.t === 'keep' ? 3 : 0)
+        if (sc < bs) {
+            bs = sc
+            best = o
+        }
+    }
+    if (!best) {
+        return false
+    }
+    b.cd = d.rate
+    best.shotT = GV.S.t + 6
+    if (mang) {
+        // Stones crush buildings. A lord's stone also hurts the soldiers by it.
+        GV.S.shots.push({
+            x: b.cx,
+            y: b.cy,
+            z: 16,
+            tx: best.cx,
+            ty: best.cy,
+            t: 0,
+            dur: Math.max(0.6, hyp(best.cx - b.cx, best.cy - b.cy) / 6),
+            dmg: d.dmg,
+            stone: 1,
+            side: isHuman(b.o) ? 0 : 1,
+            war: isHuman(b.o) || isHuman(best.o) ? 0 : best.o,
+            by: b.o,
+            // With more humans a human's stone hurts the others (see the
+            // stones below).
+            ...(pvp() && isHuman(b.o) ? { o: b.o } : {}),
+        })
+    } else {
+        // Arrows do little to timber and stone: half their damage.
+        GV.S.shots.push({
+            x: b.cx,
+            y: b.cy,
+            z: b.t === 'tower' ? 24 : 18,
+            b: best,
+            t: 0,
+            dur: 0.28,
+            by: b.o,
+            burn: isHuman(b.o) && player(b.o).burnT > 0,
+            dmg: d.dmg * 0.5,
+        })
+    }
+    return true
+}
 /* Soldiers who march into land no one has seen reveal it, as a scout would. */
 function revealBySoldiers() {
     let found = null

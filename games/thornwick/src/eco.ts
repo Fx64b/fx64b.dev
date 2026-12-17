@@ -555,6 +555,10 @@ export const buyPrice = (o: number, rv?, g?) =>
 export const hostile = (rv?) =>
     (rv.out && isHuman(rv.foe)) ||
     GV.S.en.some((e?) => e.fac === rv.id && e.mode === 'atk')
+/** Lord rv is at war with human o. Alone, any war of a lord on the humans is
+    with that one; with more humans, the lord must march on o (rv.foe). */
+export const hostileTo = (rv?, o?: number) =>
+    hostile(rv) && (GV.S.pl.length === 1 || rv.foe === o)
 /** Player o has found the land of lord rv. */
 export const known = (o: number, rv?) => knows(o, rv.r)
 /** The markets of human o. */
