@@ -345,12 +345,26 @@ export function makeChunk(i?, j?) {
     return ch
 }
 /* A chunk drawn smaller than its pixels (zoomed out) is drawn from a copy at
-   half size, made once, instead of being shrunk again every frame. */
+   half size, made once, instead of being shrunk again every frame. Making one
+   reads its pixels back, a few milliseconds: when a pan or a jump brings many
+   chunks into view, at most MIPS are made a frame, and the others draw from
+   their full pixels until their turn. */
+const MIPS = 2
+let mipT = -1,
+    mipN = 0
 export function chunkSrc(ch?) {
     if (GV.K >= R) {
         return ch.cv
     }
     if (!ch.mip) {
+        if (mipT !== GV.animT) {
+            mipT = GV.animT
+            mipN = 0
+        }
+        if (mipN >= MIPS) {
+            return ch.cv
+        }
+        mipN++
         const S2 = CH + 2 * PAD,
             m = document.createElement('canvas')
         m.width = m.height = S2 / 2
@@ -370,11 +384,38 @@ export function chunkSrc(ch?) {
     }
     return ch.mip
 }
-/* Repaint the ground around one tile in every chunk that is already painted. */
+/*
+ * Tiles whose ground must be painted again. A change of the roads can touch
+ * hundreds of tiles at once; each repaint takes a fraction of a millisecond, so
+ * together they stopped the frame. They wait here and flushGround paints them a
+ * few milliseconds' worth at a time, a frame or two later.
+ */
+const groundQ = new Set<number>()
 export function groundTileChanged(x?, y?) {
-    if (!GV.gcv) {
+    if (GV.gcv) {
+        groundQ.add(x + y * N)
+    }
+}
+/** Paint the waiting tiles for at most `ms` milliseconds (at least one). */
+export function flushGround(ms?) {
+    if (!groundQ.size) {
         return
     }
+    if (!GV.gcv) {
+        groundQ.clear()
+        return
+    }
+    const end = performance.now() + ms
+    for (const i of groundQ) {
+        groundQ.delete(i)
+        paintTile(i % N, (i / N) | 0)
+        if (performance.now() >= end) {
+            break
+        }
+    }
+}
+/* Repaint the ground around one tile in every chunk that is already painted. */
+function paintTile(x?, y?) {
     const x0 = Math.floor(wx(x, y) * R - 36),
         y0 = Math.floor(wy(x, y) * R - 20),
         w = 72,
