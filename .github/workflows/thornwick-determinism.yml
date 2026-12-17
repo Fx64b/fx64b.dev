@@ -140,7 +140,7 @@ jobs:
                   status=0
                   echo "## --seed 12345, A saves, a new page in ${{ matrix.engine }} loads"
                   node games/thornwick/perf/determinism.mjs --ticks 7000 --seed 12345 --snap 4000 \
-                    --snap-fresh --pick-events --humans 2 \
+                    --snap-fresh --pick-events --need-picks --humans 2 \
                     --engine-a chromium --engine-b ${{ matrix.engine }} || status=1
                   if [ "${{ matrix.engine }}" = chromium ]; then
                     echo "## --scenario war --seed 7, late save on a new page"
@@ -148,7 +148,7 @@ jobs:
                       --snap 7000 --snap-fresh --pick-events || status=1
                     echo "## --scenario pvp --seed 5, four humans, new page"
                     node games/thornwick/perf/determinism.mjs --ticks 6000 --scenario pvp --seed 5 --humans 4 \
-                      --snap 4500 --snap-fresh --pick-events || status=1
+                      --snap 4500 --snap-fresh --pick-events --need-picks || status=1
                     echo "## --scenario war --seed 7, same page after another realm"
                     node games/thornwick/perf/determinism.mjs --ticks 9000 --scenario war --seed 7 --snap 4000 || status=1
                   fi

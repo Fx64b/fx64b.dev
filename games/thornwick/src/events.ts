@@ -207,7 +207,11 @@ export const EVENTS: Record<string, Tale> = {
                     {
                         label: 'Show me',
                         act() {
-                            lookAt(x, y)
+                            // A command runs on every peer: only the
+                            // owner's screen moves.
+                            if (evO() === GV.me) {
+                                lookAt(x, y)
+                            }
                         },
                     },
                     { label: 'Noted' },

@@ -547,7 +547,7 @@ async function loadNet(g: Game, w: NonNullable<Game['wait']>) {
         return
     }
     try {
-        loadSnapshot(json, g.ids[g.seat])
+        loadSnapshot(json, g.ids[g.seat], { seed: g.seed, ids: g.ids })
         if (GV.S.tn !== w.n * g.k) {
             throw new Error('the snapshot is of another tick')
         }

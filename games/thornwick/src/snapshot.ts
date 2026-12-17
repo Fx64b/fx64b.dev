@@ -415,11 +415,23 @@ export function takeSnapshot(): string {
 }
 
 /** Load a snapshot of takeSnapshot(). me is the player on this screen. The
-    loaded game goes on from the tick of the snapshot. */
-export function loadSnapshot(json: string, me0: number) {
+    loaded game goes on from the tick of the snapshot. With game, the
+    snapshot must be of that seed and those players. */
+export function loadSnapshot(
+    json: string,
+    me0: number,
+    game?: { seed: number; ids: number[] }
+) {
     const top = JSON.parse(json)
     if (!top || top.v !== SNAP_V || top.n !== N) {
         throw new Error('snapshot: another format')
+    }
+    if (
+        game &&
+        (top.seed !== game.seed ||
+            JSON.stringify(top.ids) !== JSON.stringify(game.ids))
+    ) {
+        throw new Error('snapshot: another game')
     }
     const r = decode(top.root) as Record<string, any>
     if (!r || !r.S || !Array.isArray(r.S.pl) || !Array.isArray(r.regs)) {
@@ -448,6 +460,9 @@ export function loadSnapshot(json: string, me0: number) {
     put(reg, r.reg)
     bmap.fill(null)
     for (const [i, b] of r.bmap) {
+        if (!Number.isInteger(i) || i < 0 || i >= NN) {
+            throw new Error('snapshot: bad tile')
+        }
         bmap[i] = b
     }
     flowsOf.clear()

@@ -63,6 +63,8 @@ const SNAP = +opt('--snap', -1)
 const FRESH = args.includes('--snap-fresh')
 // Each human picks a choice of their event card (the golden traces do not).
 const PICK = args.includes('--pick-events')
+// With --snap: the run fails when no event card is picked after the save.
+const NEED_PICKS = args.includes('--need-picks')
 if (FRESH && SNAP < 0) {
     throw new Error('--snap-fresh needs --snap')
 }
@@ -749,15 +751,17 @@ async function run(kind, drawsFrom, drawsTo, snapIn = '') {
             }
             // A new page that goes on from the save of page A.
             if (snapIn) {
-                const t1 = performance.now()
-                T.loadSnapshot(snapIn, GV.me)
+                // The way of a rejoin: unpack (gzip in this engine), load.
+                const t1 = performance.now(),
+                    s = await T.unpackSnapshot(snapIn)
+                T.loadSnapshot(s, GV.me)
                 log.snap = {
                     tn: GV.S.tn,
-                    bytes: snapIn.length,
-                    packed: 0,
+                    bytes: s.length,
+                    packed: snapIn.length,
                     takeMs: 0,
                     loadMs: Math.round(performance.now() - t1),
-                    same: T.takeSnapshot() === snapIn,
+                    same: T.takeSnapshot() === s,
                 }
                 GV.rnOut = 0
             }
@@ -767,6 +771,9 @@ async function run(kind, drawsFrom, drawsTo, snapIn = '') {
                     if (FRESH && !log.snapOut && GV.S.tn >= SNAP) {
                         log.snapOut = T.takeSnapshot()
                     }
+                }
+                if (log.snapOut) {
+                    log.snapOut = await T.packSnapshot(log.snapOut)
                 }
             } else {
                 // Uneven frames, three speeds, a moving camera and a render.
@@ -969,9 +976,17 @@ if (SNAP >= 0) {
         console.log(
             `snapshot at tick ${sn.tn}: ${(sn.bytes / 1e6).toFixed(2)} MB` +
                 (FRESH
-                    ? `, loaded on a new page in ${sn.loadMs} ms`
+                    ? `, packed ${(sn.packed / 1e3).toFixed(0)} KB, unpacked and loaded on a new page in ${sn.loadMs} ms`
                     : `, packed ${(sn.packed / 1e3).toFixed(0)} KB, take ${sn.takeMs} ms, load ${sn.loadMs} ms`)
         )
+    }
+}
+if (PICK && SNAP >= 0) {
+    const k = B.cover.picksAfterSnap || 0
+    console.log(`event cards picked on page B after the save: ${k}`)
+    if (NEED_PICKS && !k) {
+        console.log('no event card was picked after the save')
+        goldenBad = true
     }
 }
 let bad = -1

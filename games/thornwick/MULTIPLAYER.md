@@ -440,7 +440,12 @@ o)`, `sendScout(rg, o)`, ...). Found on the way: training took any
       nothing. A chunk out of order, a sender that goes, `snapno`, or 60
       seconds end the transfer. Then the relay asks one other connected peer
       (not a waiting one) once (`snapwait` names the new turn); after that it
-      tells all seats `snapfail`.
+      tells all seats `snapfail`. A repair waits for all other seats, so it
+      has no other peer to ask: after a failed repair the relay checks the
+      hashes again, and the next difference starts a new repair (at most 3
+      a game).
+    - The loader refuses a snapshot of another seed or other players, and a
+      building on a tile outside the map.
     - One transfer at a time. A repair that comes during a transfer starts
       when the transfer ends. A screen that comes back while a transfer is
       under way joins it if no chunk has gone yet; else the start message
@@ -478,8 +483,10 @@ o)`, `sendScout(rg, o)`, ...). Found on the way: training took any
       saves at tick T, and a new page B loads that save as another human (in
       Firefox or WebKit in those runs) and must match A to the end. This is
       the case of a rejoin: table objects and module caches of the page that
-      saved do not help. `--pick-events` makes the players pick event
-      cards, so the acts of a card that a snapshot brought run.
+      saved do not help. The save goes packed (gzip of page A, unpacked by
+      the engine of page B). `--pick-events` makes the players pick event
+      cards, so the acts of a card that a snapshot brought run;
+      `--need-picks` fails the run when page B picks none after the save.
     - The base terrain (`baseTerr`) is in the snapshot: a new lord changes
       it (`world.ts` `stampLord`).
     - `go test -race` in `relay/`: a repair with three seats, the chunks in

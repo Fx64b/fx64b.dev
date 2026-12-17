@@ -496,6 +496,12 @@ func (r *Room) failXfer() {
 		}
 	}
 	r.broadcast(map[string]any{"t": "snapfail", "n": x.N})
+	if x.Repair {
+		// Check again: the next difference starts a new repair, up to
+		// maxRepairs.
+		r.desync = false
+		r.hashes = map[int]map[int]uint32{}
+	}
 	r.afterXfer()
 }
 
