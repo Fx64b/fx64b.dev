@@ -30,7 +30,7 @@ import {
     isNight,
     kMul,
     ownedT,
-    rebuildProps,
+    refreshProp,
     reg,
     rivById,
     season,
@@ -189,8 +189,15 @@ export function setTerr(x?, y?, type?, draw?) {
         GV.S.tmod[i] = type
     }
     if (draw) {
-        rebuildProps()
-        GV.flowDirty = GV.pathsDirty = true
+        refreshProp(x, y)
+        // Your own land changes your roads and the raiders' way in at once. A
+        // lord clearing a tile far away only needs the raiders' flow field
+        // refreshed with the next batch (sim.ts, flowLazy).
+        if (ownedT(x, y)) {
+            GV.flowDirty = GV.pathsDirty = true
+        } else {
+            GV.flowLazy = true
+        }
         if (GV.gcv) {
             for (const [a, b] of [
                 [0, 0],
@@ -1503,7 +1510,14 @@ export function removeB(b?) {
         }
     }
     GV.S.b.splice(GV.S.b.indexOf(b), 1)
-    GV.flowDirty = GV.pathsDirty = true
+    // As in addB (state.ts): the lords' buildings fall all the time across a
+    // large world, so they update the raiders' paths a few seconds later, in one
+    // go, and never the roads of the village.
+    if (b.o === 0) {
+        GV.flowDirty = GV.pathsDirty = true
+    } else {
+        GV.flowLazy = true
+    }
     if (b.t === 'outpost' || b.o === 0) {
         GV.ownDirty = true
     }

@@ -522,11 +522,39 @@ export function pickSite(b?, list?) {
     if (!list.length) {
         return null
     }
-    const nearL = list
-        .map((p?) => [Math.hypot(p[0] - b.x, p[1] - b.y), p])
-        .sort((a?, c?) => a[0] - c[0])
-        .slice(0, 3)
-    return nearL[(Math.random() * nearL.length) | 0][1]
+    // The three nearest, in one pass: the lists hold thousands of trees, and a
+    // sort of all of them for three was slow. Ties keep the order of the list.
+    let p0 = null,
+        p1 = null,
+        p2 = null,
+        d0 = Infinity,
+        d1 = Infinity,
+        d2 = Infinity
+    for (const p of list) {
+        const dx = p[0] - b.x,
+            dy = p[1] - b.y,
+            d = dx * dx + dy * dy
+        if (d < d2) {
+            if (d < d1) {
+                p2 = p1
+                d2 = d1
+                if (d < d0) {
+                    p1 = p0
+                    d1 = d0
+                    p0 = p
+                    d0 = d
+                } else {
+                    p1 = p
+                    d1 = d
+                }
+            } else {
+                p2 = p
+                d2 = d
+            }
+        }
+    }
+    const n = Math.min(3, list.length)
+    return [p0, p1, p2][(Math.random() * n) | 0]
 }
 export function vUpdate(u?, dt?) {
     if (u.path) {

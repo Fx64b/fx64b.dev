@@ -272,13 +272,6 @@ export function tick(dt?) {
                 foeT[o] = w.length ? GV.S.sold.concat(w) : GV.S.sold
             }
             return foeT[o]
-        },
-        foeBT = {},
-        foeBldOf = (o?) => {
-            if (!foeBT[o]) {
-                foeBT[o] = foeBuildings(o)
-            }
-            return foeBT[o]
         }
     for (const b of GV.S.b.slice()) {
         if (b.dead) {
@@ -316,7 +309,10 @@ export function tick(dt?) {
             // Only worked out when the building can shoot, and once per tick per lord.
             const targets =
                     b.cd > 0 ? null : b.o === 0 ? GV.S.en : targetsOf(b.o),
-                foeB = targets && SIEGE_SHOOTERS[b.t] ? foeBldOf(b.o) : null
+                foeB =
+                    targets && SIEGE_SHOOTERS[b.t] && !(b.sbT > GV.S.t)
+                        ? foeBldOf(b.o)
+                        : null
             if (targets && (targets.length || (foeB && foeB.length))) {
                 let range = isKeep
                     ? b.o === 0 && b.lvl >= 3
@@ -554,7 +550,22 @@ function foeOwners(o?) {
     }
     return any ? set : null
 }
-/* The buildings the defences of owner o may shoot at. Once a tick per owner. */
+/* The buildings the defences of owner o may shoot at. Made at most once a
+   second per owner: buildings that fell since are skipped where it is used. */
+let foeBT = {},
+    foeBAt = -1,
+    foeBS = null
+function foeBldOf(o?) {
+    if (foeBS !== GV.S || GV.S.t - foeBAt >= 1 || GV.S.t < foeBAt) {
+        foeBT = {}
+        foeBAt = GV.S.t
+        foeBS = GV.S
+    }
+    if (!foeBT[o]) {
+        foeBT[o] = foeBuildings(o)
+    }
+    return foeBT[o]
+}
 function foeBuildings(o?) {
     const set = foeOwners(o)
     return set ? GV.S.b.filter((x?) => set[x.o] && !x.dead && x.max > 0) : []
@@ -581,6 +592,8 @@ function shootBuilding(b?, d?, range?, list?) {
         }
     }
     if (!best) {
+        // Nothing in reach: look again in a second, not every quarter.
+        b.sbT = GV.S.t + 1
         return false
     }
     b.cd = d.rate

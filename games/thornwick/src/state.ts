@@ -116,41 +116,103 @@ export function rebuildProps() {
     GV.props = []
     for (let y = 0; y < N; y++) {
         for (let x = 0; x < N; x++) {
-            const t = terrain[x + y * N]
-            if (t === 1) {
-                GV.trees.push([x, y])
-                GV.props.push({
-                    x,
-                    y,
-                    k: 1,
-                    v: (hsh(x, y, GV.S.seed) * 4) | 0,
-                    ox: Math.round((hsh(x, y, 5) - 0.5) * 8),
-                    oy: Math.round((hsh(x, y, 6) - 0.5) * 4),
-                })
-            } else if (t === 2) {
-                GV.rocks.push([x, y])
-                GV.props.push({
-                    x,
-                    y,
-                    k: 2,
-                    v: (hsh(x, y, GV.S.seed) * 3) | 0,
-                    ox: 0,
-                    oy: 0,
-                })
-            } else if (t === 4) {
-                GV.props.push({
-                    x,
-                    y,
-                    k: 4,
-                    v: 0,
-                    ox: 0,
-                    oy: 0,
-                    poi: GV.regs[reg[x + y * N]].poi || 'ruins',
-                })
-            }
+            addProp(x, y)
         }
     }
     rebuildSites()
+}
+/* The props of one tile, from its terrain, changed in place: a lord clears a
+   tile every few seconds, and five filters of the whole lists each time cost
+   more than the rest of the tick. */
+export function refreshProp(x?, y?) {
+    const at = (p?) => p[0] === x && p[1] === y,
+        atP = (p?) => p.x === x && p.y === y
+    for (const L of [GV.trees, GV.rocks, GV.myTrees, GV.myRocks]) {
+        for (let k = L.findIndex(at); k >= 0; k = L.findIndex(at)) {
+            L.splice(k, 1)
+        }
+    }
+    const P = GV.props,
+        n = P.length
+    for (let k = P.findIndex(atP); k >= 0; k = P.findIndex(atP)) {
+        P.splice(k, 1)
+    }
+    const gone = n - P.length,
+        nt = GV.trees.length,
+        nr = GV.rocks.length
+    addProp(x, y)
+    if (GV.trees.length > nt && ownedT(x, y)) {
+        GV.myTrees.push(GV.trees[nt])
+    }
+    if (GV.rocks.length > nr && ownedT(x, y)) {
+        GV.myRocks.push(GV.rocks[nr])
+    }
+    // The renderer files the props anew when the list or its length changes
+    // (render.ts, propCells): a prop swapped for another needs a new list.
+    if (gone > 0 && P.length === n) {
+        GV.props = P.slice()
+    }
+}
+/* The prop of one tile from its terrain: a tree, a rock or a point of interest. */
+function addProp(x?, y?) {
+    const t = terrain[x + y * N]
+    if (t === 1) {
+        GV.trees.push([x, y])
+        GV.props.push({
+            x,
+            y,
+            k: 1,
+            v: (hsh(x, y, GV.S.seed) * 4) | 0,
+            ox: Math.round((hsh(x, y, 5) - 0.5) * 8),
+            oy: Math.round((hsh(x, y, 6) - 0.5) * 4),
+        })
+    } else if (t === 2) {
+        GV.rocks.push([x, y])
+        GV.props.push({
+            x,
+            y,
+            k: 2,
+            v: (hsh(x, y, GV.S.seed) * 3) | 0,
+            ox: 0,
+            oy: 0,
+        })
+    } else if (t === 4) {
+        GV.props.push({
+            x,
+            y,
+            k: 4,
+            v: 0,
+            ox: 0,
+            oy: 0,
+            poi: GV.regs[reg[x + y * N]].poi || 'ruins',
+        })
+    }
+}
+/*
+ * The props of land that has just opened: the tiles of the regions in `ids`,
+ * in a rectangle. Those tiles were VOID and had no props, and open land does
+ * not change when more land opens, so no list needs a filter.
+ */
+export function openProps(x0?, y0?, x1?, y1?, ids?: Set<number>) {
+    const nt = GV.trees.length,
+        nr = GV.rocks.length
+    for (let y = Math.max(0, y0); y <= Math.min(N - 1, y1); y++) {
+        for (let x = Math.max(0, x0); x <= Math.min(N - 1, x1); x++) {
+            if (ids.has(reg[x + y * N])) {
+                addProp(x, y)
+            }
+        }
+    }
+    for (let k = nt; k < GV.trees.length; k++) {
+        if (ownedT(GV.trees[k][0], GV.trees[k][1])) {
+            GV.myTrees.push(GV.trees[k])
+        }
+    }
+    for (let k = nr; k < GV.rocks.length; k++) {
+        if (ownedT(GV.rocks[k][0], GV.rocks[k][1])) {
+            GV.myRocks.push(GV.rocks[k])
+        }
+    }
 }
 export function rebuildSites() {
     GV.myTrees = GV.trees.filter((p?) => ownedT(p[0], p[1]))
