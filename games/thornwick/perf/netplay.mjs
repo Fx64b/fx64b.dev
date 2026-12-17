@@ -239,11 +239,16 @@ function fail(msg) {
     if (b.badge.includes('connecting')) fail('no reconnect')
 
     // B's state breaks (as a bug would): the relay sees the hashes differ,
-    // A sends its state, and B loads it.
+    // A sends its state, and B loads it. B also loses its connection while
+    // it waits: it must get the snapshot after it connects again.
     const floor0 = b.floor
     await B.evaluate(() => {
         window.__thornwick.S.rngS ^= 1
     })
+    await B.waitForFunction(() => !!window.__thornwick.GV.net.wait, null, {
+        timeout: 30000,
+    })
+    await B.evaluate(() => window.__thornwick.netDrop())
     await B.waitForFunction(
         (f) => window.__thornwick.GV.net.floor > f,
         floor0,

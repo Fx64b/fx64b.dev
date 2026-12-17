@@ -438,31 +438,63 @@ o)`, `sendScout(rg, o)`, ...). Found on the way: training took any
       in chunks of 14 000 characters, 6 chunks every 250 ms (`snap`). The
       relay passes each chunk on to the waiting seats at once and keeps
       nothing. A chunk out of order, a sender that goes, `snapno`, or 60
-      seconds end the transfer (`snapfail` to all).
+      seconds end the transfer. Then the relay asks one other connected peer
+      (not a waiting one) once (`snapwait` names the new turn); after that it
+      tells all seats `snapfail`.
+    - One transfer at a time. A repair that comes during a transfer starts
+      when the transfer ends. A screen that comes back while a transfer is
+      under way joins it if no chunk has gone yet; else the start message
+      says `wait`, and the screen gets the next transfer (`snapwait`). A
+      waiting screen that loses its connection gets the snapshot after it
+      connects again, also without a reload.
     - Rejoin after a reload: the client says `fresh`, and in a game of 50
-      turns or more the start message names the turn of a snapshot of the
-      first connected seat. The client still gets the log: if the snapshot
-      fails, it runs the turns from the seed as before. A connection that
-      comes back without a reload keeps its state and gets no snapshot.
+      turns or more, or after a repair, the start message names the turn of
+      a snapshot of the first connected seat. The client still gets the log:
+      if the snapshot fails, it runs the turns from the seed as before (after
+      a repair that state is wrong, and the next hash check repairs it). A
+      connection that comes back without a reload keeps its state and gets
+      no snapshot.
     - Repair: when the hashes differ, the first connected seat sends its
       state and every other peer loads it (`desync` names the turn and the
       sender). When the last chunk has passed, the relay says `synced`, and
       forgets the hashes up to that tick. A game is repaired at most 3
       times; then, or when the transfer fails, it stays "out of step".
-    - While a screen waits for a snapshot it runs no ticks. After the load it
-      drops the turns before n and runs on from tick n*3.
+    - While a screen waits for a snapshot it runs no ticks, for at most 90
+      seconds. A missing chunk ends the wait. After the load it drops the
+      turns before n and runs on from tick n*3.
+    - Trust: the relay does not know which peer is right. It takes the state
+      of the first connected seat, without a check, and any seat can cause a
+      repair with a false hash (at most 3 a game). This is enough for games
+      among friends; a public game with strangers needs more (for example a
+      vote of the hashes, or a check by the relay).
 - Checks:
-    - `perf/determinism.mjs --snap T` (CI, all three engines): page B saves
-      at tick T, plays another realm for 300 ticks, loads the save and goes
-      on; page A never saves. The loaded game must give the same snapshot at
-      once, and from tick T the checkpoints also compare a hash of the whole
-      snapshot, which covers more than `simHash()`. A negative control (a key
-      left out) fails.
+    - `perf/determinism.mjs --snap T` (CI): page B saves at tick T, plays
+      another realm for 300 ticks, loads the save and goes on; page A never
+      saves. The loaded game must give the same snapshot at once, and from
+      tick T the checkpoints also compare a hash of the whole snapshot, which
+      covers more than `simHash()`. A negative control (a key left out)
+      fails.
+    - `--snap T --snap-fresh` (CI, all three engines): page A (Chromium)
+      saves at tick T, and a new page B loads that save as another human (in
+      Firefox or WebKit in those runs) and must match A to the end. This is
+      the case of a rejoin: table objects and module caches of the page that
+      saved do not help. `--pick-events` makes the players pick event
+      cards, so the acts of a card that a snapshot brought run.
+    - The base terrain (`baseTerr`) is in the snapshot: a new lord changes
+      it (`world.ts` `stampLord`).
     - `go test -race` in `relay/`: a repair with three seats, the chunks in
       order and from the asked seat only, the hashes after a repair, the
       limit of repairs, a fresh rejoin, a sender that goes, the time limit.
     - `perf/netplay.mjs`: the reload loads a snapshot (in step after about
-      1.5 s); then B's state is broken on purpose, and the relay repairs it.
+      1.5 s); then B's state is broken on purpose, B loses its connection
+      while it waits for the snapshot, and the relay repairs it after B is
+      back.
+- Deploy: the protocol changed, so the relay and the game must be deployed
+  together. An old relay with the new game works as before (it sends no
+  snapshots). With a new relay, an old game page (still in a browser cache)
+  does not answer a request for a snapshot: the relay asks another peer
+  after 60 seconds, then gives up, and the game stays out of step as
+  before.
 - Not in `simHash()` (but in the snapshot): the travellers, carts, roads and
   wild animals in `GV`, `flowsOf`, the banner fields and `GV.fogCd`. A
   difference there shows in the hash some ticks later, through the random

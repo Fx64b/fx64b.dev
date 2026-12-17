@@ -128,21 +128,29 @@ jobs:
                   node games/thornwick/perf/determinism.mjs --ticks 6000 --scenario pvp --seed 5 --humans 4 || status=1
                   exit $status
 
-            # Snapshot (snapshot.ts): page B saves the game, plays another
-            # realm, loads the save and must stay in step with page A, which
-            # never saves. The checkpoints after the save also compare a hash
-            # of the whole snapshot.
+            # Snapshot (snapshot.ts). --snap-fresh: page A (Chromium) saves,
+            # and a new page B in the engine of the matrix loads the save and
+            # must stay in step with A to the end. Without it, page B saves,
+            # plays another realm, and loads its own save. From the save on,
+            # the checkpoints also compare a hash of the whole snapshot.
+            # --pick-events: the players pick event cards, so the acts of a
+            # loaded card run.
             - name: Same state after a snapshot is loaded
               run: |
                   status=0
-                  echo "## --seed 12345, page B in ${{ matrix.engine }}"
-                  node games/thornwick/perf/determinism.mjs --ticks 6000 --seed 12345 --snap 3000 \
+                  echo "## --seed 12345, A saves, a new page in ${{ matrix.engine }} loads"
+                  node games/thornwick/perf/determinism.mjs --ticks 7000 --seed 12345 --snap 4000 \
+                    --snap-fresh --pick-events --humans 2 \
                     --engine-a chromium --engine-b ${{ matrix.engine }} || status=1
                   if [ "${{ matrix.engine }}" = chromium ]; then
-                    echo "## --scenario war --seed 7"
+                    echo "## --scenario war --seed 7, late save on a new page"
+                    node games/thornwick/perf/determinism.mjs --ticks 9000 --scenario war --seed 7 \
+                      --snap 7000 --snap-fresh --pick-events || status=1
+                    echo "## --scenario pvp --seed 5, four humans, new page"
+                    node games/thornwick/perf/determinism.mjs --ticks 6000 --scenario pvp --seed 5 --humans 4 \
+                      --snap 4500 --snap-fresh --pick-events || status=1
+                    echo "## --scenario war --seed 7, same page after another realm"
                     node games/thornwick/perf/determinism.mjs --ticks 9000 --scenario war --seed 7 --snap 4000 || status=1
-                    echo "## --scenario pvp --seed 5, four humans"
-                    node games/thornwick/perf/determinism.mjs --ticks 6000 --scenario pvp --seed 5 --humans 4 --snap 3000 || status=1
                   fi
                   exit $status
 

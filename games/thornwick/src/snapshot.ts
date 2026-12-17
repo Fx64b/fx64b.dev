@@ -30,6 +30,7 @@ import { me } from './player'
 import { BOONS } from './realm'
 import {
     bailey,
+    baseTerr,
     bmap,
     claim,
     flow,
@@ -272,7 +273,9 @@ export function encode(
             }
             path.push(k)
             out[k] = enc(
-                k in VIEW ? VIEW[k]() : (o as Record<string, unknown>)[k]
+                Object.hasOwn(VIEW, k)
+                    ? VIEW[k]()
+                    : (o as Record<string, unknown>)[k]
             )
             path.pop()
         }
@@ -395,6 +398,8 @@ export function takeSnapshot(): string {
                 regs: GV.regs,
                 bmap: bm,
                 terrain,
+                // A new lord changes the base land (world.ts stampLord).
+                baseTerr,
                 pathMap,
                 bailey,
                 claim,
@@ -435,6 +440,7 @@ export function loadSnapshot(json: string, me0: number) {
         a.set(b)
     }
     put(terrain, r.terrain)
+    put(baseTerr, r.baseTerr)
     put(pathMap, r.pathMap)
     put(bailey, r.bailey)
     put(claim, r.claim)

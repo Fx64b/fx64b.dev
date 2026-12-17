@@ -61,6 +61,7 @@ type Xfer struct {
 	Got     int // the chunks passed on so far
 	Of      int
 	Repair  bool
+	tries   int // the other peers asked after the first failed
 	started time.Time
 }
 
@@ -119,9 +120,14 @@ type Room struct {
 	xfer      *Xfer
 	repairs   int
 	hashFloor int
-	created   time.Time
-	empty     time.Time // when the last connection went, zero while someone is here
-	stop      chan struct{}
+	// The seats that wait for the next transfer (they came back during one,
+	// or lost their connection in one), and a repair that waits for the
+	// transfer under way to end.
+	want       map[int]bool
+	wantRepair int
+	created    time.Time
+	empty      time.Time // when the last connection went, zero while someone is here
+	stop       chan struct{}
 }
 
 func randCode() string {
@@ -252,6 +258,7 @@ func (r *Room) start() {
 	}
 	r.Started = true
 	r.hashes = map[int]map[int]uint32{}
+	r.want = map[int]bool{}
 	for i, s := range r.Seats {
 		if s.Conn != nil {
 			s.Conn.sendJSON(r.startMsg(i))
@@ -331,6 +338,7 @@ func (r *Room) resign(seat int) {
 		return
 	}
 	st.Left = true
+	delete(r.want, seat)
 	r.buf = append(r.buf, Cmd{O: r.IDs[seat], C: json.RawMessage(`{"k":"resign"}`)})
 	r.broadcast(map[string]any{"t": "left", "seat": seat, "lost": false})
 }
@@ -375,11 +383,16 @@ func (r *Room) addHash(seat, tick int, h uint32) {
 }
 
 // repair puts a game that is out of step back in step: the first connected
-// seat sends its state, and every other peer loads it. Without a peer to
-// send, or after maxRepairs, the game stays out of step. Call with mu held.
+// seat sends its state, and every other peer loads it. During another
+// transfer the repair waits for its end. Without a peer to send, or after
+// maxRepairs, the game stays out of step. Call with mu held.
 func (r *Room) repair(tick int) {
+	if r.xfer != nil {
+		r.wantRepair = tick
+		return
+	}
 	from := r.donor(nil)
-	if r.repairs >= maxRepairs || r.xfer != nil || from < 0 {
+	if r.repairs >= maxRepairs || from < 0 {
 		r.broadcast(map[string]any{"t": "desync", "n": tick})
 		return
 	}
@@ -387,7 +400,12 @@ func (r *Room) repair(tick int) {
 	for i, s := range r.Seats {
 		if i != from && s.Conn != nil && !s.Left {
 			to[i] = true
+			delete(r.want, i)
 		}
+	}
+	if len(to) == 0 {
+		r.broadcast(map[string]any{"t": "desync", "n": tick})
+		return
 	}
 	r.repairs++
 	n := r.askSnap(from, to, true)
@@ -407,7 +425,8 @@ func (r *Room) donor(skip map[int]bool) int {
 
 // askSnap starts a transfer from seat from to the seats in to. The
 // snapshot is of the state before turn r.turn+1: no peer has that turn yet,
-// so none has run past it. It returns the turn. Call with mu held.
+// so none has run past it. It returns the turn. The caller tells the
+// seats in to. Call with mu held.
 func (r *Room) askSnap(from int, to map[int]bool, repair bool) int {
 	n := r.turn + 1
 	r.xfer = &Xfer{N: n, From: from, To: to, Repair: repair, started: time.Now()}
@@ -444,17 +463,110 @@ func (r *Room) snapPart(seat, n, i, of int, d string) {
 			r.hashes = map[int]map[int]uint32{}
 			r.broadcast(map[string]any{"t": "synced", "n": x.N})
 		}
+		r.afterXfer()
 	}
 }
 
-// failXfer ends the transfer: the waiting seats run the turns instead (a
-// rejoin), or stay out of step (a repair). All seats are told, so that none
-// waits for the repair. Call with mu held.
+// failXfer ends a transfer that cannot finish. It asks one other peer once;
+// then the waiting seats run the turns instead (a rejoin), or stay out of
+// step (a repair). All seats are told, so that none waits for the repair.
+// Call with mu held.
 func (r *Room) failXfer() {
 	x := r.xfer
 	if x == nil {
 		return
 	}
 	r.xfer = nil
+	if x.tries == 0 {
+		skip := map[int]bool{x.From: true}
+		to := map[int]bool{}
+		for k := range x.To {
+			skip[k] = true
+			if k < len(r.Seats) && r.Seats[k].Conn != nil {
+				to[k] = true
+			}
+		}
+		if from := r.donor(skip); from >= 0 && len(to) > 0 {
+			n := r.askSnap(from, to, x.Repair)
+			r.xfer.tries = 1
+			for k := range to {
+				r.Seats[k].Conn.sendJSON(map[string]any{"t": "snapwait", "n": n})
+			}
+			return
+		}
+	}
 	r.broadcast(map[string]any{"t": "snapfail", "n": x.N})
+	r.afterXfer()
+}
+
+// afterXfer starts what waited for the transfer that ended: a repair, or the
+// snapshot for seats that need one. Call with mu held.
+func (r *Room) afterXfer() {
+	if r.xfer != nil {
+		return
+	}
+	if t := r.wantRepair; t > 0 {
+		r.wantRepair = 0
+		r.repair(t)
+		return
+	}
+	to := map[int]bool{}
+	for k := range r.want {
+		if k < len(r.Seats) && r.Seats[k].Conn != nil && !r.Seats[k].Left {
+			to[k] = true
+			delete(r.want, k)
+		}
+	}
+	if len(to) == 0 {
+		return
+	}
+	if from := r.donor(to); from >= 0 {
+		n := r.askSnap(from, to, false)
+		for k := range to {
+			r.Seats[k].Conn.sendJSON(map[string]any{"t": "snapwait", "n": n})
+		}
+	} else {
+		for k := range to {
+			// -1: the snapshot that this seat waits for, whatever its turn.
+			r.Seats[k].Conn.sendJSON(map[string]any{"t": "snapfail", "n": -1})
+		}
+	}
+}
+
+// dropTarget takes a seat whose connection went out of the transfer; it
+// needs a snapshot when it comes back. Call with mu held.
+func (r *Room) dropTarget(seat int) {
+	if x := r.xfer; x != nil && x.To[seat] {
+		delete(x.To, seat)
+		r.want[seat] = true
+	}
+}
+
+// rejoinSnap decides whether a seat that comes back loads a snapshot. It
+// returns the turn of the snapshot, -2 when the seat must wait for the next
+// transfer (snapwait), or -1 for none: the seat runs the turns of the log.
+// A fresh screen has no state of the game; after a repair, the turns of the
+// log alone no longer give the state of the room. Call with mu held.
+func (r *Room) rejoinSnap(seat int, fresh bool) int {
+	need := r.want[seat] || (fresh && (r.turn >= r.srv.snapMinTurn || r.repairs > 0))
+	if !need {
+		return -1
+	}
+	x := r.xfer
+	switch {
+	case x != nil && x.Got == 0 && x.From != seat:
+		x.To[seat] = true
+		delete(r.want, seat)
+		return x.N
+	case x != nil:
+		r.want[seat] = true
+		return -2
+	}
+	from := r.donor(map[int]bool{seat: true})
+	if from < 0 {
+		delete(r.want, seat)
+		return -1
+	}
+	delete(r.want, seat)
+	return r.askSnap(from, map[int]bool{seat: true}, false)
 }

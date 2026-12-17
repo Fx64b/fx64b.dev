@@ -58,6 +58,19 @@ const HUMANS = +opt('--humans', 1)
 // without a save. From this tick on, the checkpoints also compare a hash of
 // the whole snapshot, which covers more than simHash.
 const SNAP = +opt('--snap', -1)
+// With --snap-fresh, page A saves at tick SNAP and a new page B (in its own
+// engine, as another human with --humans) loads A's save and goes on.
+const FRESH = args.includes('--snap-fresh')
+// Each human picks a choice of their event card (the golden traces do not).
+const PICK = args.includes('--pick-events')
+if (FRESH && SNAP < 0) {
+    throw new Error('--snap-fresh needs --snap')
+}
+if ((FRESH || PICK) && GOLDEN) {
+    throw new Error(
+        'the golden traces are for runs without --snap-fresh and --pick-events'
+    )
+}
 if (HUMANS > 1 && GOLDEN) {
     throw new Error('the golden traces are for one human')
 }
@@ -520,6 +533,23 @@ function installScript(T, log, scenario, HID) {
         }
     }
     GV.onTick = (tn) => {
+        // A choice of each event card: the acts come from cardOf(), also
+        // for a card that a snapshot brought.
+        if (log.pick && tn % 40 === 0) {
+            for (const P of GV.S.pl) {
+                if (P.ev && !P.out) {
+                    const i = (tn / 40) % P.ev.opts.length
+                    T.runCmd(P.id, { k: 'event', a: { i } })
+                    if (!P.ev) {
+                        log.cover.picks = (log.cover.picks || 0) + 1
+                        if (log.snapAt >= 0 && tn > log.snapAt) {
+                            log.cover.picksAfterSnap =
+                                (log.cover.picksAfterSnap || 0) + 1
+                        }
+                    }
+                }
+            }
+        }
         if (tn % log.every === 0) {
             if (log.rngOk && !log.rngOk() && !log.rngBad) {
                 log.rngBad = tn
@@ -582,7 +612,7 @@ function installScript(T, log, scenario, HID) {
     }
 }
 
-async function run(kind, drawsFrom, drawsTo) {
+async function run(kind, drawsFrom, drawsTo, snapIn = '') {
     const page = await browsers[kind].newPage({
         viewport:
             kind === 'A'
@@ -617,6 +647,9 @@ async function run(kind, drawsFrom, drawsTo) {
             HID,
             HUMANS,
             SNAP,
+            FRESH,
+            PICK,
+            snapIn,
             drawsFrom,
             drawsTo,
             script,
@@ -662,6 +695,7 @@ async function run(kind, drawsFrom, drawsTo) {
                 drawsFrom,
                 drawsTo,
                 snapAt: SNAP,
+                pick: PICK,
                 digest: (s) => {
                     let h = 0x811c9dc5 | 0
                     for (let i = 0; i < s.length; i++) {
@@ -713,9 +747,26 @@ async function run(kind, drawsFrom, drawsTo) {
                 out.same = T.takeSnapshot() === s
                 return out
             }
+            // A new page that goes on from the save of page A.
+            if (snapIn) {
+                const t1 = performance.now()
+                T.loadSnapshot(snapIn, GV.me)
+                log.snap = {
+                    tn: GV.S.tn,
+                    bytes: snapIn.length,
+                    packed: 0,
+                    takeMs: 0,
+                    loadMs: Math.round(performance.now() - t1),
+                    same: T.takeSnapshot() === snapIn,
+                }
+                GV.rnOut = 0
+            }
             if (kind === 'A') {
                 while (GV.S.tn < TICKS && !GV.S.over) {
                     T.tick(1 / 30)
+                    if (FRESH && !log.snapOut && GV.S.tn >= SNAP) {
+                        log.snapOut = T.takeSnapshot()
+                    }
                 }
             } else {
                 // Uneven frames, three speeds, a moving camera and a render.
@@ -779,6 +830,7 @@ async function run(kind, drawsFrom, drawsTo) {
                 cover: { ...log.cover, boon: log.pv('boon') || '' },
                 draws: log.draws,
                 snap: log.snap,
+                snapOut: log.snapOut,
             }
         },
         {
@@ -791,6 +843,9 @@ async function run(kind, drawsFrom, drawsTo) {
             HID,
             HUMANS,
             SNAP,
+            FRESH,
+            PICK,
+            snapIn,
             drawsFrom,
             drawsTo,
             script: installScript.toString(),
@@ -801,7 +856,18 @@ async function run(kind, drawsFrom, drawsTo) {
 }
 
 const t0 = Date.now()
-const [A, B] = await Promise.all([run('A', -1, -1), run('B', -1, -1)])
+let A, B
+if (FRESH) {
+    // Page B starts from the save of page A: compare from there on.
+    A = await run('A', -1, -1)
+    if (!A.snapOut) {
+        throw new Error('page A took no snapshot')
+    }
+    B = await run('B', -1, -1, A.snapOut)
+    A.hashes = A.hashes.filter(([tn]) => tn > B.snap.tn)
+} else {
+    ;[A, B] = await Promise.all([run('A', -1, -1), run('B', -1, -1)])
+}
 // The scenario must reach the code it is meant to test.
 console.log('coverage:', JSON.stringify(A.cover))
 let goldenBad = false
@@ -901,7 +967,10 @@ if (SNAP >= 0) {
         goldenBad = true
     } else {
         console.log(
-            `snapshot at tick ${sn.tn}: ${(sn.bytes / 1e6).toFixed(2)} MB, packed ${(sn.packed / 1e3).toFixed(0)} KB, take ${sn.takeMs} ms, load ${sn.loadMs} ms`
+            `snapshot at tick ${sn.tn}: ${(sn.bytes / 1e6).toFixed(2)} MB` +
+                (FRESH
+                    ? `, loaded on a new page in ${sn.loadMs} ms`
+                    : `, packed ${(sn.packed / 1e3).toFixed(0)} KB, take ${sn.takeMs} ms, load ${sn.loadMs} ms`)
         )
     }
 }
@@ -948,7 +1017,10 @@ console.log(
 )
 // Again, with a log of each draw since the last good checkpoint.
 const from = bad > 0 ? A.hashes[bad - 1][0] - 1 : 0
-const [A2, B2] = await Promise.all([run('A', from, tn), run('B', from, tn)])
+const [A2, B2] = await Promise.all([
+    run('A', from, tn),
+    run('B', from, tn, FRESH ? A.snapOut : ''),
+])
 const m = Math.max(A2.draws.length, B2.draws.length)
 for (let i = 0; i < m; i++) {
     const a = A2.draws[i],

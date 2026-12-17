@@ -50,6 +50,8 @@ const CHUNK = 14000
     60 messages a second. */
 const CHUNKS_AT_ONCE = 6
 const CHUNK_MS = 250
+/** The longest wait for a snapshot (ms): then the screen runs the turns. */
+const WAIT_MS = 90000
 const SAVE_KEY = 'thornwick.net'
 
 export type Player = {
@@ -85,6 +87,16 @@ export type NetEvent =
     | { t: 'pong'; ms: number }
     | { t: 'ended'; msg: string }
 
+/** A snapshot that this screen waits for: the state before turn n (-1: the
+    relay names the turn later), the chunks so far, and since when. */
+type Wait = { n: number; parts: string[]; repair: boolean; t0: number }
+const waitFor = (n: number, repair: boolean): Wait => ({
+    n,
+    parts: [],
+    repair,
+    t0: performance.now(),
+})
+
 /** The shared game on this screen (GV.net while one runs). */
 export type Game = {
     code: string
@@ -106,7 +118,7 @@ export type Game = {
     hashes: [number, number][]
     /** The snapshot this screen waits for: the state before turn n, and the
         chunks so far. A repair, or a rejoin after a reload. */
-    wait: { n: number; parts: string[]; repair: boolean } | null
+    wait: Wait | null
     /** This screen sends its state before turn give (-1: none asked). */
     give: number
     /** A repair is under way. */
@@ -316,7 +328,7 @@ function onMsg(m: any) {
                 g.fixing = fix
                 // The others load the state of the seat that sends it.
                 if (fix && m.from !== g.seat) {
-                    g.wait = { n: m.snap, parts: [], repair: true }
+                    g.wait = waitFor(m.snap, true)
                 }
             }
             emit({ t: 'desync', n: m.n, fix })
@@ -329,6 +341,14 @@ function onMsg(m: any) {
             break
         case 'snap':
             snapPart(m)
+            break
+        case 'snapwait':
+            // The snapshot comes from another peer, or after a transfer that
+            // was under way.
+            if (GV.net && typeof m.n === 'number') {
+                const g = GV.net as Game
+                g.wait = waitFor(m.n, !!g.wait?.repair)
+            }
             break
         case 'snapfail':
             snapFail(m.n)
@@ -365,9 +385,19 @@ function startMsg(m: any) {
     if (g && g.seed === m.seed && g.code === m.code) {
         // The same game, after a lost connection: only the missing turns.
         for (const tu of log) {
-            if (tu.n > g.last) {
+            if (tu.n > g.last && tu.n >= g.floor) {
                 g.turns.set(tu.n, tu.c)
             }
+        }
+        // A screen that lost a snapshot on its way gets it again; else it
+        // waits for none.
+        if (typeof m.snap === 'number' || m.wait) {
+            g.wait = waitFor(
+                typeof m.snap === 'number' ? m.snap : -1,
+                !!g.wait?.repair
+            )
+        } else if (g.wait) {
+            snapFail(g.wait.n)
         }
         g.last = Math.max(g.last, (m.turn ?? 0) - 1)
         emit({ t: 'start', rejoin: true, fresh: false })
@@ -386,11 +416,14 @@ function startMsg(m: any) {
         acc: 0,
         desync: -1,
         hashes: [],
-        // The relay sends a snapshot to a screen back after a reload.
+        // The relay sends a snapshot to a screen back after a reload, now or
+        // after the transfer under way (wait).
         wait:
             typeof m.snap === 'number'
-                ? { n: m.snap, parts: [], repair: false }
-                : null,
+                ? waitFor(m.snap, false)
+                : m.wait
+                  ? waitFor(-1, false)
+                  : null,
         give: -1,
         fixing: false,
         floor: 0,
@@ -480,13 +513,16 @@ function giveSnap(g: Game) {
 function snapPart(m: any) {
     const g = GV.net as Game | null,
         w = g?.wait
+    if (!w || m.n !== w.n) {
+        return
+    }
+    // A chunk is missing: this snapshot cannot load.
     if (
-        !w ||
-        m.n !== w.n ||
         m.i !== w.parts.length ||
         typeof m.d !== 'string' ||
         typeof m.of !== 'number'
     ) {
+        snapFail(w.n)
         return
     }
     w.parts.push(m.d)
@@ -537,8 +573,8 @@ async function loadNet(g: Game, w: NonNullable<Game['wait']>) {
     emit({ t: 'synced', loaded: true, fresh: !w.repair })
 }
 
-/** The snapshot of turn n does not come. A rejoin runs the turns instead; a
-    repair leaves the game out of step. */
+/** The snapshot of turn n (-1: any) does not come. A rejoin runs the turns
+    instead; a repair leaves the game out of step. */
 function snapFail(n: number) {
     const g = GV.net as Game | null
     if (!g) {
@@ -546,7 +582,7 @@ function snapFail(n: number) {
     }
     g.fixing = false
     const w = g.wait
-    if (w && w.n === n) {
+    if (w && (w.n === n || n === -1)) {
         g.wait = null
         emit({ t: 'snapfail', repair: w.repair })
     }
@@ -630,7 +666,10 @@ export function netStep(real: number, budget = BUDGET) {
     // No tick runs while a snapshot is on its way: it replaces the state.
     if (g.wait) {
         g.acc = 0
-        return
+        if (performance.now() - g.wait.t0 < WAIT_MS) {
+            return
+        }
+        snapFail(g.wait.n)
     }
     if (g.give >= 0 && GV.S.tn >= g.give * g.k) {
         giveSnap(g)

@@ -398,3 +398,94 @@ func TestSnapTimeout(t *testing.T) {
 	a.next("snapreq")
 	b.next("snapfail")
 }
+
+// waitTurn reads turns until turn n has come.
+func waitTurn(c *tc, n float64) {
+	for c.next("turn")["n"].(float64) < n {
+	}
+}
+
+func TestSnapRetry(t *testing.T) {
+	srv := httptest.NewServer(newServerMux(func(s *Server) { s.snapMinTurn = 2 }))
+	defer srv.Close()
+	cs, rooms := startGame(t, srv.URL, 3)
+	a, b, c := cs[0], cs[1], cs[2]
+	waitTurn(a, 3)
+	b.conn.CloseNow()
+	a.next("left")
+	b2 := dial(t, srv.URL)
+	b2.send(map[string]any{"t": "rejoin", "code": rooms[1]["code"], "token": rooms[1]["token"], "fresh": true})
+	n0 := b2.next("start")["snap"]
+	a.next("snapreq")
+	// The sender goes: the relay asks the next seat once.
+	a.conn.CloseNow()
+	n1 := c.next("snapreq")["n"]
+	// The turn may be the same: no peer has it yet.
+	if w := b2.next("snapwait"); w["n"] != n1 || n1.(float64) < n0.(float64) {
+		t.Fatalf("bad retry: %v %v %v", n0, n1, w)
+	}
+	c.send(map[string]any{"t": "snap", "n": n1, "i": 0, "of": 1, "d": "s"})
+	if p := b2.next("snap"); p["n"] != n1 {
+		t.Fatalf("bad chunk: %v", p)
+	}
+}
+
+func TestSnapQueue(t *testing.T) {
+	srv := httptest.NewServer(newServerMux(func(s *Server) { s.snapMinTurn = 2 }))
+	defer srv.Close()
+	cs, rooms := startGame(t, srv.URL, 3)
+	a, b, c := cs[0], cs[1], cs[2]
+	waitTurn(a, 3)
+	c.conn.CloseNow()
+	a.next("left")
+	c2 := dial(t, srv.URL)
+	c2.send(map[string]any{"t": "rejoin", "code": rooms[2]["code"], "token": rooms[2]["token"], "fresh": true})
+	n := c2.next("start")["snap"]
+	a.next("snapreq")
+	a.send(map[string]any{"t": "snap", "n": n, "i": 0, "of": 2, "d": "x"})
+	c2.next("snap")
+	// A desync during the transfer waits for its end.
+	a.send(map[string]any{"t": "hash", "n": 150, "h": 1})
+	b.send(map[string]any{"t": "hash", "n": 150, "h": 2})
+	// A fresh rejoin during a transfer that has begun waits for the next.
+	b.conn.CloseNow()
+	b2 := dial(t, srv.URL)
+	b2.send(map[string]any{"t": "rejoin", "code": rooms[1]["code"], "token": rooms[1]["token"], "fresh": true})
+	if st := b2.next("start"); st["wait"] != true || st["snap"] != nil {
+		t.Fatalf("no wait: %v %v", st["wait"], st["snap"])
+	}
+	a.send(map[string]any{"t": "snap", "n": n, "i": 1, "of": 2, "d": "y"})
+	c2.next("snap")
+	// Then the repair, which takes the waiting seat too.
+	d := b2.next("desync")
+	if d["snap"] == nil || d["from"].(float64) != 0 {
+		t.Fatalf("bad queued repair: %v", d)
+	}
+	if req := a.next("snapreq"); req["n"] != d["snap"] {
+		t.Fatalf("bad request: %v", req)
+	}
+}
+
+func TestSnapTargetDrops(t *testing.T) {
+	srv := httptest.NewServer(newServerMux())
+	defer srv.Close()
+	cs, rooms := startGame(t, srv.URL, 2)
+	a, b := cs[0], cs[1]
+	a.send(map[string]any{"t": "hash", "n": 150, "h": 1})
+	b.send(map[string]any{"t": "hash", "n": 150, "h": 2})
+	n := a.next("snapreq")["n"]
+	a.send(map[string]any{"t": "snap", "n": n, "i": 0, "of": 2, "d": "x"})
+	b.next("snap")
+	// B goes in the middle of the transfer; it needs a snapshot when it
+	// comes back, even without a reload.
+	b.conn.CloseNow()
+	a.next("left")
+	a.send(map[string]any{"t": "snap", "n": n, "i": 1, "of": 2, "d": "y"})
+	a.next("synced")
+	b2 := dial(t, srv.URL)
+	b2.send(map[string]any{"t": "rejoin", "code": rooms[1]["code"], "token": rooms[1]["token"]})
+	st := b2.next("start")
+	if req := a.next("snapreq"); st["snap"] == nil || st["snap"] != req["n"] {
+		t.Fatalf("no snapshot after a lost transfer: %v %v", st["snap"], req)
+	}
+}

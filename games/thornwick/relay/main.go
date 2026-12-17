@@ -257,10 +257,12 @@ func (s *Server) handle(c *Client, m msg) {
 		if old := r.Seats[seat].Conn; old != nil {
 			old.once.Do(old.close)
 		}
-		// The old connection was to send a snapshot: it will not.
+		// The old connection was to send a snapshot: it will not. Nor will it
+		// get the rest of one it waited for.
 		if r.xfer != nil && r.xfer.From == seat {
 			r.failXfer()
 		}
+		r.dropTarget(seat)
 		r.Seats[seat].Conn = c
 		r.Seats[seat].lostAt = time.Time{}
 		c.room, c.seat = r, seat
@@ -271,15 +273,11 @@ func (s *Server) handle(c *Client, m msg) {
 			st["turn"] = r.turn
 			// A screen with no state of the game loads a snapshot of another
 			// peer when the game is old enough; else it runs the turns.
-			if m.Fresh && r.turn >= s.snapMinTurn {
-				if x := r.xfer; x != nil && !x.Repair && x.Got == 0 && x.From != seat {
-					x.To[seat] = true
-					st["snap"] = x.N
-				} else if x == nil {
-					if from := r.donor(map[int]bool{seat: true}); from >= 0 {
-						st["snap"] = r.askSnap(from, map[int]bool{seat: true}, false)
-					}
-				}
+			switch n := r.rejoinSnap(seat, m.Fresh); {
+			case n >= 0:
+				st["snap"] = n
+			case n == -2:
+				st["wait"] = true
 			}
 			c.sendJSON(st)
 			r.broadcast(map[string]any{"t": "back", "seat": seat})
@@ -398,10 +396,12 @@ func (s *Server) leave(c *Client, purpose bool) {
 		// realm falls in the next turn on every peer. A lost connection keeps
 		// the seat for lostGrace.
 		r.Seats[c.seat].Conn = nil
-		// The peer that sends a snapshot is gone: the transfer fails.
+		// The peer that sends a snapshot is gone: the transfer fails. A
+		// peer that waits for one needs it when it comes back.
 		if r.xfer != nil && r.xfer.From == c.seat {
 			r.failXfer()
 		}
+		r.dropTarget(c.seat)
 		if purpose {
 			r.resign(c.seat)
 		} else if !r.Seats[c.seat].Left {
