@@ -1,8 +1,19 @@
-import { DEF, DF, HOME, KX, KY, N, NN, WALLISH } from './config'
+import { DEF, DF, N, NN, WALLISH } from './config'
 import { buildVeil } from './ground'
 import { compass, note, toast } from './helpers'
 import { spawnVillager } from './people'
-import { bailey, bmap, claim, rebuildSites, reg, regAt, rivById } from './state'
+import { inPlay, isHuman, isLord, me, ownKeep, resOf } from './player'
+import {
+    anyKnows,
+    bailey,
+    bmap,
+    claim,
+    knows,
+    rebuildSites,
+    reg,
+    regAt,
+    rivById,
+} from './state'
 import { GV } from './vars'
 import { lordNews } from './world'
 
@@ -16,17 +27,21 @@ export function refreshOwn(quiet?) {
             GV.regs[rv.r].owner = rv.id
         }
     }
-    GV.regs[HOME].owner = 0
-    for (const k in GV.S.conq) {
-        if (GV.regs[+k].owner === -1) {
-            GV.regs[+k].owner = 0
+    for (const P of inPlay()) {
+        GV.regs[P.home].owner = P.id
+    }
+    for (const P of inPlay()) {
+        for (const k in P.conq) {
+            if (GV.regs[+k].owner === -1) {
+                GV.regs[+k].owner = P.id
+            }
         }
     }
     for (const b of GV.S.b) {
-        if (b.t === 'outpost' && b.o === 0) {
+        if (b.t === 'outpost' && isHuman(b.o)) {
             const rg = regAt(b.x, b.y)
             if (rg.owner === -1) {
-                rg.owner = 0
+                rg.owner = b.o
             }
         }
     }
@@ -37,7 +52,7 @@ export function refreshOwn(quiet?) {
         }
     }
     for (const b of GV.S.b) {
-        if (b.t === 'outpost' && b.o > 0 && b.o < 9) {
+        if (b.t === 'outpost' && isLord(b.o)) {
             const rv = rivById(b.o),
                 rg = regAt(b.x, b.y)
             if (rv && !rv.dead && rg.owner === -1) {
@@ -46,11 +61,13 @@ export function refreshOwn(quiet?) {
         }
     }
     refreshClaims()
-    for (const rg of GV.regs) {
-        if (rg.owner === 0) {
-            GV.S.disc[rg.id] = 1
-            for (const a of rg.adj) {
-                GV.S.disc[a] = 1
+    for (const P of inPlay()) {
+        for (const rg of GV.regs) {
+            if (rg.owner === P.id) {
+                P.disc[rg.id] = 1
+                for (const a of rg.adj) {
+                    P.disc[a] = 1
+                }
             }
         }
     }
@@ -61,45 +78,54 @@ export function refreshOwn(quiet?) {
     }
     for (const rg of GV.regs) {
         const was = rg.disc
-        rg.disc = !!GV.S.disc[rg.id]
+        rg.disc = !!me().disc[rg.id]
         if (rg.disc && !was && rg.poi && !quiet) {
             notes.push(
-                POI[rg.poi].seen.replace('#', compass(rg.sx - KX, rg.sy - KY))
+                POI[rg.poi].seen.replace(
+                    '#',
+                    compass(rg.sx - me().kx, rg.sy - me().ky)
+                )
             )
         }
-        if (rg.owner === 0 && rg.poi && !GV.S.loot[rg.id]) {
+        if (isHuman(rg.owner) && rg.poi && !GV.S.loot[rg.id]) {
             GV.S.loot[rg.id] = 1
             if (rg.poi === 'ruins') {
-                GV.S.res.gold += 120
+                resOf(rg.owner).gold += 120
             }
             if (rg.poi === 'hamlet') {
                 for (let i = 0; i < 4; i++) {
-                    spawnVillager(false)
+                    spawnVillager(rg.owner, false)
                 }
             }
-            if (!quiet) {
+            if (!quiet && rg.owner === GV.me) {
                 notes.push(POI[rg.poi].won)
             }
         }
     }
-    GV.blessMul =
-        1 +
-        0.12 *
-            GV.regs.reduce(
-                (n?, rg?) =>
-                    n + (rg.owner === 0 && rg.poi === 'stones' ? 1 : 0),
-                0
-            )
+    // Each circle of standing stones a player holds adds to their soldiers' damage.
+    const stones = {}
+    for (const rg of GV.regs) {
+        if (isHuman(rg.owner) && rg.poi === 'stones') {
+            stones[rg.owner] = (stones[rg.owner] || 0) + 1
+        }
+    }
+    GV.bless = {}
+    for (const o in stones) {
+        GV.bless[o] = 1 + 0.12 * stones[o]
+    }
     for (const rv of GV.S.riv) {
         // A lord who rose later is named the first time their land is found.
+        // Any human who finds the land wakes the lord; the news is for the
+        // viewer only when they know it too.
         let news = false
-        if (rv.nw && !rv.ann && !rv.dead && GV.regs[rv.r].disc) {
+        const seen = knows(GV.me, rv.r)
+        if (rv.nw && !rv.ann && !rv.dead && anyKnows(rv.r)) {
             rv.ann = 1
-            news = !quiet
+            news = !quiet && seen
             if (news) {
                 notes.push([
                     'A new lord rules the land to the ' +
-                        compass(rv.kx - KX, rv.ky - KY) +
+                        compass(rv.kx - me().kx, rv.ky - me().ky) +
                         ': ' +
                         rv.name +
                         '.',
@@ -107,12 +133,14 @@ export function refreshOwn(quiet?) {
                 ])
             }
         }
-        if (!rv.awake && !rv.dead && GV.regs[rv.r].disc) {
+        if (!rv.awake && !rv.dead && anyKnows(rv.r)) {
             rv.awake = true
-            if (rv.id > 1) {
+            // The first lords keep the time of their first raid (state.ts newGame):
+            // lord 1 alone, one lord for each human on a ring.
+            if (rv.id > GV.S.pl.length) {
                 rv.atkIn = 100 * DF().atk
             }
-            if (!quiet && !news) {
+            if (!quiet && !news && seen) {
                 notes.push(
                     rv.name +
                         ' has noticed your banners. A new rival enters the war.'
@@ -150,18 +178,19 @@ export function claimRadius(b?) {
     }
     const v = Object.values<any>(c).reduce((a?, n?) => a + n, 0),
         base = v < 20 ? 0 : v < 50 ? 1 : v < 100 ? 2 : v < 200 ? 3 : 4
-    return base ? base + (GV.keep ? GV.keep.lvl - 1 : 0) : 0
+    return base ? base + (ownKeep(b.o) ? ownKeep(b.o).lvl - 1 : 0) : 0
 }
-/* Your buildings on your own land claim the wild (unowned, discovered) tiles
-   round them. Buildings that stand on claimed tiles claim nothing more, so the
-   claim cannot creep across the map: outposts still take whole regions. */
+/* A human's buildings on their own land claim the wild (unowned, discovered)
+   tiles round them. Buildings that stand on claimed tiles claim nothing more,
+   so the claim cannot creep across the map: outposts still take whole
+   regions. Where two humans reach the same wild tile, the older building wins. */
 export function refreshClaims() {
     claim.fill(0)
     for (const b of GV.S.b) {
-        if (b.o !== 0 || b.dead) {
+        if (!isHuman(b.o) || b.dead) {
             continue
         }
-        if (GV.regs[reg[b.x + b.y * N]].owner !== 0) {
+        if (GV.regs[reg[b.x + b.y * N]].owner !== b.o) {
             continue
         }
         const r = claimRadius(b)
@@ -181,8 +210,9 @@ export function refreshClaims() {
                     continue
                 }
                 const rg = GV.regs[reg[x + y * N]]
-                if (rg.owner === -1 && rg.disc) {
-                    claim[x + y * N] = 1
+                const i = x + y * N
+                if (rg.owner === -1 && !claim[i] && knows(b.o, rg.id)) {
+                    claim[i] = b.o + 1
                 }
             }
         }
@@ -214,11 +244,13 @@ export const POI = {
         info: 'Claim this land and four settlers join you, with room for three more.',
     },
 }
-export const ownedCount = () =>
-    GV.regs.reduce((n?, rg?) => n + (rg.owner === 0 ? 1 : 0), 0)
-export function costOf(t?) {
+/** The number of regions owner o holds. */
+export const ownedCount = (o: number) =>
+    GV.regs.reduce((n?, rg?) => n + (rg.owner === o ? 1 : 0), 0)
+/** What building t costs player o. An outpost costs more for each region held. */
+export function costOf(t: string, o: number) {
     if (t === 'outpost') {
-        return { wood: 40, stone: 20, gold: 25 * ownedCount() }
+        return { wood: 40, stone: 20, gold: 25 * ownedCount(o) }
     }
     return DEF[t].cost
 }
@@ -229,7 +261,7 @@ export function computeBailey() {
         tl = NN
     const wc = (i?) => {
         const b = bmap[i]
-        return b && b.o === 0 && WALLISH[b.t] ? 1 : 0
+        return b && isHuman(b.o) && WALLISH[b.t] ? 1 : 0
     }
     for (let k = 0; k < N; k++) {
         for (const i of [k, k + (N - 1) * N, k * N, N - 1 + k * N]) {

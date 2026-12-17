@@ -4,13 +4,16 @@
  * - The chronicle: the great moments of the realm, with the day they came.
  * - Renown: a score for the realm, shown with the chronicle at the end.
  */
-import { $, DAYLEN, DIFF_KEY, KX, KY, SEASONLEN, SEASONS } from './config'
+import { issue } from './cmd'
+import { $, DAYLEN, DIFF_KEY, SEASONLEN, SEASONS } from './config'
 import { pop, puff } from './helpers'
+import { mulberry } from './noise'
+import { type Player, inPlay, me, ownKeep, player, soleHuman } from './player'
 import { GV } from './vars'
 
 export type Boon = { id: string; name: string; text: string }
 
-/* Each boon is checked where its rule lives: GV.S.boon === id. */
+/* Each boon is checked where its rule lives: player(o).boon === id. */
 export const BOONS: Boon[] = [
     {
         id: 'fertile',
@@ -59,12 +62,15 @@ function when(t: number) {
         SEASONS[((t / SEASONLEN) | 0) % 4].toLowerCase()
     )
 }
-export function chron(text: string) {
+/** Add a line to the chronicle of the human player. The callers tell the story
+    of Thornwick, so this writes to soleHuman() until a second human exists. */
+/** A line in the chronicle of human o (by default the realm of the
+    village-wide events, until each has their own). */
+export function chron(text: string, o: number = soleHuman()) {
     if (!GV.S) {
         return
     }
-    GV.S.chron = GV.S.chron || []
-    GV.S.chron.push({ t: GV.S.t, text })
+    player(o).chron.push({ t: GV.S.t, text })
 }
 GV.chron = chron
 
@@ -73,22 +79,30 @@ const POP_MARKS = [25, 50, 100],
     LAND_MARKS = [3, 6, 10, 15]
 export function chronTick() {
     const S = GV.S
-    if (!S || S.over || !S.boon) {
+    if (!S || S.over) {
         return
     }
-    S.marks = S.marks || {}
-    const p = pop()
-    for (const m of POP_MARKS) {
-        if (p >= m && !S.marks['p' + m]) {
-            S.marks['p' + m] = 1
-            chron(m + ' people now lived in Thornwick.')
+    for (const P of inPlay()) {
+        if (P.boon) {
+            chronMarks(P)
         }
     }
-    const lands = GV.regs.reduce((n, rg) => n + (rg.owner === 0 ? 1 : 0), 0)
+}
+function chronMarks(P: Player) {
+    const marks = P.marks,
+        o = P.id,
+        p = pop(o)
+    for (const m of POP_MARKS) {
+        if (p >= m && !marks['p' + m]) {
+            marks['p' + m] = 1
+            chron(m + ' people now lived in ' + P.name + '.', o)
+        }
+    }
+    const lands = GV.regs.reduce((n, rg) => n + (rg.owner === o ? 1 : 0), 0)
     for (const m of LAND_MARKS) {
-        if (lands >= m && !S.marks['l' + m]) {
-            S.marks['l' + m] = 1
-            chron('The banner of Thornwick flew over ' + m + ' lands.')
+        if (lands >= m && !marks['l' + m]) {
+            marks['l' + m] = 1
+            chron('The banner of ' + P.name + ' flew over ' + m + ' lands.', o)
         }
     }
 }
@@ -100,18 +114,19 @@ export function renown() {
     if (!S) {
         return 0
     }
-    const deeds = Object.keys(S.deeds || {}).length,
-        lands = GV.regs.reduce((n, rg) => n + (rg.owner === 0 ? 1 : 0), 0),
-        cath = S.b.find((b) => b.o === 0 && b.t === 'cathedral' && !b.dead),
+    const P = me(),
+        deeds = Object.keys(P.deeds).length,
+        lands = GV.regs.reduce((n, rg) => n + (rg.owner === P.id ? 1 : 0), 0),
+        cath = S.b.find((b) => b.o === P.id && b.t === 'cathedral' && !b.dead),
         raw =
             20 * deeds +
-            15 * S.wave +
-            100 * (S.taken || 0) +
+            15 * P.wave +
+            100 * P.taken +
             10 * lands +
-            Math.floor(pop() / 2) +
-            40 * ((GV.keep ? GV.keep.lvl : 1) - 1) +
+            Math.floor(pop(P.id) / 2) +
+            40 * ((ownKeep(P.id) ? ownKeep(P.id).lvl : 1) - 1) +
             60 * (cath ? cath.stage || 0 : 0) +
-            (S.won ? 300 : 0)
+            (S.won && S.winner === P.id ? 300 : 0)
     return Math.round(raw * (DIFF_MUL[S.diff] ?? 1))
 }
 const BEST_KEY = DIFF_KEY + '.best'
@@ -130,10 +145,10 @@ function bestRenown(now: number) {
 
 export function chronicleHTML(final?: boolean) {
     const S = GV.S,
-        list = (S && S.chron) || [],
+        list = S ? me().chron : [],
         r = renown(),
         best = final ? bestRenown(r) : 0,
-        b = boonOf(S && S.boon)
+        b = boonOf(S ? me().boon : '')
     return (
         '<p class="renown"><b>Renown ' +
         r.toLocaleString('en') +
@@ -184,13 +199,15 @@ GV.renderChronicle = () => {
 GV.boonOpen = false
 export function showBoons() {
     const S = GV.S
-    if (!S || S.boon) {
+    if (!S || me().boon) {
         return
     }
-    // Three different boons, drawn at random for this realm.
-    const pool = BOONS.slice()
+    // Three different boons, drawn from the seed of this realm. The offer is
+    // a menu and not a tick, so it must not draw from the simulation's numbers.
+    const pool = BOONS.slice(),
+        r = mulberry(S.seed + 7)
     for (let i = pool.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1))
+        const j = Math.floor(r() * (i + 1))
         ;[pool[i], pool[j]] = [pool[j], pool[i]]
     }
     const pick = pool.slice(0, 3)
@@ -207,25 +224,44 @@ export function showBoons() {
         )
         .join('')
     GV.boonOpen = true
+    $('#boonLead').textContent =
+        'No two realms are alike. Choose one gift for ' +
+        me().name +
+        '. It lasts as long as the realm.'
     $('#boon').hidden = false
     ;($('#boonCards').querySelector('button') as HTMLElement)?.focus()
 }
-export function applyBoon(id: string) {
+export function applyBoon(id: string, o = soleHuman()) {
     const S = GV.S,
         b = boonOf(id)
     if (!S || !b) {
         return
     }
-    S.boon = id
-    if (id === 'iron') {
-        S.res.tools = (S.res.tools || 0) + 10
-    } else if (id === 'treasury') {
-        S.res.gold += 150
-        S.res.stone += 100
-        S.res.wood += 100
+    const P = player(o),
+        R = P.res
+    // One boon for each realm.
+    if (P.boon) {
+        return
     }
-    chron('Thornwick was founded, blessed with ' + b.name.toLowerCase() + '.')
-    puff(KX + 0.5, KY + 0.5, 12, '#e0b23a')
+    P.boon = id
+    if (id === 'iron') {
+        R.tools = (R.tools || 0) + 10
+    } else if (id === 'treasury') {
+        R.gold += 150
+        R.stone += 100
+        R.wood += 100
+    }
+    chron(
+        P.name + ' was founded, blessed with ' + b.name.toLowerCase() + '.',
+        o
+    )
+    puff(P.kx + 0.5, P.ky + 0.5, 12, '#e0b23a')
+    if (o === GV.me) {
+        closeBoons()
+    }
+}
+/** The boon cards go away. */
+export function closeBoons() {
     GV.boonOpen = false
     $('#boon').hidden = true
     GV.hud?.()
@@ -233,6 +269,8 @@ export function applyBoon(id: string) {
 $('#boonCards').addEventListener('click', (e) => {
     const c = (e.target as HTMLElement).closest<HTMLElement>('[data-boon]')
     if (c) {
-        applyBoon(c.dataset.boon)
+        issue('boon', { id: c.dataset.boon })
+        // In a shared game the command runs later; the cards go now.
+        closeBoons()
     }
 })

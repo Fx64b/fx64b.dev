@@ -4,6 +4,8 @@
 import { DEF, DF, N } from './config'
 import { flam, note, toast } from './helpers'
 import { ignite } from './lords'
+import { isHomeKeep, isHuman, pickHuman } from './player'
+import { rnd } from './rng'
 import { bmap, clampN, inMap, pathMap, reduceMotion, season } from './state'
 import { GV } from './vars'
 
@@ -92,13 +94,11 @@ export function startWeather(k?, len?) {
     const w = W(),
         L = WX[k]
     w.k = k
-    w.t = len || L.len[0] + Math.random() * (L.len[1] - L.len[0])
-    w.st = 6 + Math.random() * 8
+    w.t = len || L.len[0] + rnd() * (L.len[1] - L.len[0])
+    w.st = 6 + rnd() * 8
     // A storm on Normal may set one roof alight; gentler kingdoms less often.
     w.hits =
-        k === 'storm'
-            ? (Math.random() < DF().wx ? 1 : 0) + (DF().wx > 1.2 ? 1 : 0)
-            : 0
+        k === 'storm' ? (rnd() < DF().wx ? 1 : 0) + (DF().wx > 1.2 ? 1 : 0) : 0
     // Rain only helps, so it goes to the log alone.
     if (k === 'rain') {
         note(MSG[k])
@@ -113,12 +113,12 @@ function endWeather(quiet?) {
     }
     w.k = 'clear'
     w.t = 0
-    w.cd = 30 + Math.random() * 50
+    w.cd = 30 + rnd() * 50
 }
 function roll() {
     const se = season(),
         o = ODDS[se]
-    let q = Math.random()
+    let q = rnd()
     for (const k in o) {
         // The first year brings only rain and snow, so a young village meets its first raids as before.
         if (GV.S.t < 600 && k !== 'rain' && k !== 'snow') {
@@ -129,22 +129,24 @@ function roll() {
             return
         }
     }
-    W().cd = 40 + Math.random() * 60
+    W().cd = 40 + rnd() * 60
 }
 /* A lightning strike somewhere in view of the realm. Now and then it finds thatch. */
 function strike() {
     const w = W()
     GV.flashT = GV.animT
-    if (w.hits <= 0 || Math.random() > 0.45) {
+    if (w.hits <= 0 || rnd() > 0.45) {
         return
     }
+    // The storm strikes one village at a time.
+    const H = pickHuman()
     const c = GV.S.b.filter(
-        (b?) => b.o === 0 && flam(b) && b !== GV.keep && !(b.fire > 0)
+        (b?) => b.o === H && flam(b) && !isHomeKeep(b) && !(b.fire > 0)
     )
     if (!c.length) {
         return
     }
-    const b = c[(Math.random() * c.length) | 0]
+    const b = c[(rnd() * c.length) | 0]
     w.hits--
     ignite(b)
     toast(
@@ -167,7 +169,7 @@ export function weatherTick(dt?) {
         roll()
     }
     if (w.k === 'storm' && (w.st -= dt) <= 0) {
-        w.st = 8 + Math.random() * 12
+        w.st = 8 + rnd() * 12
         strike()
     }
     if ((GV.fogCd -= dt) <= 0) {
@@ -200,7 +202,7 @@ function ownNear(x?, y?) {
         for (let i = -4; i <= 4; i++) {
             if (inMap(cx + i, cy + j)) {
                 const b = bmap[cx + i + (cy + j) * N]
-                if (b && b.o === 0) {
+                if (b && isHuman(b.o)) {
                     return true
                 }
             }

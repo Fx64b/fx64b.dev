@@ -1,6 +1,7 @@
 /* Screens for the deeper economy: the goods row in the top bar, the realm
    sheet (overview, charts, needs, trade), and the parts of the inspect panel
    for workshops, the scriptorium and the market. */
+import { issue } from './cmd'
 import { $, DEF, ICON } from './config'
 import { deedsHTML } from './deeds'
 import {
@@ -14,7 +15,6 @@ import {
     TRADE_GOODS,
     buyPrice,
     capOf,
-    closeRoute,
     estimate,
     foodReserve,
     growMul,
@@ -23,20 +23,19 @@ import {
     mineYield,
     moodWord,
     myMarkets,
-    openRoute,
     scholars,
     sellPrice,
     siteLeft,
     specOf,
-    startResearch,
     toolBonus,
 } from './eco'
 import { GOOD, GOODS, amountText } from './goods'
 import { pop } from './helpers'
 import { moodBonus } from './livingworld'
 import { power } from './lords'
+import { isLord, player, resOf } from './player'
 import { chronicleHTML } from './realm'
-import { rivById } from './state'
+import { rivById, rocksOf, treesOf } from './state'
 import { costHTML, fmtTime, hud } from './ui'
 import { GV } from './vars'
 
@@ -83,12 +82,12 @@ export function ecoHud() {
     const S = GV.S,
         have = {}
     for (const b of S.b) {
-        if (b.o === 0) {
+        if (b.o === GV.me) {
             have[b.t] = 1
         }
     }
     for (const [g, el, li] of GV.goodsEls) {
-        const n = Math.floor(S.res[g])
+        const n = Math.floor(resOf(GV.me)[g])
         const show = n > 0 || !!have[MAKER[g]] || g === 'weapons'
         if (li.hidden === show) {
             li.hidden = !show
@@ -98,7 +97,8 @@ export function ecoHud() {
             el._n = n
         }
     }
-    const m = moodWord(S.need.sat) + ' ' + pct(S.need.sat)
+    const m =
+        moodWord(player(GV.me).need.sat) + ' ' + pct(player(GV.me).need.sat)
     const me = $('#g-mood')
     if (me._t !== m) {
         me.textContent = m
@@ -120,7 +120,7 @@ const PRODUCER = {
 export function ecoInspect(b?) {
     const d = DEF[b.t]
     let h = ''
-    if (b.o !== 0) {
+    if (b.o !== GV.me) {
         return h
     }
     if (PRODUCER[b.t] && (b.w || 0) > 0) {
@@ -135,7 +135,7 @@ export function ecoInspect(b?) {
                     ? 'Choose something to study below.'
                     : lk === 'food' && (b.t === 'mill' || b.t === 'brewery')
                       ? 'Waiting for spare food: it leaves ' +
-                        foodReserve() +
+                        foodReserve(GV.me) +
                         ' food in store for the people.'
                       : 'Waiting for ' + lower(lk) + '.') +
             '</p>'
@@ -168,9 +168,9 @@ export function ecoInspect(b?) {
     if (b.t === 'market') {
         h +=
             '<div class="row"><button class="btn primary" data-act="trade">Trade routes</button><span class="note" style="margin:0">' +
-            GV.S.trade.length +
+            player(GV.me).trade.length +
             ' of ' +
-            myMarkets().length +
+            myMarkets(GV.me).length +
             ' in use</span></div>'
     }
     if (d.role) {
@@ -183,11 +183,11 @@ export function ecoInspect(b?) {
 }
 export function researchHTML() {
     const S = GV.S,
-        n = scholars()
+        n = scholars(GV.me)
     let h = '<div class="how"><h3>Studies</h3>'
-    if (S.rs) {
-        const R = RES_BY[S.rs.id],
-            f = Math.min(1, S.rs.p / R.time)
+    if (player(GV.me).rs) {
+        const R = RES_BY[player(GV.me).rs.id],
+            f = Math.min(1, player(GV.me).rs.p / R.time)
         h +=
             '<p><b>' +
             R.name +
@@ -197,13 +197,15 @@ export function researchHTML() {
             pct(f) +
             '"></i></div><p class="note">' +
             (n
-                ? 'About ' + fmtTime((R.time - S.rs.p) / n) + ' left.'
+                ? 'About ' +
+                  fmtTime((R.time - player(GV.me).rs.p) / n) +
+                  ' left.'
                 : 'No scholar at work, so the study waits.') +
             '</p>'
     }
     for (const R of RESEARCH) {
-        const done = S.tech[R.id],
-            now = S.rs && S.rs.id === R.id
+        const done = player(GV.me).tech[R.id],
+            now = player(GV.me).rs && player(GV.me).rs.id === R.id
         if (now) {
             continue
         }
@@ -222,7 +224,7 @@ export function researchHTML() {
                 : '<div class="row"><button class="btn" data-act="rs:' +
                   R.id +
                   '"' +
-                  (S.rs ? ' disabled' : '') +
+                  (player(GV.me).rs ? ' disabled' : '') +
                   '>Study</button><span class="costs">' +
                   costHTML(R.cost) +
                   '<span class="c" title="Time to study">' +
@@ -235,17 +237,17 @@ export function researchHTML() {
 }
 /** Handles the inspect panel's economy buttons. True when it did something. */
 export function ecoAct(act?, b?, el?) {
+    // The changes are commands (cmd.ts): a building by its tile.
     if (act === 'off') {
-        b.off = !el.checked
-        GV.jobCd = 0
+        issue('off', { x: b.x, y: b.y, v: el.checked })
         return true
     }
     if (act.startsWith('mk:')) {
-        b.mk = act.slice(3)
+        issue('mk', { x: b.x, y: b.y, v: act.slice(3) })
         return true
     }
     if (act.startsWith('rs:')) {
-        startResearch(act.slice(3))
+        issue('rs', { id: act.slice(3) })
         return true
     }
     if (act === 'trade') {
@@ -259,7 +261,7 @@ export function ecoAct(act?, b?, el?) {
 const per = (n?, every?) => Math.round((n * 60) / every)
 /** "How it works" text for the economy's buildings. */
 export function ecoHow(b?, P?, now?) {
-    const R = foodReserve()
+    const R = foodReserve(GV.me)
     switch (b.t) {
         case 'ironmine': {
             const y = mineYield(b)
@@ -332,7 +334,7 @@ export function ecoHowMore(b?, P?, now?) {
         case 'lumber':
         case 'quarry': {
             const tree = b.t === 'lumber',
-                sites = tree ? GV.myTrees : GV.myRocks
+                sites = tree ? treesOf(b.o) : rocksOf(b.o)
             let n = 0
             for (const p of sites) {
                 n += siteLeft(p[0], p[1])
@@ -349,7 +351,7 @@ export function ecoHowMore(b?, P?, now?) {
         case 'mill':
             P.push(
                 'The miller grinds 5 food into 5 flour every 8 seconds (about 37 a minute), but only while more than ' +
-                    foodReserve() +
+                    foodReserve(GV.me) +
                     ' food is in store. A bakery bakes the flour into bread.'
             )
             break
@@ -359,7 +361,7 @@ export function ecoHowMore(b?, P?, now?) {
             )
             P.push(
                 'Swordsmen, pikemen, archers and knights each need a weapon to train. Tools make farmers, fishers, woodcutters, masons, miners and shepherds ' +
-                    Math.round(toolBonus() * 100) +
+                    Math.round(toolBonus(GV.me) * 100) +
                     '% faster while you have any. They wear out slowly.'
             )
             break
@@ -367,7 +369,7 @@ export function ecoHowMore(b?, P?, now?) {
             P.push(
                 'With ale in store a tavern pours 1 ale for every 4 villagers it serves and earns 1 gold for every 2 of them: up to 6 gold every 10 seconds. Ale is one of the villagers’ needs.'
             )
-            now.push('Ale in store: ' + Math.floor(S.res.ale) + '.')
+            now.push('Ale in store: ' + Math.floor(resOf(GV.me).ale) + '.')
             break
         case 'chapel':
             P.push(
@@ -437,43 +439,43 @@ function stanceOf(rv?) {
     if (rv.truce > 0) {
         return ['Truce for ' + fmtTime(rv.truce), '']
     }
-    if (rv.out && rv.foe > 0) {
+    if (rv.out && isLord(rv.foe)) {
         const f = rivById(rv.foe)
         return [
-            'At war with ' + (f && known(f) ? f.name : 'a distant lord'),
+            'At war with ' + (f && known(GV.me, f) ? f.name : 'a distant lord'),
             '',
         ]
     }
-    if (rv.awake && rv.nextFoe === 0) {
+    if (rv.awake && rv.nextFoe === GV.me) {
         return ['At peace, but plans to march on you', '']
     }
     return ['At peace', '']
 }
 function overHTML() {
     const S = GV.S,
-        land = GV.regs.filter((rg?) => rg.owner === 0).length,
-        sold = S.sold.filter((s?) => s.kind !== 'scout').length
+        land = GV.regs.filter((rg?) => rg.owner === GV.me).length,
+        sold = S.sold.filter((s?) => s.o === GV.me && s.kind !== 'scout').length
     let h =
         '<table class="tbl"><thead><tr><th>Lord</th><th>Regions</th><th>Strength</th><th>Standing</th></tr></thead><tbody>'
     h +=
         '<tr class="me"><td>Thornwick (you)</td><td>' +
         land +
         '</td><td>' +
-        power(0).toFixed(1) +
+        power(GV.me).toFixed(1) +
         '</td><td>' +
-        pop() +
+        pop(GV.me) +
         ' people, ' +
         sold +
         (sold === 1 ? ' soldier' : ' soldiers') +
         '</td></tr>'
     let unknown = 0
     for (const rv of S.riv) {
-        if (!known(rv)) {
+        if (!known(GV.me, rv)) {
             unknown++
             continue
         }
         const [st, cls] = stanceOf(rv),
-            trading = S.trade.some((r?) => r.r === rv.id)
+            trading = player(GV.me).trade.some((r?) => r.r === rv.id)
         h +=
             '<tr><td>' +
             rv.name +
@@ -497,27 +499,29 @@ function overHTML() {
               ' in lands you have not found yet. '
             : '') +
         'Strength counts land, soldiers, castle and people. A lord who grows far stronger than the rest draws them all against him.</p>'
-    const known2 = RESEARCH.filter((R?) => S.tech[R.id]).map((R?) => R.name)
+    const known2 = RESEARCH.filter((R?) => player(GV.me).tech[R.id]).map(
+        (R?) => R.name
+    )
     h +=
         '<h3>Your realm</h3><ul class="facts"><li>Your villagers: ' +
-        moodWord(S.need.sat).toLowerCase() +
+        moodWord(player(GV.me).need.sat).toLowerCase() +
         ', ' +
-        pct(S.need.sat) +
+        pct(player(GV.me).need.sat) +
         ' of their needs met.</li><li>' +
-        (S.rs
+        (player(GV.me).rs
             ? 'Studying ' +
-              RES_BY[S.rs.id].name.toLowerCase() +
+              RES_BY[player(GV.me).rs.id].name.toLowerCase() +
               ', ' +
-              pct(S.rs.p / RES_BY[S.rs.id].time) +
+              pct(player(GV.me).rs.p / RES_BY[player(GV.me).rs.id].time) +
               ' done.'
             : 'Nothing under study.') +
         (known2.length ? ' Known: ' + list(known2).toLowerCase() + '.' : '') +
         '</li><li>' +
-        S.trade.length +
-        (S.trade.length === 1 ? ' trade route' : ' trade routes') +
+        player(GV.me).trade.length +
+        (player(GV.me).trade.length === 1 ? ' trade route' : ' trade routes') +
         ', ' +
-        myMarkets().length +
-        (myMarkets().length === 1 ? ' market.' : ' markets.') +
+        myMarkets(GV.me).length +
+        (myMarkets(GV.me).length === 1 ? ' market.' : ' markets.') +
         '</li></ul>'
     return h
 }
@@ -536,16 +540,16 @@ function needRow(name?, f?, how?) {
 }
 function peopleHTML() {
     const S = GV.S,
-        n = S.need,
-        fish = S.b.some((b?) => b.o === 0 && b.t === 'fisher' && b.w > 0),
+        n = player(GV.me).need,
+        fish = S.b.some((b?) => b.o === GV.me && b.t === 'fisher' && b.w > 0),
         kinds = [
-            S.res.food > 0 ? 'grain' : '',
+            resOf(GV.me).food > 0 ? 'grain' : '',
             fish ? 'fish' : '',
-            S.ateBread ? 'bread' : '',
-            S.ateMeat ? 'meat' : '',
+            player(GV.me).ateBread ? 'bread' : '',
+            player(GV.me).ateMeat ? 'meat' : '',
         ].filter(Boolean)
     const wm = 0.25 * n.sat,
-        gm = growMul()
+        gm = growMul(GV.me)
     let h =
         '<p class="lead"><b>' +
         moodWord(n.sat) +
@@ -567,7 +571,7 @@ function peopleHTML() {
         'Cloth',
         n.cloth,
         '1 cloth for every 20 villagers every 10 seconds. A sheep farm and a weaver make it. In store: ' +
-            Math.floor(S.res.cloth) +
+            Math.floor(resOf(GV.me).cloth) +
             '.'
     )
     h += needRow(
@@ -599,9 +603,9 @@ function peopleHTML() {
                 ' or more expects more.'
               : 'Settlers arrive at the usual pace.') +
         '</li><li>Tools make farmers, fishers, woodcutters, masons, miners and shepherds ' +
-        Math.round(toolBonus() * 100) +
+        Math.round(toolBonus(GV.me) * 100) +
         '% faster on top, while you have any (' +
-        Math.floor(S.res.tools) +
+        Math.floor(resOf(GV.me).tools) +
         ' in store).</li></ul><p class="note">A village never grows slower for unmet needs until it holds ' +
         BIG_TOWN +
         ' people. From then on, while less than 40% of their needs are met, settlers come more slowly.</p>'
@@ -621,23 +625,23 @@ function goodOpts(sel?) {
 }
 function tradeHTML() {
     const S = GV.S,
-        ms = myMarkets().length
+        ms = myMarkets(GV.me).length
     let h =
         '<p class="note" style="margin-top:0">Caravans leave your market, sell what you send at the lord’s keep and bring back what you ask for. Each market runs one route; opening one costs ' +
         ROUTE_COST +
         ' gold. Bandits and raiders rob caravans they meet on the road. Routes pause while a lord is at war with you. A truce counts as peace.</p><p><b>Markets: ' +
         ms +
         '. Routes: ' +
-        S.trade.length +
+        player(GV.me).trade.length +
         ' of ' +
         ms +
         '.</b></p>'
-    const lords = S.riv.filter((rv?) => !rv.dead && known(rv))
+    const lords = S.riv.filter((rv?) => !rv.dead && known(GV.me, rv))
     if (!lords.length) {
         h += '<p>You know no other lord yet. Scout the fog to find them.</p>'
     }
     for (const rv of lords) {
-        const rt = S.trade.find((r?) => r.r === rv.id),
+        const rt = player(GV.me).trade.find((r?) => r.r === rv.id),
             [st, cls] = stanceOf(rv),
             spec = specOf(rv).map(lower)
         h +=
@@ -651,7 +655,7 @@ function tradeHTML() {
             list(spec) +
             ' cheaply.</p>'
         if (rt) {
-            const e = estimate(rt)
+            const e = estimate(GV.me, rt)
             const status = rt.c
                 ? rt.st === 'trade'
                     ? 'The caravan is trading at their keep.'
@@ -675,18 +679,18 @@ function tradeHTML() {
                 '" data-k="b">' +
                 goodOpts(rt.b) +
                 '</select></label></div><p class="note">Each caravan takes up to ' +
-                capOf(rt.s) +
+                capOf(GV.me, rt.s) +
                 ' ' +
                 lower(rt.s) +
                 (RESERVE[rt.s]
                     ? ' and keeps ' + RESERVE[rt.s] + ' at home'
                     : '') +
                 '. They pay ' +
-                sellPrice(rv, rt.s).toFixed(2) +
+                sellPrice(GV.me, rv, rt.s).toFixed(2) +
                 ' gold each' +
                 (rt.b !== 'gold'
                     ? ' and ask ' +
-                      buyPrice(rv, rt.b).toFixed(2) +
+                      buyPrice(GV.me, rv, rt.b).toFixed(2) +
                       ' gold for each ' +
                       GOOD[rt.b].one
                     : '') +
@@ -705,16 +709,16 @@ function tradeHTML() {
                 rv.id +
                 '">Close route</button></div>'
         } else {
-            const can = !hostile(rv) && S.trade.length < ms
+            const can = !hostile(rv) && player(GV.me).trade.length < ms
             h +=
                 '<div class="row"><button class="btn primary" data-open="' +
                 rv.id +
                 '"' +
-                (can && S.res.gold >= ROUTE_COST ? '' : ' disabled') +
+                (can && resOf(GV.me).gold >= ROUTE_COST ? '' : ' disabled') +
                 '>Open a route</button><span class="costs">' +
                 costHTML({ gold: ROUTE_COST }) +
                 '</span>' +
-                (S.trade.length >= ms
+                (player(GV.me).trade.length >= ms
                     ? '<span class="note" style="margin:0">' +
                       (ms ? 'Every market is in use.' : 'Needs a market.') +
                       '</span>'
@@ -736,7 +740,7 @@ const SERIES = [
     ['People', 5],
 ]
 function chartsHTML() {
-    const n = GV.S.hist.length
+    const n = player(GV.me).hist.length
     if (n < 2) {
         return '<p>The chronicle begins a few moments into your reign. Come back soon.</p>'
     }
@@ -760,7 +764,7 @@ function chartsHTML() {
     )
 }
 function drawChart(cv?, k?, hover?) {
-    const H = GV.S.hist,
+    const H = player(GV.me).hist,
         n = H.length,
         dpr = Math.min(3, window.devicePixelRatio || 1),
         w = cv.clientWidth || 160,
@@ -849,7 +853,7 @@ function drawCharts() {
             cv._bound = true
             const at = (e?) => {
                 const r = cv.getBoundingClientRect(),
-                    n = GV.S.hist.length
+                    n = player(GV.me).hist.length
                 return Math.max(
                     0,
                     Math.min(
@@ -883,11 +887,11 @@ $('#realmBody').addEventListener('click', (e?) => {
     const o = e.target.closest('[data-open]'),
         c = e.target.closest('[data-close]')
     if (o) {
-        openRoute(+o.dataset.open)
+        issue('route', { id: +o.dataset.open, open: true })
         renderRealm()
         hud()
     } else if (c) {
-        closeRoute(+c.dataset.close)
+        issue('route', { id: +c.dataset.close, open: false })
         renderRealm()
         hud()
     }
@@ -897,9 +901,8 @@ $('#realmBody').addEventListener('change', (e?) => {
     if (!s) {
         return
     }
-    const rt = GV.S.trade.find((r?) => r.r === +s.dataset.rt)
-    if (rt && TRADE_GOODS.includes(s.value)) {
-        rt[s.dataset.k] = s.value
+    if (TRADE_GOODS.includes(s.value)) {
+        issue('routeGood', { id: +s.dataset.rt, k: s.dataset.k, v: s.value })
         renderRealm()
     }
 })

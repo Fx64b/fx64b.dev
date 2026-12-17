@@ -3,7 +3,10 @@
  * flanking, cover in the woods and the reach of high ground.
  */
 import { DEF, N } from './config'
+import { hyp } from './detmath'
 import { note } from './helpers'
+import { captain, isHuman, player } from './player'
+import { rnd } from './rng'
 import { bAt, clampN, inMap, ownedT, reg, terrain } from './state'
 import { GV } from './vars'
 
@@ -42,6 +45,19 @@ export function buildGrid() {
         }
     }
 }
+/** The grid cells in use and their units, for a snapshot (snapshot.ts). */
+export const gridCells = () => used.map((k) => [k, cells[k]] as [number, any[]])
+/** Put back the grid of a snapshot. */
+export function setGridCells(l: [number, any[]][]) {
+    for (const k of used) {
+        cells[k].length = 0
+    }
+    used.length = 0
+    for (const [k, us] of l) {
+        used.push(k)
+        cells[k].push(...us)
+    }
+}
 export function eachNear(x?, y?, r?, fn?) {
     const x0 = cellXY(x - r),
         x1 = cellXY(x + r),
@@ -62,18 +78,58 @@ export function eachNear(x?, y?, r?, fn?) {
         }
     }
 }
-/* Two units that fight each other: your soldiers and anyone else, or two lords at war. */
+/* Two units that fight each other: a human's soldiers and anyone else (the
+   soldiers of another human too), or two lords at war. */
 export function hostile(a?, b?) {
     if (a.side !== b.side) {
         return true
     }
-    if (!a.side || a.fac === b.fac) {
+    if (!a.side) {
+        return a.o !== b.o
+    }
+    if (a.fac === b.fac) {
         return false
     }
     return (
         (a.mode === 'war' && a.foe === b.fac) ||
         (b.mode === 'war' && b.foe === a.fac)
     )
+}
+/** More than one human: the humans fight each other (MULTIPLAYER.md, phase 2
+    step 1c). */
+export const pvp = () => GV.S.pl.length > 1
+/* The lists of foesOf, made once a tick. */
+let foeS = null,
+    foeTn = -1
+const foeL = new Map<number, any[]>()
+/** The units that human o's soldiers and towers fight: the lords' and bandits'
+    units, and with more than one human the soldiers of the others. A unit of
+    a lord has `side` 1, a soldier has none. Alone, this is `GV.S.en` itself. */
+export function foesOf(o: number): any[] {
+    if (!pvp()) {
+        return GV.S.en
+    }
+    if (foeS !== GV.S || foeTn !== GV.S.tn) {
+        foeS = GV.S
+        foeTn = GV.S.tn
+        foeL.clear()
+    }
+    let l = foeL.get(o)
+    if (!l) {
+        l = GV.S.en.concat(GV.S.sold.filter((s?) => s.o !== o && !s.dead))
+        foeL.set(o, l)
+    }
+    return l
+}
+/** A soldier of another human within r of (x, y), for human o. */
+export function foeSoldNear(o: number, x: number, y: number, r: number) {
+    let hit = false
+    eachNear(x, y, r, (u?) => {
+        if (!u.side && u.o !== o) {
+            hit = true
+        }
+    })
+    return hit
 }
 export const ARMOURED = { brute: 1, hero: 1, ram: 1 }
 const ENGINES = { ram: 1, catapult: 1, pram: 1, pcat: 1 }
@@ -112,7 +168,7 @@ export function startRout(u?) {
     if (u.rout > 0 || noMorale(u) || u.dead) {
         return
     }
-    u.rout = 6 + Math.random() * 2.5
+    u.rout = 6 + rnd() * 2.5
     u.path = null
     u.next = null
     u.tg = null
@@ -121,15 +177,16 @@ export function startRout(u?) {
         u.ri = 0
     }
     u.mor = 0
-    if (!u.side && GV.S.t > GV.routToast) {
+    if (!u.side && u.o === GV.me && GV.S.t > GV.routToast) {
         GV.routToast = GV.S.t + 40
         note('Some of your soldiers lose heart and fall back.')
     }
 }
-/* A blow to morale for one side near (x, y), when a comrade or a leader falls. */
+/* A blow to morale for one side near (x, y), when a comrade or a leader falls.
+   fac: the lord, or for the soldiers (side 0) the human who owns them. */
 export function shock(x?, y?, side?, fac?, amt?, r?) {
     eachNear(x, y, r, (o?) => {
-        if (o.side !== side || (side && o.fac !== fac) || noMorale(o)) {
+        if (o.side !== side || (side ? o.fac : o.o) !== fac || noMorale(o)) {
             return
         }
         o.mor = (o.mor === undefined ? 100 : o.mor) - amt
@@ -168,7 +225,7 @@ export function moraleTick(u?, dt?, bannerAt?) {
         return
     }
     if (u.mt === undefined) {
-        u.mt = Math.random() * 0.5
+        u.mt = rnd() * 0.5
     }
     if ((u.mt -= dt) > 0) {
         return
@@ -189,12 +246,15 @@ export function moraleTick(u?, dt?, bannerAt?) {
             return
         }
         if (hostile(u, o)) {
-            if (Math.hypot(o.x - u.x, o.y - u.y) < 4.5) {
+            if (hyp(o.x - u.x, o.y - u.y) < 4.5) {
                 fo += weight(o)
             }
         } else if (o.side === u.side) {
             al += weight(o)
-            if (o === GV.capU || (o.type === 'hero' && o.fac === u.fac)) {
+            if (
+                (o.kind === 'captain' && o === captain(o.o)) ||
+                (o.type === 'hero' && o.fac === u.fac)
+            ) {
                 lead = true
             }
         }
@@ -213,10 +273,10 @@ export function moraleTick(u?, dt?, bannerAt?) {
         if (bannerAt && bannerAt(u)) {
             d += 3
         }
-        if (ownedT(clampN(u.x), clampN(u.y))) {
+        if (ownedT(u.o, clampN(u.x), clampN(u.y))) {
             d += 2
         }
-        if (GV.S.cry > 0) {
+        if (player(u.o).cry > 0) {
             d += 12
         }
     }
@@ -253,7 +313,13 @@ export function flankMul(a?, t?) {
 export function shieldCover(s?) {
     let c = false
     eachNear(s.x, s.y, 1.7, (o?) => {
-        if (!o.side && o.kind === 'shield' && o !== s && !(o.rout > 0)) {
+        if (
+            !o.side &&
+            o.o === s.o &&
+            o.kind === 'shield' &&
+            o !== s &&
+            !(o.rout > 0)
+        ) {
             c = true
         }
     })
@@ -263,7 +329,7 @@ export function shieldCover(s?) {
 export function fleeStep(u?, hx?, hy?, dt?, sp?) {
     const dx = hx - u.x,
         dy = hy - u.y,
-        d = Math.hypot(dx, dy)
+        d = hyp(dx, dy)
     if (d < 0.6) {
         u.moving = false
         return
@@ -290,7 +356,7 @@ export function fleeStep(u?, hx?, hy?, dt?, sp?) {
         if (
             b &&
             b !== bAt(tx, ty) &&
-            (!DEF[b.t].walk || (u.side && b.o === 0 && b.t === 'gate'))
+            (!DEF[b.t].walk || (u.side && isHuman(b.o) && b.t === 'gate'))
         ) {
             continue
         }

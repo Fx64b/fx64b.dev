@@ -3,23 +3,35 @@
  * by themselves (by the size of the fight at each banner and by distance), unless
  * the player sets a squad size. Soldiers in no squad guard home.
  */
-import { KX, KY, WALLISH } from './config'
+import { foesOf } from './combat'
+import { WALLISH } from './config'
+import { hyp } from './detmath'
 import { nope, toast } from './helpers'
-import { dist, search, siegeCost } from './path'
+import { dist, search, siegeOf } from './path'
 import { UNITS } from './people'
+import {
+    type Player,
+    captain,
+    inPlay,
+    isHuman,
+    isLord,
+    player,
+    soleHuman,
+} from './player'
 import { regAt, rivById, tileI } from './state'
 import { GV } from './vars'
 
 export const MAX_BANNERS = 4
 /* Cloth colours of banners 1 to 4. */
 export const BCOL = ['#2f6a86', '#c9772a', '#4f7a5e', '#8a4a9a']
-export const bannerById = (id?) =>
-    GV.S.banners.find((b?) => b.id === id) || null
-export const bannerOf = (s?) => (s.sq ? bannerById(s.sq) : null)
+/** Banner `id` of player o. */
+export const bannerById = (o: number, id?) =>
+    player(o).banners.find((b?) => b.id === id) || null
+export const bannerOf = (s?) => (s.sq ? bannerById(s.o, s.sq) : null)
 /* A soldier near the banner of its own squad takes heart from it. */
 export const nearOwnBanner = (s?) => {
     const b = bannerOf(s)
-    return !!b && Math.hypot(b.x - s.x, b.y - s.y) < 4.5
+    return !!b && hyp(b.x - s.x, b.y - s.y) < 4.5
 }
 const fieldUnit = (s?) =>
     !s.dead &&
@@ -28,12 +40,12 @@ const fieldUnit = (s?) =>
     s.kind !== 'eng' &&
     !UNITS[s.kind].siege
 const heavyUnit = (s?) => !s.dead && (s.kind === 'eng' || !!UNITS[s.kind].siege)
-export function plantBanner(x?, y?, moveId?) {
-    const B = GV.S.banners
-    let b = moveId ? bannerById(moveId) : null
+export function plantBanner(x?, y?, moveId?, o = soleHuman()) {
+    const B = player(o).banners
+    let b = moveId ? bannerById(o, moveId) : null
     if (!b) {
         // Planting next to a banner already there just moves that one.
-        b = B.find((o?) => Math.hypot(o.x - x, o.y - y) < 3) || null
+        b = B.find((o?) => hyp(o.x - x, o.y - y) < 3) || null
     }
     if (!b) {
         if (B.length >= MAX_BANNERS) {
@@ -54,7 +66,7 @@ export function plantBanner(x?, y?, moveId?) {
     // buildings stand there.
     b.sg = 0
     for (const s of GV.S.sold) {
-        if (s.sq === b.id) {
+        if (s.o === o && s.sq === b.id) {
             s.path = null
             s.tg = null
         }
@@ -62,11 +74,12 @@ export function plantBanner(x?, y?, moveId?) {
     GV.sqCd = 0
     return b
 }
-export function removeBanner(id?) {
-    GV.S.banners = GV.S.banners.filter((b?) => b.id !== id)
-    flows.delete(id)
+export function removeBanner(id?, o = soleHuman()) {
+    const P = player(o)
+    P.banners = P.banners.filter((b?) => b.id !== id)
+    flows.delete(o + ':' + id)
     for (const s of GV.S.sold) {
-        if (s.sq === id) {
+        if (s.o === o && s.sq === id) {
             s.sq = 0
             s.path = null
             s.tg = null
@@ -81,23 +94,24 @@ export function removeBanner(id?) {
     }
     GV.sqCd = 0
 }
-export function recallAll() {
-    for (const b of GV.S.banners.slice()) {
-        removeBanner(b.id)
+export function recallAll(o = soleHuman()) {
+    for (const b of player(o).banners.slice()) {
+        removeBanner(b.id, o)
     }
 }
-/* What the squad at a banner faces: hostile units and rival buildings nearby. */
-export function sizeUp(b?) {
+/* What the squad at banner b of player o faces: hostile units and rival
+   buildings nearby. */
+export function sizeUp(b: any, o: number) {
     let foes = 0,
         bld = 0,
         fx = 0,
         fy = 0,
         fw = 0
-    for (const e of GV.S.en) {
+    for (const e of foesOf(o)) {
         if (e.dead) {
             continue
         }
-        const d = Math.hypot(e.x - b.x, e.y - b.y)
+        const d = hyp(e.x - b.x, e.y - b.y)
         if (d < 9) {
             const w = e.max / 60
             foes += w
@@ -108,16 +122,16 @@ export function sizeUp(b?) {
     }
     let near = null,
         nd = 1e9
-    for (const o of GV.S.b) {
-        if (o.o === 0) {
+    for (const q of GV.S.b) {
+        if (q.o === o) {
             continue
         }
-        const d = Math.hypot(o.cx - b.x, o.cy - b.y)
+        const d = hyp(q.cx - b.x, q.cy - b.y)
         if (d < 8) {
-            bld += o.t === 'keep' ? 2 : WALLISH[o.t] ? 0.3 : 0.15
+            bld += q.t === 'keep' ? 2 : WALLISH[q.t] ? 0.3 : 0.15
             if (d < nd) {
                 nd = d
-                near = o
+                near = q
             }
         }
     }
@@ -127,8 +141,8 @@ export function sizeUp(b?) {
     }
     b.target = near
     // The squad faces the enemy, or the castle, or away from home.
-    let dx = b.x - (KX + 0.5),
-        dy = b.y - (KY + 0.5)
+    let dx = b.x - (player(o).kx + 0.5),
+        dy = b.y - (player(o).ky + 0.5)
     if (fw > 0) {
         dx = fx / fw - b.x
         dy = fy / fw - b.y
@@ -136,7 +150,7 @@ export function sizeUp(b?) {
         dx = near.cx - b.x
         dy = near.cy - b.y
     }
-    const l = Math.hypot(dx, dy) || 1
+    const l = hyp(dx, dy) || 1
     b.fx = dx / l
     b.fy = dy / l
     return 1 + foes + Math.min(6, bld)
@@ -149,21 +163,28 @@ export function sizeUp(b?) {
  */
 const FLOW_AGE = 4
 const flows = new Map()
-export function bannerFlow(id?) {
-    const b = bannerById(id)
+let flowsS = null
+export function bannerFlow(o: number, id?) {
+    // The fields of the game before do not fit this one.
+    if (flowsS !== GV.S) {
+        flowsS = GV.S
+        flows.clear()
+    }
+    const b = bannerById(o, id)
     if (!b) {
         return null
     }
-    const t = tileI(b.x, b.y)
-    let f = flows.get(id)
+    const t = tileI(b.x, b.y),
+        key = o + ':' + id
+    let f = flows.get(key)
     const stale = !f || f.t !== t || GV.S.t - f.at > FLOW_AGE
     if (stale && GV.flowTick !== GV.S.t) {
         GV.flowTick = GV.S.t
-        // The cheapest step of siegeCost is 0.55 (a road).
-        search([t], -1, siegeCost, true, 0.55)
+        // The cheapest step of siegeOf is 0.55 (a road).
+        search([t], -1, siegeOf(o), true, 0.55)
         if (!f) {
             f = { d: new Float32Array(dist.length), t, at: 0 }
-            flows.set(id, f)
+            flows.set(key, f)
         }
         f.d.set(dist)
         f.t = t
@@ -172,17 +193,27 @@ export function bannerFlow(id?) {
     // A field for a banner that has moved leads to the wrong place.
     return f && f.t === t ? f : null
 }
+/** The banner fields, for a snapshot (snapshot.ts). */
+export const bannerFlows = () => [...flows]
+/** Put back the banner fields of a snapshot. Call after GV.S is set. */
+export function setBannerFlows(l: [string, any][]) {
+    flowsS = GV.S
+    flows.clear()
+    for (const [k, f] of l) {
+        flows.set(k, f)
+    }
+}
 /* After a siege, the squad goes for what is left within this many tiles. */
 export const MOP_R = 13
-/* Hostile units or rival buildings left within MOP_R of a place. */
-export function foesNear(x?, y?) {
-    for (const e of GV.S.en) {
-        if (!e.dead && Math.hypot(e.x - x, e.y - y) < MOP_R) {
+/* Hostile units or rival buildings of player o left within MOP_R of a place. */
+export function foesNear(x: number, y: number, o: number) {
+    for (const e of foesOf(o)) {
+        if (!e.dead && hyp(e.x - x, e.y - y) < MOP_R) {
             return true
         }
     }
-    for (const o of GV.S.b) {
-        if (o.o !== 0 && !o.dead && Math.hypot(o.cx - x, o.cy - y) < MOP_R) {
+    for (const q of GV.S.b) {
+        if (q.o !== o && !q.dead && hyp(q.cx - x, q.cy - y) < MOP_R) {
             return true
         }
     }
@@ -192,10 +223,10 @@ export function foesNear(x?, y?) {
  * A siege banner whose buildings have all fallen is lowered. Its squad attacks
  * what is left nearby (troops or buildings), then goes home.
  */
-function endSiege(b?) {
-    const mop = foesNear(b.x, b.y)
-    const sq = GV.S.sold.filter((s?) => s.sq === b.id && !s.dead)
-    removeBanner(b.id)
+function endSiege(b: any, o: number) {
+    const mop = foesNear(b.x, b.y, o)
+    const sq = GV.S.sold.filter((s?) => s.o === o && s.sq === b.id && !s.dead)
+    removeBanner(b.id, o)
     if (mop) {
         for (const s of sq) {
             if (s.kind !== 'eng' && s.kind !== 'scout') {
@@ -213,16 +244,21 @@ function endSiege(b?) {
         { tone: 'good' }
     )
 }
-/* Shares soldiers out among the banners. Run about once a second. */
+/* Shares soldiers out among the banners of each player. Run about once a second. */
 export function assignSquads() {
-    for (const b of GV.S.banners.slice()) {
-        b.wt = sizeUp(b)
+    for (const P of inPlay()) {
+        squadsOf(P)
+    }
+}
+function squadsOf(P: Player) {
+    for (const b of P.banners.slice()) {
+        b.wt = sizeUp(b, P.id)
         if (b.sg && !b.siege) {
-            endSiege(b)
+            endSiege(b, P.id)
         }
     }
-    const B = GV.S.banners,
-        all = GV.S.sold
+    const B = P.banners,
+        all = GV.S.sold.filter((s?) => s.o === P.id)
     if (!B.length) {
         for (const s of all) {
             s.sq = 0
@@ -277,7 +313,7 @@ export function assignSquads() {
             free.push(s)
         }
     }
-    const dist = (s?, b?) => Math.hypot(s.x - b.x, s.y - b.y)
+    const dist = (s?, b?) => hyp(s.x - b.x, s.y - b.y)
     for (const b of B) {
         const m = mem[b.id]
         if (m.length > quota[b.id]) {
@@ -336,7 +372,8 @@ export function assignSquads() {
         s.path = null
     }
     // The captain rides with the largest squad.
-    if (GV.capU && !GV.capU.dead) {
+    const cap = captain(P.id)
+    if (cap && !cap.dead) {
         let big = null
         for (const b of B) {
             if (
@@ -347,9 +384,9 @@ export function assignSquads() {
             }
         }
         const id = big ? big.id : 0
-        if (GV.capU.sq !== id) {
-            GV.capU.sq = id
-            GV.capU.path = null
+        if (cap.sq !== id) {
+            cap.sq = id
+            cap.path = null
         }
     }
     // Places in the line: shield-bearers in front, archers behind.
@@ -403,9 +440,12 @@ export function bannerPlace(b?) {
     if (b.target && b.target.o === 9) {
         return 'at the bandit camp'
     }
-    if (rg.owner > 0) {
+    if (isLord(rg.owner)) {
         const rv = rivById(rg.owner)
         return 'in the lands of ' + (rv ? rv.name : 'a rival lord')
     }
-    return rg.owner === 0 ? 'on your land' : 'in the wild lands'
+    if (isHuman(rg.owner) && rg.owner !== GV.me) {
+        return "in another player's lands"
+    }
+    return rg.owner === GV.me ? 'on your land' : 'in the wild lands'
 }

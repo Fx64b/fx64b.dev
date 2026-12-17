@@ -1,17 +1,27 @@
 import { assignSquads, nearOwnBanner } from './army'
-import { buildGrid, highAt, inWood, moraleTick } from './combat'
-import { DEF, KEEP_DMG, KX, KY } from './config'
+import {
+    buildGrid,
+    foeSoldNear,
+    foesOf,
+    highAt,
+    inWood,
+    moraleTick,
+    pvp,
+} from './combat'
+import { DEF, KEEP_DMG } from './config'
+import { checkDeeds } from './deeds'
+import { hyp } from './detmath'
 import {
     eat,
     ecoTick,
     fireMul,
     growMul,
-    hostile as lordHostile,
+    hostileTo,
     reachBonus,
     stores,
     tavernTick,
 } from './eco'
-import { startEvent } from './events'
+import { cardOf, startEvent } from './events'
 import { gwTick } from './greatwork'
 import { tintAll } from './ground'
 import {
@@ -26,11 +36,12 @@ import {
     pop,
     puff,
     toast,
+    villOf,
 } from './helpers'
 import { refreshOwn } from './land'
 import { livingTick } from './livingworld'
 import { damageB, eUpdate, hitEnemy, ignite, rivalsTick } from './lords'
-import { computeFlow } from './path'
+import { computeFlow, recomputePaths } from './path'
 import {
     addSoldier,
     assignJobs,
@@ -40,13 +51,66 @@ import {
     train,
     vUpdate,
 } from './people'
-import { bAt, clampN, isNight, regAt, rivById, season, wx, wy } from './state'
+import {
+    type Player,
+    captain,
+    inPlay,
+    isHuman,
+    me,
+    ownKeep,
+    player,
+    resOf,
+} from './player'
+import { chronTick } from './realm'
+import { rnd } from './rng'
+import {
+    bAt,
+    clampN,
+    isNight,
+    knows,
+    regAt,
+    rivById,
+    season,
+    wx,
+    wy,
+} from './state'
 import { GV } from './vars'
 import { rangeMul } from './weather'
 import { worldTick } from './world'
 
 export function tick(dt?) {
+    // rng.ts counts the draws made outside a tick: in lockstep each is a desync.
+    GV.inTick = true
+    try {
+        runTick(dt)
+    } finally {
+        GV.inTick = false
+    }
+}
+function runTick(dt?) {
+    // The tick number. Multiplayer peers apply each command at a fixed tick.
+    GV.S.tn = (GV.S.tn || 0) + 1
+    if (GV.onTick) {
+        GV.onTick(GV.S.tn)
+    }
+    // Flush the dirty maps in the tick, after its commands, and not once per
+    // frame in main.ts: a frame can run more than one tick, and each peer must
+    // see the same maps. The road map is costly (a search to each building),
+    // so it is built again at most every 15 ticks, at the same ticks on all
+    // peers.
+    if (GV.ownDirty) {
+        refreshOwn()
+    }
+    if (GV.pathsDirty && GV.S.tn % 15 === 0) {
+        recomputePaths()
+    }
     GV.S.t += dt
+    // Deeds pay resources and the chronicle marks milestones. They change the
+    // realm, so they run in the tick and not with the HUD (once per frame).
+    if (GV.S.tn % 8 === 0) {
+        checkDeeds()
+        chronTick()
+    }
     const se = season()
     if (se !== GV.curSeason) {
         if (GV.curSeason >= 0) {
@@ -64,9 +128,6 @@ export function tick(dt?) {
             tintAll()
         }
     }
-    if (GV.ownDirty) {
-        refreshOwn()
-    }
     if (GV.flowLazy && (GV.flowCd -= dt) <= 0) {
         GV.flowLazy = false
         GV.flowCd = 3
@@ -81,56 +142,8 @@ export function tick(dt?) {
         revealBySoldiers()
     }
 
-    if ((GV.S.growCd -= dt) <= 0) {
-        GV.S.growCd =
-            (GV.S.b.some((b?) => b.t === 'chapel' && b.o === 0) ? 3.5 : 6) *
-            (se === 3 ? 1.6 : 1) *
-            (GV.S.boon === 'hands' ? 0.75 : 1) *
-            growMul()
-        if (pop() < cap() && stores() >= 20) {
-            spawnVillager(false)
-        }
-    }
-    if ((GV.S.eatCd -= dt) <= 0) {
-        GV.S.eatCd = 8
-        const need = pop()
-        // The royal court of a Great keep doubles the tax.
-        GV.S.res.gold +=
-            Math.floor(GV.S.vill.length / 10) * (GV.keep.lvl >= 3 ? 2 : 1)
-        const mines = GV.regs.reduce(
-            (n?, rg?) => n + (rg.owner === 0 && rg.poi === 'mine' ? 1 : 0),
-            0
-        )
-        if (mines) {
-            gain('gold', 4 * mines, KX + 0.5, KY + 0.5)
-        }
-        if (eat(need)) {
-            GV.S.hungry = 0
-        } else {
-            if (++GV.S.hungry >= 2 && GV.S.vill.length > 1) {
-                const u =
-                    GV.S.vill.find((u?) => !u.job) ||
-                    GV.S.vill[GV.S.vill.length - 1]
-                GV.S.vill.splice(GV.S.vill.indexOf(u), 1)
-                GV.S.hungry = 0
-                toast(
-                    'The stores are empty. A villager has left.' +
-                        (se === 3
-                            ? ' Winter is hard without food.'
-                            : ' Build more farms.'),
-                    { key: 'food' }
-                )
-            } else if (GV.S.hungry === 1) {
-                toast(
-                    'Food has run out. Villagers will leave unless they are fed.',
-                    { key: 'food' }
-                )
-            }
-        }
-    }
-    if ((GV.S.tavCd -= dt) <= 0) {
-        GV.S.tavCd = 10
-        tavernTick()
+    for (const P of inPlay()) {
+        villageTick(P, dt, se)
     }
     ecoTick(dt)
     livingTick(dt)
@@ -138,54 +151,64 @@ export function tick(dt?) {
     if ((GV.trainCd -= dt) <= 0) {
         GV.trainCd = 2
         for (const b of GV.S.b) {
-            if (b.o === 0 && DEF[b.t].garrison && b.auto) {
+            if (isHuman(b.o) && DEF[b.t].garrison && b.auto) {
                 train(b, true)
             }
         }
     }
-    GV.S.cry = Math.max(0, GV.S.cry - dt)
-    GV.S.cryCd = Math.max(0, GV.S.cryCd - dt)
-    GV.S.burnT = Math.max(0, GV.S.burnT - dt)
-    GV.S.burnCd = Math.max(0, GV.S.burnCd - dt)
-    if (!GV.capU && GV.S.capDown > 0 && (GV.S.capDown -= dt) <= 0) {
-        addSoldier(GV.keep, KX + 0.5, KY + 2.6, 'captain')
-        note('A new captain takes up the banner of Thornwick.')
-    }
-    if (GV.S.ev) {
-        if ((GV.S.ev.ttl -= dt) <= 0) {
-            const ev = GV.S.ev
-            GV.S.ev = null
-            if (ev.expire) {
-                ev.expire()
+    for (const P of inPlay()) {
+        P.cry = Math.max(0, P.cry - dt)
+        P.cryCd = Math.max(0, P.cryCd - dt)
+        P.burnT = Math.max(0, P.burnT - dt)
+        P.burnCd = Math.max(0, P.burnCd - dt)
+        if (!captain(P.id) && P.capDown > 0 && (P.capDown -= dt) <= 0) {
+            addSoldier(ownKeep(P.id), P.kx + 0.5, P.ky + 2.6, 'captain')
+            if (P.id === GV.me) {
+                note('A new captain takes up the banner of ' + P.name + '.')
             }
         }
-    } else if ((GV.S.evCd -= dt) <= 0) {
-        GV.S.evCd = 130 + Math.random() * 80
-        startEvent()
     }
+    // Each player's event card. The event code acts for GV.evO (evO()).
+    for (const P of inPlay()) {
+        GV.evO = P.id
+        if (P.ev) {
+            if ((P.ev.ttl -= dt) <= 0) {
+                const ex = cardOf(P.ev).expire
+                P.ev = null
+                if (ex) {
+                    ex()
+                }
+            }
+        } else if ((P.evCd -= dt) <= 0) {
+            P.evCd = 130 + rnd() * 80
+            startEvent()
+        }
+    }
+    GV.evO = undefined
     rivalsTick(dt)
     worldTick(dt)
 
     if ((GV.gateCd -= dt) <= 0) {
         GV.gateCd = 0.5
         for (const b of GV.S.b) {
-            if (b.o !== 0 || (b.t !== 'gate' && b.t !== 'bridge')) {
+            if (!isHuman(b.o) || (b.t !== 'gate' && b.t !== 'bridge')) {
                 continue
             }
             let n = 0,
                 close = 0,
                 ram = false
-            for (const e of GV.S.en) {
-                if (e.mode !== 'atk') {
+            // The raiders, and with more than one human the soldiers of the others.
+            for (const e of foesOf(b.o)) {
+                if (e.side ? e.mode !== 'atk' : e.dead) {
                     continue
                 }
-                const d = Math.hypot(e.x - b.x, e.y - b.y)
+                const d = hyp(e.x - b.x, e.y - b.y)
                 if (d < 7) {
                     n++
                 }
                 if (d < 1.8) {
                     close++
-                    if (e.type === 'ram') {
+                    if (e.type === 'ram' || e.kind === 'pram') {
                         ram = true
                     }
                 }
@@ -206,16 +229,17 @@ export function tick(dt?) {
                     b.oil -= 0.5
                 } else if (close >= 2 || ram) {
                     b.oil = 25
-                    for (const e of GV.S.en) {
-                        if (Math.hypot(e.x - b.x, e.y - b.y) < 1.9) {
-                            hitEnemy(e, 45)
+                    for (const e of foesOf(b.o)) {
+                        if (hyp(e.x - b.x, e.y - b.y) < 1.9) {
+                            if (e.side) {
+                                hitEnemy(e, 45)
+                            } else {
+                                hitSold(e, 45, 'stone')
+                            }
                         }
                     }
                     for (const o of GV.S.b) {
-                        if (
-                            o.ladder > 0 &&
-                            Math.hypot(o.x - b.x, o.y - b.y) < 2.2
-                        ) {
+                        if (o.ladder > 0 && hyp(o.x - b.x, o.y - b.y) < 2.2) {
                             o.ladder = 0
                             GV.flowDirty = true
                         }
@@ -301,8 +325,9 @@ export function tick(dt?) {
             !(b.fire > 0) &&
             !(b.shotT > GV.S.t)
         ) {
-            if (b.o === 0) {
-                if (calm) {
+            if (isHuman(b.o)) {
+                // A siege by another human stops the repairs too.
+                if (calm && !(pvp() && foeSoldNear(b.o, b.cx, b.cy, 9))) {
                     b.hp = Math.min(b.max, b.hp + b.max * 0.02 * dt)
                 }
             } else if (!nearestSold(b.cx, b.cy, 9, true)) {
@@ -315,16 +340,25 @@ export function tick(dt?) {
             b.cd -= dt
             // Only worked out when the building can shoot, and once per tick per lord.
             const targets =
-                    b.cd > 0 ? null : b.o === 0 ? GV.S.en : targetsOf(b.o),
+                    b.cd > 0
+                        ? null
+                        : isHuman(b.o)
+                          ? foesOf(b.o)
+                          : targetsOf(b.o),
                 foeB = targets && SIEGE_SHOOTERS[b.t] ? foeBldOf(b.o) : null
             if (targets && (targets.length || (foeB && foeB.length))) {
                 let range = isKeep
-                    ? b.o === 0 && b.lvl >= 3
+                    ? isHuman(b.o) && b.lvl >= 3
                         ? 5.5
                         : 4.5
                     : d.range +
-                      (b.o === 0 && b.t !== 'mangonel' ? reachBonus() : 0)
-                if (night && b.o === 0 && !isKeep && !near(b, 'brazier', 4.5)) {
+                      (isHuman(b.o) && b.t !== 'mangonel' ? reachBonus(b.o) : 0)
+                if (
+                    night &&
+                    isHuman(b.o) &&
+                    !isKeep &&
+                    !near(b, 'brazier', 4.5)
+                ) {
                     range *= 0.75
                 }
                 if (!isKeep && highAt(b.cx, b.cy)) {
@@ -334,12 +368,12 @@ export function tick(dt?) {
                 let e = targets.length
                     ? nearest(targets, b.cx, b.cy, range)
                     : null
-                const mang = b.t === 'mangonel' && b.o === 0
-                if (e && mang && Math.hypot(e.x - b.cx, e.y - b.cy) < 2.5) {
+                const mang = b.t === 'mangonel' && isHuman(b.o)
+                if (e && mang && hyp(e.x - b.cx, e.y - b.cy) < 2.5) {
                     e = null
                     let bd = range
-                    for (const o of GV.S.en) {
-                        const dd = Math.hypot(o.x - b.cx, o.y - b.cy)
+                    for (const o of targets) {
+                        const dd = hyp(o.x - b.cx, o.y - b.cy)
                         if (dd >= 2.5 && dd < bd) {
                             bd = dd
                             e = o
@@ -356,12 +390,10 @@ export function tick(dt?) {
                             tx: e.x,
                             ty: e.y,
                             t: 0,
-                            dur: Math.max(
-                                0.6,
-                                Math.hypot(e.x - b.cx, e.y - b.cy) / 6
-                            ),
+                            dur: Math.max(0.6, hyp(e.x - b.cx, e.y - b.cy) / 6),
                             dmg: d.dmg,
                             stone: 1,
+                            ...(pvp() ? { o: b.o } : {}),
                         })
                     } else {
                         b.cd = isKeep ? 1 : d.rate
@@ -377,7 +409,7 @@ export function tick(dt?) {
                             t: 0,
                             dur: 0.28,
                             by: b.o,
-                            burn: b.o === 0 && GV.S.burnT > 0,
+                            burn: isHuman(b.o) && player(b.o).burnT > 0,
                             dmg: isKeep
                                 ? KEEP_DMG[b.lvl - 1]
                                 : b.t === 'mangonel'
@@ -394,7 +426,8 @@ export function tick(dt?) {
         }
         if (b.fire > 0) {
             const wellNear = near(b, 'well', 4.6)
-            b.fire -= dt * (wellNear ? 3.5 : 1) * (b.o === 0 ? fireMul() : 1)
+            b.fire -=
+                dt * (wellNear ? 3.5 : 1) * (isHuman(b.o) ? fireMul(b.o) : 1)
             damageB(b, 4.2 * dt, true)
             if (GV.S.over) {
                 return
@@ -410,8 +443,8 @@ export function tick(dt?) {
                             o !== b &&
                             !o.fire &&
                             flam(o) &&
-                            Math.hypot(o.cx - b.cx, o.cy - b.cy) < 1.9 &&
-                            Math.random() < 0.3
+                            hyp(o.cx - b.cx, o.cy - b.cy) < 1.9 &&
+                            rnd() < 0.3
                         ) {
                             ignite(o)
                         }
@@ -434,39 +467,46 @@ export function tick(dt?) {
             if (a.war) {
                 if (hb && hb.o === a.war) {
                     damageB(hb, a.dmg * (a.dmgB || 1), false, a.by)
-                    if (!hb.dead && Math.random() < 0.3) {
+                    if (!hb.dead && rnd() < 0.3) {
                         ignite(hb)
                     }
                 }
                 for (const e of GV.S.en) {
-                    if (
-                        e.fac === a.war &&
-                        Math.hypot(e.x - a.tx, e.y - a.ty) <= 1.4
-                    ) {
+                    if (e.fac === a.war && hyp(e.x - a.tx, e.y - a.ty) <= 1.4) {
                         hitEnemy(e, 12, a.by)
                     }
                 }
             } else if (a.side) {
-                if (hb && hb.o === 0) {
+                if (hb && isHuman(hb.o)) {
                     damageB(hb, a.dmg)
-                    if (!hb.dead && Math.random() < 0.35) {
+                    if (!hb.dead && rnd() < 0.35) {
                         ignite(hb)
                     }
                 }
                 for (const s of GV.S.sold) {
-                    if (Math.hypot(s.x - a.tx, s.y - a.ty) <= 1.3) {
+                    if (hyp(s.x - a.tx, s.y - a.ty) <= 1.3) {
                         hitSold(s, 12, 'stone')
                     }
                 }
             } else {
                 for (const e of GV.S.en) {
-                    if (Math.hypot(e.x - a.tx, e.y - a.ty) <= 1.4) {
+                    if (hyp(e.x - a.tx, e.y - a.ty) <= 1.4) {
                         hitEnemy(e, a.dmg)
                     }
                 }
-                if (hb && hb.o !== 0) {
+                // A stone of a human, with more than one human: it hits the
+                // soldiers and buildings of the others too.
+                const pv = a.o !== undefined
+                if (pv) {
+                    for (const s of GV.S.sold) {
+                        if (s.o !== a.o && hyp(s.x - a.tx, s.y - a.ty) <= 1.3) {
+                            hitSold(s, 12, 'stone')
+                        }
+                    }
+                }
+                if (hb && (!isHuman(hb.o) || (pv && hb.o !== a.o))) {
                     damageB(hb, a.dmg)
-                    if (!hb.dead && Math.random() < 0.3) {
+                    if (!hb.dead && rnd() < 0.3) {
                         ignite(hb)
                     }
                 }
@@ -478,18 +518,20 @@ export function tick(dt?) {
         } else if (a.b) {
             if (!a.b.dead) {
                 damageB(a.b, a.dmg, false, a.by)
+                // Fire arrows set foe buildings alight: a lord's, or with more
+                // humans another human's.
                 if (
                     a.burn &&
                     !a.b.dead &&
-                    a.b.o !== 0 &&
-                    Math.random() < 0.25
+                    (!isHuman(a.b.o) || (pvp() && a.b.o !== a.by)) &&
+                    rnd() < 0.25
                 ) {
                     ignite(a.b)
                 }
             }
         } else if (a.e && !a.e.dead) {
             // Trees catch many of the arrows shot at those standing among them.
-            if (inWood(a.e.x, a.e.y) && Math.random() < 0.35) {
+            if (inWood(a.e.x, a.e.y) && rnd() < 0.35) {
                 continue
             }
             if (a.e.side) {
@@ -518,15 +560,25 @@ export function tick(dt?) {
  * start a war by itself.
  */
 const SIEGE_SHOOTERS = { watch: 1, tower: 1, mangonel: 1 }
-/* The owners whose buildings the defences of owner o may shoot at, or null. */
+/* The owners whose buildings the defences of owner o may shoot at, or null.
+   A human's: the bandits, the lords at war with that human, and with more
+   than one human the other humans in play. A lord's: the humans it is at
+   war with, and a lord it fights. */
 function foeOwners(o?) {
     const set = {}
     let any = false
-    if (o === 0) {
+    if (isHuman(o)) {
         set[9] = 1
         for (const rv of GV.S.riv) {
-            if (!rv.dead && lordHostile(rv)) {
+            if (!rv.dead && hostileTo(rv, o)) {
                 set[rv.id] = 1
+            }
+        }
+        if (pvp()) {
+            for (const Q of inPlay()) {
+                if (Q.id !== o) {
+                    set[Q.id] = 1
+                }
             }
         }
         return set
@@ -535,9 +587,11 @@ function foeOwners(o?) {
     if (!rv || rv.dead) {
         return null
     }
-    if (lordHostile(rv)) {
-        set[0] = 1
-        any = true
+    for (const Q of inPlay()) {
+        if (hostileTo(rv, Q.id)) {
+            set[Q.id] = 1
+            any = true
+        }
     }
     for (const x of GV.S.riv) {
         if (
@@ -566,7 +620,7 @@ function shootBuilding(b?, d?, range?, list?) {
         if (o.dead) {
             continue
         }
-        const dc = Math.hypot(o.cx - b.cx, o.cy - b.cy)
+        const dc = hyp(o.cx - b.cx, o.cy - b.cy)
         // A mangonel cannot throw at what stands too close.
         if (dc - (o.s - 1) / 2 > range || (mang && dc < 2.5)) {
             continue
@@ -591,12 +645,15 @@ function shootBuilding(b?, d?, range?, list?) {
             tx: best.cx,
             ty: best.cy,
             t: 0,
-            dur: Math.max(0.6, Math.hypot(best.cx - b.cx, best.cy - b.cy) / 6),
+            dur: Math.max(0.6, hyp(best.cx - b.cx, best.cy - b.cy) / 6),
             dmg: d.dmg,
             stone: 1,
-            side: b.o === 0 ? 0 : 1,
-            war: b.o === 0 || best.o === 0 ? 0 : best.o,
+            side: isHuman(b.o) ? 0 : 1,
+            war: isHuman(b.o) || isHuman(best.o) ? 0 : best.o,
             by: b.o,
+            // With more humans a human's stone hurts the others (see the
+            // stones below).
+            ...(pvp() && isHuman(b.o) ? { o: b.o } : {}),
         })
     } else {
         // Arrows do little to timber and stone: half their damage.
@@ -608,7 +665,7 @@ function shootBuilding(b?, d?, range?, list?) {
             t: 0,
             dur: 0.28,
             by: b.o,
-            burn: b.o === 0 && GV.S.burnT > 0,
+            burn: isHuman(b.o) && player(b.o).burnT > 0,
             dmg: d.dmg * 0.5,
         })
     }
@@ -622,8 +679,8 @@ function revealBySoldiers() {
             continue
         }
         const rg = regAt(s.x, s.y)
-        if (rg && rg.gen !== false && !GV.S.disc[rg.id]) {
-            GV.S.disc[rg.id] = 1
+        if (rg && rg.gen !== false && !knows(s.o, rg.id)) {
+            player(s.o).disc[rg.id] = 1
             GV.ownDirty = true
             found = rg
         }
@@ -632,8 +689,69 @@ function revealBySoldiers() {
         GV.revealToast = GV.S.t + 20
         note(
             'Your soldiers march into unknown land to the ' +
-                compass(found.sx - KX, found.sy - KY) +
+                compass(found.sx - me().kx, found.sy - me().ky) +
                 '. It is now on your map.'
         )
+    }
+}
+/** The village of human P: settlers, meals and tavern takings. */
+function villageTick(P: Player, dt: number, se: number) {
+    if ((P.growCd -= dt) <= 0) {
+        P.growCd =
+            (GV.S.b.some((b?) => b.t === 'chapel' && b.o === P.id) ? 3.5 : 6) *
+            (se === 3 ? 1.6 : 1) *
+            (P.boon === 'hands' ? 0.75 : 1) *
+            growMul(P.id)
+        if (pop(P.id) < cap(P.id) && stores(P.id) >= 20) {
+            spawnVillager(P.id, false)
+        }
+    }
+    if ((P.eatCd -= dt) <= 0) {
+        P.eatCd = 8
+        const need = pop(P.id)
+        // The royal court of a Great keep doubles the tax.
+        const K = ownKeep(P.id)
+        resOf(K.o).gold += Math.floor(villOf(P.id) / 10) * (K.lvl >= 3 ? 2 : 1)
+        const mines = GV.regs.reduce(
+            (n?, rg?) => n + (rg.owner === K.o && rg.poi === 'mine' ? 1 : 0),
+            0
+        )
+        if (mines) {
+            gain(
+                K.o,
+                'gold',
+                4 * mines,
+                player(K.o).kx + 0.5,
+                player(K.o).ky + 0.5
+            )
+        }
+        if (eat(P.id, need)) {
+            P.hungry = 0
+        } else {
+            if (++P.hungry >= 2 && villOf(P.id) > 1) {
+                const mine = GV.S.vill.filter((u?) => u.o === P.id)
+                const u = mine.find((u?) => !u.job) || mine[mine.length - 1]
+                GV.S.vill.splice(GV.S.vill.indexOf(u), 1)
+                P.hungry = 0
+                if (P.id === GV.me) {
+                    toast(
+                        'The stores are empty. A villager has left.' +
+                            (se === 3
+                                ? ' Winter is hard without food.'
+                                : ' Build more farms.'),
+                        { key: 'food' }
+                    )
+                }
+            } else if (P.hungry === 1 && P.id === GV.me) {
+                toast(
+                    'Food has run out. Villagers will leave unless they are fed.',
+                    { key: 'food' }
+                )
+            }
+        }
+    }
+    if ((P.tavCd -= dt) <= 0) {
+        P.tavCd = 10
+        tavernTick(P.id)
     }
 }

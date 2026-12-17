@@ -1,12 +1,14 @@
 /* The living world: weather, wildlife, travellers, tales and build helpers.
    This module holds their saved state and the small hooks the rest of the game calls. */
+import { issue } from './cmd'
 import { DEF, DF, FCOL, WALLISH } from './config'
+import { me } from './player'
 import { R, sprite, unitSprite } from './sprites'
 import { animalSprite } from './sprites-wild'
 import { reduceMotion, seenAt, wx, wy } from './state'
 import { talesTick } from './tales'
 import { copyWall } from './tools'
-import { hireKnight, sendOn, travelHTML, travelTick } from './travel'
+import { travelHTML, travelTick } from './travel'
 import { GV } from './vars'
 import {
     WX,
@@ -288,12 +290,12 @@ export function livingHow(b?, P?, now?) {
     P.push(
         'Meat counts as its own dish for the food on the table: grain, fish, bread and meat, any three fill the need.'
     )
-    now.push(Math.floor(GV.S.res.meat || 0) + ' meat in store.')
+    now.push(Math.floor(me().res.meat || 0) + ' meat in store.')
     return true
 }
 /** Notes on the weather for farms and towers. */
 export function livingHowMore(b?, P?, now?) {
-    if (b.o !== 0) {
+    if (b.o !== GV.me) {
         return
     }
     if (b.t === 'farm') {
@@ -326,12 +328,12 @@ export function livingHowMore(b?, P?, now?) {
 export function livingAct(act?, sel?) {
     switch (act) {
         case 'hireKnight':
-            if (hireKnight(sel.u)) {
+            if (issue('knight', { id: sel.u.id }) || GV.net) {
                 GV.selected = null
             }
             return true
         case 'sendOn':
-            sendOn(sel.u)
+            issue('sendOn', { id: sel.u.id })
             GV.selected = null
             return true
         case 'copyWall':

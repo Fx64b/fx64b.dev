@@ -27,6 +27,7 @@ import {
     livingDrawList,
 } from './livingworld'
 import { hsh } from './noise'
+import { isHuman, me, ownKeep, player } from './player'
 import { R, propSprite, sprite, unitSprite } from './sprites'
 import {
     bAt,
@@ -795,7 +796,7 @@ export function render() {
         }
     }
     livingDrawList(list, vis)
-    for (const bn of GV.S.banners) {
+    for (const bn of me().banners) {
         if (vis(bn.x, bn.y)) {
             list.push([bn.x + bn.y + 0.03, 5, bn])
         }
@@ -923,7 +924,7 @@ export function render() {
                 ? 12
                 : en && tb && tb.ladder > 0
                   ? 11
-                  : !en && tb && tb.o !== 0 && tb.stw >= 1
+                  : !en && tb && tb.o !== u.o && tb.stw >= 1
                     ? 11
                     : 0
             const sr =
@@ -1007,7 +1008,8 @@ export function render() {
             }
             if (
                 !en &&
-                GV.S.cry > 0 &&
+                isHuman(u.o) &&
+                player(u.o).cry > 0 &&
                 role !== 'scout' &&
                 ((GV.animT * 6 + u.x * 3) | 0) % 3 === 0
             ) {
@@ -1110,7 +1112,7 @@ export function render() {
             c.fill()
             c.globalAlpha = 0.75
             let id = GV.moveBn || 1
-            while (!GV.moveBn && GV.S.banners.some((b?) => b.id === id)) {
+            while (!GV.moveBn && me().banners.some((b?) => b.id === id)) {
                 id++
             }
             drawBanner(c, wx(x, y), wy(x, y), BCOL[(id - 1) % 4], id)
@@ -1124,9 +1126,9 @@ export function render() {
             const d = DEF[ghostT],
                 s = d.size || 1,
                 ok =
-                    d.tier <= GV.keep.lvl &&
-                    !placeErr(ghostT, x, y) &&
-                    afford(costOf(ghostT))
+                    d.tier <= ownKeep(GV.me).lvl &&
+                    !placeErr(ghostT, x, y, GV.me) &&
+                    afford(GV.me, costOf(ghostT, GV.me))
             c.fillStyle = ok ? 'rgba(120,230,120,.4)' : 'rgba(220,70,60,.45)'
             diamondPath(c, x, y, s)
             c.fill()

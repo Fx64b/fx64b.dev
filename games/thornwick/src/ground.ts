@@ -1,12 +1,13 @@
 import { DEF, FCOL, GH, GW, N, OX, OY } from './config'
 import { paintGround as paintPure, setPaintData } from './groundpaint'
 import { vnoise } from './noise'
+import { isHomeKeep } from './player'
 import { R, toCanvas } from './sprites'
 import {
     bmap,
-    claim,
     fcol,
     inMap,
+    landOwner,
     pathMap,
     reg,
     terrain,
@@ -436,7 +437,7 @@ export function pathLink(x?, y?) {
         return true
     }
     const b = bmap[i]
-    return !!(b && b.o === 0 && (DEF[b.t].path || b === GV.keep))
+    return !!(b && b.o === GV.me && (DEF[b.t].path || isHomeKeep(b)))
 }
 export function drawGroundAll() {
     if (!GV.gcv) {
@@ -482,10 +483,7 @@ export function makeVeil(i?, j?) {
         const cx = wx(x, y),
             cy = wy(x, y)
         const rg = GV.regs[reg[x + y * N]]
-        if (
-            rg.disc &&
-            (rg.owner === 0 || (rg.owner === -1 && claim[x + y * N]))
-        ) {
+        if (rg.disc && landOwner(x, y) === GV.me) {
             return
         }
         const fog = !rg.disc,
@@ -507,8 +505,10 @@ export function makeVeil(i?, j?) {
                 }
             }
         }
-        const fc = rg.owner > 0 ? FCOL[fcol(rg.owner)] : 0x0a0e16,
-            al = rg.owner > 0 ? 62 : 78
+        // Land of another owner is tinted with their colour.
+        const other = rg.owner >= 0 && rg.owner !== GV.me,
+            fc = other ? FCOL[fcol(rg.owner)] : 0x0a0e16,
+            al = other ? 62 : 78
         for (let r = 0; r < 16; r++) {
             const hw = r < 8 ? 2 * (r + 1) : 2 * (16 - r),
                 py = cy - 8 + r,

@@ -1,15 +1,7 @@
 import { alertsHud } from './alerts'
-import {
-    BCOL,
-    MAX_BANNERS,
-    bannerById,
-    bannerPlace,
-    moraleWord,
-    plantBanner,
-    recallAll,
-    removeBanner,
-} from './army'
-import { demolish, tryPlace, upgradeKeep } from './build'
+import { BCOL, MAX_BANNERS, bannerById, bannerPlace, moraleWord } from './army'
+import { palLine } from './build'
+import { issue } from './cmd'
 import { ARMOURED, highAt, noMorale } from './combat'
 import {
     $,
@@ -25,37 +17,23 @@ import {
     KEEP_DMG,
     KEEP_POP,
     KEEP_UP,
-    KX,
-    KY,
     RES,
     SEASONS,
     TIERS,
     cv,
 } from './config'
-import { checkDeeds, deedHud } from './deeds'
+import { deedHud } from './deeds'
 import { farmYield, workMul } from './eco'
 import { ecoAct, ecoHow, ecoHowMore, ecoHud, ecoInspect } from './ecoui'
-import { pickEvent } from './events'
-import { gwAct, gwInspect } from './greatwork'
-import {
-    afford,
-    cap,
-    compass,
-    garr,
-    near,
-    nope,
-    note,
-    pay,
-    pop,
-    puff,
-    toast,
-} from './helpers'
+import { gwInspect } from './greatwork'
+import { afford, cap, compass, garr, near, nope, pop, villOf } from './helpers'
 import { GRIP, HI, afterArm, compact, showPal } from './hudui'
 import {
     anchor,
     centreCam,
     clampCam,
     lookAt,
+    placeHere,
     resize,
     setCursor,
     tileAt,
@@ -71,30 +49,19 @@ import {
     livingInspectB,
     weatherTip,
 } from './livingworld'
-import { removeB } from './lords'
 import { drawMini } from './minimap'
-import {
-    BIG,
-    UNITS,
-    costText,
-    fireArrows,
-    huntDown,
-    sendScout,
-    train,
-    unitOpen,
-    warCry,
-} from './people'
-import { chronTick, showBoons } from './realm'
+import { BIG, UNITS, unitOpen } from './people'
+import { captain, isHomeKeep, isLord, me, ownKeep } from './player'
+import { showBoons } from './realm'
 import { propSprite, sprite } from './sprites'
 import {
-    addB,
-    bAt,
-    clampN,
     isNight,
     newGame,
     regAt,
     rivById,
+    rocksOf,
     season,
+    treesOf,
 } from './state'
 import { toolText } from './tools'
 import { GV } from './vars'
@@ -104,7 +71,7 @@ export function costHTML(cost?) {
         .map(
             ([r, n]) =>
                 '<span class="c' +
-                (GV.S && GV.S.res[r] < n ? ' lack' : '') +
+                (GV.S && me().res[r] < n ? ' lack' : '') +
                 '" title="' +
                 r +
                 '">' +
@@ -254,7 +221,7 @@ export function buildCards() {
                 const y = e.clientY - (GV.drag.touch ? 44 : 0)
                 if (document.elementFromPoint(e.clientX, y) === cv) {
                     const h = anchor(t, tileAt(e.clientX, y))
-                    tryPlace(t, h[0], h[1], true)
+                    placeHere(t, h[0], h[1], true)
                 }
                 GV.hover = null
             } else {
@@ -293,9 +260,13 @@ export function arm(t?) {
     GV.hoverPick = null
     if (GV.armed) {
         if (!GV.hover) {
-            GV.hover = [KX + 1, KY + 3]
+            GV.hover = [me().kx + 1, me().ky + 3]
         }
-        if (t !== 'remove' && t !== 'flag' && DEF[t].tier > GV.keep.lvl) {
+        if (
+            t !== 'remove' &&
+            t !== 'flag' &&
+            DEF[t].tier > ownKeep(GV.me).lvl
+        ) {
             nope(
                 'Rebuild the keep as a ' +
                     TIERS[DEF[t].tier - 1].toLowerCase() +
@@ -354,7 +325,7 @@ export function placingText() {
     }
     const d = DEF[GV.armed],
         tip = d.tip ? '<small>' + d.tip + '</small>' : ''
-    if (d.tier > GV.keep.lvl) {
+    if (d.tier > ownKeep(GV.me).lvl) {
         return (
             '<b>' +
             d.name +
@@ -427,7 +398,9 @@ export function unitList(list?) {
 }
 /* The controls of one war banner: squad size, stance, engineers, find and remove. */
 export function bannerBlock(b?, full?) {
-    const mem = GV.S.sold.filter((s?) => s.sq === b.id && !s.dead),
+    const mem = GV.S.sold.filter(
+            (s?) => s.o === GV.me && s.sq === b.id && !s.dead
+        ),
         fighters = mem.filter(
             (s?) =>
                 s.kind !== 'captain' && s.kind !== 'eng' && !UNITS[s.kind].siege
@@ -516,17 +489,17 @@ export function bannerHTML(close?, b?) {
 }
 export function armyHTML(close?) {
     const parts = unitList(GV.S.sold),
-        B = GV.S.banners
+        B = me().banners
     let h =
         close +
         '<h2>Army of Thornwick</h2><p>' +
         (parts.length
             ? parts.join(', ') + '. '
             : 'No soldiers yet. Build a barracks to train them. ') +
-        (GV.capU
-            ? 'Led by the captain, level ' + GV.S.capLvl + '.'
+        (captain(GV.me)
+            ? 'Led by the captain, level ' + me().capLvl + '.'
             : 'The captain has fallen and returns in ' +
-              fmtTime(GV.S.capDown) +
+              fmtTime(me().capDown) +
               '.') +
         '</p>'
     h +=
@@ -558,39 +531,39 @@ export function armyHTML(close?) {
         home +
         (home === 1 ? ' soldier' : ' soldiers') +
         '</span><div class="seg"><button class="btn" data-act="stance:charge" aria-pressed="' +
-        (GV.S.stance === 'charge') +
+        (me().stance === 'charge') +
         '">Charge</button><button class="btn" data-act="stance:hold" aria-pressed="' +
-        (GV.S.stance === 'hold') +
+        (me().stance === 'hold') +
         '">Hold</button></div></div>'
     h +=
         '<p class="note">' +
-        (GV.S.stance === 'charge'
+        (me().stance === 'charge'
             ? 'Soldiers in no squad ride out to meet raiders anywhere on your land.'
             : 'Soldiers in no squad stay close to their barracks and let raiders come to them.') +
         ' Archers man the stone walls.</p>'
     const cs =
-        GV.S.cry > 0
+        me().cry > 0
             ? 'Sounding'
-            : GV.S.cryCd > 0
-              ? 'Ready in ' + fmtTime(GV.S.cryCd)
-              : GV.capU
+            : me().cryCd > 0
+              ? 'Ready in ' + fmtTime(me().cryCd)
+              : captain(GV.me)
                 ? 'Ready'
                 : 'Needs the captain'
     h +=
         '<div class="row"><button class="btn" data-act="cry"' +
-        (GV.S.cryCd > 0 || !GV.capU ? ' disabled' : '') +
+        (me().cryCd > 0 || !captain(GV.me) ? ' disabled' : '') +
         '>War cry</button><span class="note" style="margin:0">' +
         cs +
         '</span></div>'
     const fs =
-        GV.S.burnT > 0
+        me().burnT > 0
             ? 'Burning'
-            : GV.S.burnCd > 0
-              ? 'Ready in ' + fmtTime(GV.S.burnCd)
+            : me().burnCd > 0
+              ? 'Ready in ' + fmtTime(me().burnCd)
               : 'Ready'
     h +=
         '<div class="row"><button class="btn" data-act="fire"' +
-        (GV.S.burnCd > 0 || GV.S.res.wood < 20 ? ' disabled' : '') +
+        (me().burnCd > 0 || me().res.wood < 20 ? ' disabled' : '') +
         '>Fire arrows</button><span class="costs">' +
         costHTML({ wood: 20 }) +
         '</span><span class="note" style="margin:0">' +
@@ -606,10 +579,10 @@ export const feeds = (foodMin?) => Math.floor(foodMin / 7.5)
 export function howHTML(b?) {
     const d = DEF[b.t],
         se = season(),
-        v = GV.S.vill.length,
+        v = villOf(GV.me),
         P = [],
         now = []
-    const mine = (t?) => GV.S.b.filter((o?) => o.o === 0 && o.t === t)
+    const mine = (t?) => GV.S.b.filter((o?) => o.o === GV.me && o.t === t)
     const nearCount = (t?, rad?) =>
         mine(t).filter((o?) => Math.hypot(o.cx - b.cx, o.cy - b.cy) <= rad)
             .length
@@ -627,15 +600,15 @@ export function howHTML(b?) {
                     KEEP_DMG[b.lvl - 1] +
                     ' damage each second.'
             )
-            const p = pop()
+            const p = pop(GV.me)
             now.push(
                 p +
                     ' of ' +
-                    cap() +
+                    cap(GV.me) +
                     ' places in use.' +
                     (p
                         ? ' With no new food, the stores last about ' +
-                          fmtTime(Math.floor(GV.S.res.food / p) * 8) +
+                          fmtTime(Math.floor(me().res.food / p) * 8) +
                           '.'
                         : '')
             )
@@ -648,14 +621,20 @@ export function howHTML(b?) {
             )
             P.push('Upgrade the keep for more room in the keep itself.')
             now.push(
-                'The village has ' + pop() + ' of ' + cap() + ' places in use.'
+                'The village has ' +
+                    pop(GV.me) +
+                    ' of ' +
+                    cap(GV.me) +
+                    ' places in use.'
             )
             break
         case 'farm': {
             const mill = near(b, 'mill', 4.5),
                 per = farmYield(b, se, mill),
                 fm = Math.round(
-                    (b.w || 0) * perMin(per, 6) * workMul({ role: 'farmer' })
+                    (b.w || 0) *
+                        perMin(per, 6) *
+                        workMul({ role: 'farmer', o: b.o })
                 )
             P.push(
                 'Each farmer harvests 3 food every 6 seconds. Autumn gives half again, and so does a windmill within 4 tiles (both together: 7 food). In winter the fields give nothing.'
@@ -716,7 +695,7 @@ export function howHTML(b?) {
         case 'market': {
             const lim = { food: 80, wood: 40, stone: 40 },
                 spare = ['food', 'wood', 'stone'].filter(
-                    (r?) => GV.S.res[r] > lim[r]
+                    (r?) => me().res[r] > lim[r]
                 )
             P.push(
                 'Each merchant carries goods to the keep and back. A trip earns 2 gold, or 6 gold when you have spare goods: more than 80 food, 40 wood or 40 stone. Then the merchant sells 3 of whatever you have the most of.'
@@ -782,7 +761,7 @@ export function howHTML(b?) {
             )
             now.push(
                 'The next outpost costs ' +
-                    costOf('outpost').gold +
+                    costOf('outpost', GV.me).gold +
                     ' gold, 25 more for each region you hold.'
             )
             break
@@ -942,13 +921,13 @@ export function inspectHTML(sel?) {
         return (
             close +
             '<h2>Unknown land</h2><p>No one from Thornwick has been there. It lies to the ' +
-            compass(rg.sx - KX, rg.sy - KY) +
+            compass(rg.sx - me().kx, rg.sy - me().ky) +
             '.</p>' +
             (going
                 ? '<p class="note">A scout is on the way.</p>'
                 : nearKnown
                   ? '<div class="row"><button class="btn primary" data-act="scout"' +
-                    (GV.S.res.gold < 15 ? ' disabled' : '') +
+                    (me().res.gold < 15 ? ' disabled' : '') +
                     '>Send a scout</button><span class="costs">' +
                     costHTML({ gold: 15 }) +
                     '</span></div><p class="note">Whoever lives there may notice you.</p>'
@@ -965,7 +944,7 @@ export function inspectHTML(sel?) {
             '</h2><p>' +
             P.info +
             '</p><p class="note">' +
-            (rg.owner === 0
+            (rg.owner === GV.me
                 ? 'This land is yours.'
                 : 'Raise an outpost in this land to claim it.') +
             '</p>'
@@ -1033,7 +1012,7 @@ export function inspectHTML(sel?) {
         d = DEF[b.t],
         f = b.hp / b.max,
         bar = hpBarH(f)
-    if (b.o !== 0) {
+    if (b.o !== GV.me) {
         if (b.t === 'camp') {
             return (
                 close +
@@ -1049,7 +1028,7 @@ export function inspectHTML(sel?) {
                 ' Holds ' +
                 rv.ng +
                 (rv.ng === 1 ? ' region.' : ' regions.') +
-                (rv.out && rv.foe > 0
+                (rv.out && isLord(rv.foe)
                     ? ' At war with ' +
                       (rivById(rv.foe) ? rivById(rv.foe).name : 'a rival') +
                       '.'
@@ -1077,7 +1056,7 @@ export function inspectHTML(sel?) {
         )
     }
     let info = d.tip || ''
-    if (b === GV.keep) {
+    if (isHomeKeep(b)) {
         info =
             'Shelters ' +
             KEEP_CAP[b.lvl - 1] +
@@ -1095,8 +1074,8 @@ export function inspectHTML(sel?) {
             (b.t === 'farm' && near(b, 'mill', 4.5)
                 ? ' The mill is helping.'
                 : '') +
-            ((b.t === 'lumber' && !GV.myTrees.length) ||
-            (b.t === 'quarry' && !GV.myRocks.length)
+            ((b.t === 'lumber' && !treesOf(b.o).length) ||
+            (b.t === 'quarry' && !rocksOf(b.o).length)
                 ? b.t === 'lumber'
                     ? ' No trees left on your land. Plant trees from the Decor tab, or claim a forest with an outpost.'
                     : ' No rocks left on your land. Claim rocky hills with an outpost.'
@@ -1130,7 +1109,7 @@ export function inspectHTML(sel?) {
     let h =
         close +
         '<h2>' +
-        (b === GV.keep ? TIERS[b.lvl - 1] : d.name) +
+        (isHomeKeep(b) ? TIERS[b.lvl - 1] : d.name) +
         '</h2>' +
         bar +
         '<p>' +
@@ -1172,7 +1151,7 @@ export function inspectHTML(sel?) {
     if (b.t === 'palisade' || b.t === 'house') {
         const to = b.t === 'palisade' ? 'wall' : 'shouse',
             tier = DEF[to].tier
-        if (GV.keep.lvl < tier) {
+        if (ownKeep(GV.me).lvl < tier) {
             h +=
                 '<p class="note">A stone keep lets you rebuild this in stone.</p>'
         } else {
@@ -1194,10 +1173,13 @@ export function inspectHTML(sel?) {
         }
     }
     if (d.garrison) {
-        const tk = b.trainKind || d.units.find(unitOpen) || d.units[0]
+        const tk =
+            b.trainKind ||
+            d.units.find((k?) => unitOpen(k, GV.me)) ||
+            d.units[0]
         for (const k of d.units) {
             const U = UNITS[k],
-                open = unitOpen(k)
+                open = unitOpen(k, GV.me)
             h +=
                 '<div class="row"><button class="btn' +
                 (tk === k && open ? ' primary' : '') +
@@ -1220,7 +1202,7 @@ export function inspectHTML(sel?) {
             UNITS[tk].plural +
             ' automatically</label>'
     }
-    if (b === GV.keep) {
+    if (isHomeKeep(b)) {
         h +=
             '<div class="row"><button class="btn" data-act="army">Army and orders</button><span class="note" style="margin:0">Difficulty: ' +
             DF().name +
@@ -1228,7 +1210,7 @@ export function inspectHTML(sel?) {
         if (b.lvl < 3) {
             const uc = KEEP_UP[b.lvl - 1],
                 need = KEEP_POP[b.lvl - 1],
-                popOk = pop() >= need
+                popOk = pop(GV.me) >= need
             if (need) {
                 h +=
                     '<p class="note' +
@@ -1236,12 +1218,12 @@ export function inspectHTML(sel?) {
                     '">Needs ' +
                     need +
                     ' people in the village (now ' +
-                    pop() +
+                    pop(GV.me) +
                     ').</p>'
             }
             h +=
                 '<div class="row"><button class="btn primary" data-act="up"' +
-                (afford(uc) && popOk ? '' : ' disabled') +
+                (afford(GV.me, uc) && popOk ? '' : ' disabled') +
                 '>Rebuild as ' +
                 TIERS[b.lvl].toLowerCase() +
                 '</button><span class="costs">' +
@@ -1263,61 +1245,12 @@ export function inspectHTML(sel?) {
     }
     return h
 }
-export function palLine(b?) {
-    const out = [b],
-        seen = new Set([b])
-    for (let i = 0; i < out.length; i++) {
-        const c = out[i]
-        for (const [dx, dy] of [
-            [1, 0],
-            [-1, 0],
-            [0, 1],
-            [0, -1],
-        ]) {
-            const o = bAt(c.x + dx, c.y + dy)
-            if (o && o.o === 0 && o.t === 'palisade' && !seen.has(o)) {
-                seen.add(o)
-                out.push(o)
-            }
-        }
-    }
-    return out
-}
-export function rebuildStone(b?, all?) {
-    const to = b.t === 'palisade' ? 'wall' : 'shouse'
-    if (GV.keep.lvl < DEF[to].tier) {
-        nope('Rebuild the keep in stone first.')
-        return
-    }
-    const list = all ? palLine(b) : [b],
-        cost = {}
-    for (const [r, n] of Object.entries<any>(DEF[to].cost)) {
-        cost[r] = n * list.length
-    }
-    if (!afford(cost)) {
-        nope('That needs ' + costText(cost) + '.')
-        return
-    }
-    pay(cost)
-    let nb = null
-    for (const p of list) {
-        removeB(p)
-        nb = addB(to, p.x, p.y)
-        puff(p.x, p.y, 4)
-    }
-    GV.selected = all ? null : nb
-    note(
-        list.length > 1
-            ? list.length + ' sections of palisade are rebuilt in stone.'
-            : 'Rebuilt in stone.'
-    )
-}
 export function toggleFlag() {
     GV.moveBn = 0
     if (GV.armed === 'flag') {
         GV.armed = null
         GV.hover = null
-    } else if (GV.S.banners.length >= MAX_BANNERS) {
+    } else if (me().banners.length >= MAX_BANNERS) {
         nope('Four banners fly already. Take one down or move one.')
         GV.selected = { kind: 'army' }
     } else {
@@ -1332,16 +1265,16 @@ $('#inspect').addEventListener('click', (e?) => {
         return
     }
     const b = GV.selected,
-        act = a.dataset.act
+        act = a.dataset.act,
+        // The chosen building, by its tile: commands carry plain data (cmd.ts).
+        at = b && typeof b.t === 'string' ? { x: b.x, y: b.y } : {}
     if (act.startsWith('train:')) {
-        const k = act.slice(6)
-        b.trainKind = k
-        train(b, false, k)
+        issue('train', { ...at, k: act.slice(6) })
         hud()
         return
     }
     if (act.startsWith('stance:')) {
-        GV.S.stance = act.slice(7)
+        issue('stance', { st: act.slice(7) })
         hud()
         return
     }
@@ -1354,7 +1287,8 @@ $('#inspect').addEventListener('click', (e?) => {
         hud()
         return
     }
-    if (gwAct(act, b)) {
+    if (act === 'gw') {
+        issue('gw', at)
         hud()
         return
     }
@@ -1363,30 +1297,27 @@ $('#inspect').addEventListener('click', (e?) => {
             GV.selected = null
             break
         case 'up':
-            upgradeKeep()
+            issue('upKeep')
             break
         case 'demo':
-            demolish(b)
+            issue('demo', at)
             break
         case 'auto':
-            b.auto = a.checked
+            issue('gate', { ...at, op: 'auto', v: a.checked })
             break
         case 'shut':
-            b.auto = false
-            b.shut = !b.shut
-            GV.flowDirty = true
-            break
         case 'lift':
-            b.auto = false
-            b.up = !b.up
-            GV.flowDirty = true
+            issue('gate', { ...at, op: act })
             break
         case 'stone1':
-            rebuildStone(b, false)
+        case 'stoneAll': {
+            const all = act === 'stoneAll',
+                nb = issue('stone', { ...at, all })
+            if (nb) {
+                GV.selected = all ? null : nb
+            }
             break
-        case 'stoneAll':
-            rebuildStone(b, true)
-            break
+        }
         case 'army':
             GV.selected = { kind: 'army' }
             break
@@ -1394,44 +1325,27 @@ $('#inspect').addEventListener('click', (e?) => {
             toggleFlag()
             return
         case 'recall':
-            recallAll()
-            note('The banners come down. Your soldiers return to their posts.')
+            issue('recall')
             break
         case 'cry':
-            warCry()
+            issue('cry')
             break
         case 'fire':
-            fireArrows()
+            issue('fire')
             break
-        case 'hunt': {
-            const n = b.u && !b.u.dead ? huntDown(b.u) : 0
-            toast(
-                n
-                    ? n +
-                          (n === 1 ? ' soldier rides' : ' soldiers ride') +
-                          ' after the rider.'
-                    : 'You have no soldiers to send after him.'
-            )
+        case 'hunt':
+            issue('hunt', { id: b.u ? b.u.id : -1 })
             break
-        }
         case 'scout':
-            if (sendScout(b.rg.id)) {
+            if (issue('scout', { rg: b.rg.id }) || GV.net) {
                 GV.selected = null
             }
             break
         case 'siege': {
-            const bn = plantBanner(clampN(b.cx), clampN(b.cy + b.s))
+            const id = issue('siege', at),
+                bn = id ? bannerById(GV.me, id) : null
             if (bn) {
                 GV.selected = { kind: 'banner', bn }
-                note(
-                    'Banner ' +
-                        bn.id +
-                        ' flies before ' +
-                        (b.t === 'camp'
-                            ? 'the bandit camp'
-                            : 'the walls of ' + rivById(b.o).name) +
-                        '. Its squad marches.'
-                )
             }
             break
         }
@@ -1443,56 +1357,27 @@ $('#inspect').addEventListener('click', (e?) => {
 $('#event').addEventListener('click', (e?) => {
     const a = e.target.closest('[data-ev]')
     if (a) {
-        pickEvent(+a.dataset.ev)
+        issue('event', { i: +a.dataset.ev })
         hud()
     }
 })
+/* The buttons of a banner: looking and moving are for this screen, the
+   orders are commands (cmds.ts). */
 export function bannerAct(act?) {
     const [, op, idS, arg] = act.split(':'),
-        b = bannerById(+idS)
+        b = bannerById(GV.me, +idS)
     if (!b) {
         return
     }
-    const now = GV.S.sold.filter(
-        (s?) =>
-            s.sq === b.id &&
-            s.kind !== 'captain' &&
-            s.kind !== 'eng' &&
-            !UNITS[s.kind].siege
-    ).length
-    switch (op) {
-        case 'less':
-            b.n = Math.max(
-                1,
-                (b.n === null || b.n === undefined ? now : b.n) - 1
-            )
-            break
-        case 'more':
-            b.n = (b.n === null || b.n === undefined ? now : b.n) + 1
-            break
-        case 'auto':
-            b.n = null
-            break
-        case 'st':
-            b.st = arg === 'hold' ? 'hold' : 'charge'
-            break
-        case 'eng':
-            b.eng = arg === 'tunnel' ? 'tunnel' : 'tower'
-            break
-        case 'go':
-            lookAt(b.x, b.y)
-            break
-        case 'move':
-            GV.selected = null
-            arm('flag')
-            GV.moveBn = b.id
-            break
-        case 'rm':
-            removeBanner(b.id)
-            note('Banner ' + b.id + ' is taken down. Its squad returns home.')
-            break
+    if (op === 'go') {
+        lookAt(b.x, b.y)
+    } else if (op === 'move') {
+        GV.selected = null
+        arm('flag')
+        GV.moveBn = b.id
+    } else {
+        issue('bn', { op, id: b.id, arg })
     }
-    GV.sqCd = 0
 }
 export const fmtTime = (s?) => {
     s = Math.max(0, Math.ceil(s))
@@ -1535,19 +1420,20 @@ export function hud() {
         return
     }
     for (const r of RES) {
-        $('#r-' + r).textContent = Math.floor(GV.S.res[r])
+        $('#r-' + r).textContent = Math.floor(me().res[r])
     }
-    $('#r-pop').textContent = pop() + '/' + cap()
+    $('#r-pop').textContent = pop(GV.me) + '/' + cap(GV.me)
     $('#r-popf').style.width =
-        Math.round(Math.min(1, pop() / Math.max(1, cap())) * 100) + '%'
+        Math.round(Math.min(1, pop(GV.me) / Math.max(1, cap(GV.me))) * 100) +
+        '%'
     $('#r-sold').textContent = GV.S.sold.filter(
-        (x?) => x.kind !== 'scout'
+        (x?) => x.o === GV.me && x.kind !== 'scout'
     ).length
     $('#r-clock').textContent =
         SEASONS[season()] + ', ' + (isNight() ? 'night' : 'day') + livingClock()
     $('#clock').title = weatherTip()
     const live = GV.S.riv.filter((r?) => r.awake && !r.dead),
-        atk = live.filter((r?) => r.out && r.foe === 0)
+        atk = live.filter((r?) => r.out && r.foe === GV.me)
     alertsHud()
     let p1,
         p2,
@@ -1565,7 +1451,7 @@ export function hud() {
         soon = true
     } else {
         const next = live
-            .filter((r?) => r.truce <= 0 && !r.out && r.nextFoe === 0)
+            .filter((r?) => r.truce <= 0 && !r.out && r.nextFoe === GV.me)
             .sort((a?, b?) => a.atkIn - b.atkIn)[0]
         if (next) {
             p1 = next.name
@@ -1574,7 +1460,7 @@ export function hud() {
                 'from the ' +
                 (next.atkDir !== null && next.atkDir !== undefined
                     ? compass(Math.cos(next.atkDir), Math.sin(next.atkDir))
-                    : compass(next.kx - KX, next.ky - KY))
+                    : compass(next.kx - me().kx, next.ky - me().ky))
             soon = next.atkIn < 30
         } else if (live.some((r?) => r.truce > 0)) {
             p1 = 'Truce'
@@ -1591,7 +1477,10 @@ export function hud() {
         } else {
             p1 = 'Thornwick'
             p2 = 'Peace'
-            p3 = GV.S.won ? 'the realm is yours' : 'no rival in sight'
+            p3 =
+                GV.S.won && GV.S.winner === GV.me
+                    ? 'the realm is yours'
+                    : 'no rival in sight'
         }
     }
     $('#p1').textContent = p1
@@ -1601,10 +1490,10 @@ export function hud() {
     for (const t in GV.cards) {
         const el = GV.cards[t],
             d = DEF[t],
-            locked = d.tier > GV.keep.lvl,
-            cost = costOf(t)
+            locked = d.tier > ownKeep(GV.me).lvl,
+            cost = costOf(t, GV.me)
         el.classList.toggle('locked', locked)
-        el.classList.toggle('poor', !locked && !afford(cost))
+        el.classList.toggle('poor', !locked && !afford(GV.me, cost))
         el.setAttribute('aria-pressed', String(GV.armed === t))
         const ch = locked
                 ? '<span class="c">' + TIERS[d.tier - 1] + '</span>'
@@ -1618,7 +1507,7 @@ export function hud() {
     $('#rm').setAttribute('aria-pressed', String(GV.armed === 'remove'))
     $('#ringBtn').setAttribute('aria-pressed', String(GV.armed === 'ring'))
     const fb = $('#flagN'),
-        ft = GV.S.banners.length + '/' + MAX_BANNERS
+        ft = me().banners.length + '/' + MAX_BANNERS
     $('#flagBtn').setAttribute('aria-pressed', String(GV.armed === 'flag'))
     if (fb._t !== ft) {
         fb.textContent = ft
@@ -1633,7 +1522,7 @@ export function hud() {
         ((GV.selected.kind === 'unit' &&
             (GV.selected.u.dead || !GV.S.en.includes(GV.selected.u))) ||
             (GV.selected.kind === 'banner' &&
-                !GV.S.banners.includes(GV.selected.bn)) ||
+                !me().banners.includes(GV.selected.bn)) ||
             (GV.selected.kind === 'fog' && GV.selected.rg.disc) ||
             livingGone(GV.selected))
     ) {
@@ -1687,8 +1576,8 @@ export function hud() {
     }
     app.classList.toggle('compact', compact())
     const evEl = $('#event')
-    if (GV.S.ev) {
-        const ev = GV.S.ev
+    if (me().ev) {
+        const ev = me().ev
         const h =
             '<h2>' +
             ev.title +
@@ -1703,7 +1592,7 @@ export function hud() {
                         '" data-ev="' +
                         i +
                         '"' +
-                        (o.cost && !afford(o.cost) ? ' disabled' : '') +
+                        (o.cost && !afford(GV.me, o.cost) ? ' disabled' : '') +
                         '>' +
                         o.label +
                         (o.cost
@@ -1752,15 +1641,17 @@ export function hud() {
         sc.setAttribute('aria-label', 'Game speed ' + st)
     }
     ecoHud()
-    checkDeeds()
     deedHud()
-    chronTick()
     drawMini()
 }
 GV.hud = hud
 GV.lastSpeed = 1
 /* Pause toggles: a second press goes on at the speed from before. */
 export function setSpeed(n?) {
+    // A shared game runs at the pace of the relay, for all alike.
+    if (GV.net) {
+        return
+    }
     if (n === 0 && GV.speed === 0) {
         n = GV.lastSpeed || 1
     }
@@ -1802,11 +1693,18 @@ export function rememberDiff(d?) {
 }
 // In a kingdom that has not started yet, the help sheet and the tour can still change its difficulty.
 export function pickStartDiff(d?) {
+    // The difficulty of a shared game is the room's.
+    if (GV.net) {
+        return
+    }
     rememberDiff(d)
     if (GV.S && GV.S.t < 1) {
         GV.S.diff = d
-        if (!GV.S.riv[0].out) {
-            GV.S.riv[0].atkIn = FIRST_RAID * DF().first
+        // The first raids (state.ts newGame): one lord for each human.
+        for (const rv of GV.S.riv.slice(0, GV.S.pl.length)) {
+            if (!rv.out) {
+                rv.atkIn = FIRST_RAID * DF().first
+            }
         }
         hud()
     }
@@ -1819,7 +1717,7 @@ export function showHelp(on?) {
     if (!on) {
         return
     }
-    const fresh = !!GV.S && GV.S.t < 1
+    const fresh = !!GV.S && GV.S.t < 1 && !GV.net
     $('#helpDiff').hidden = !fresh
     $('#helpDiffNow').hidden = fresh
     if (fresh) {
@@ -1843,14 +1741,17 @@ export function showNew(on?) {
     const i = $('#newkDiff')
     i.value = GV.nextDiff
     i._show()
-    $('#newkWarn').hidden = !GV.S || GV.S.over || GV.S.won
+    $('#newkWarn').hidden = !GV.net && (!GV.S || GV.S.over || GV.S.won)
+    $('#newkWarn').textContent = GV.net
+        ? 'This leaves the shared game: your realm falls.'
+        : 'This erases your current kingdom.'
     $('#newkGo').focus()
 }
 $('#helpBtn').addEventListener('click', () => showHelp(true))
 $('#helpGo').addEventListener('click', () => {
     showHelp(false)
     // A new realm starts with the choice of a boon.
-    if (GV.S && !GV.S.boon) {
+    if (GV.S && !me().boon) {
         showBoons()
     }
 })
@@ -1877,6 +1778,10 @@ $('#overKeep').addEventListener('click', () => {
     GV.overOpen = false
 })
 export function restart() {
+    // A new kingdom alone: leave the shared game first.
+    if (GV.net) {
+        GV.netLeave?.()
+    }
     $('#over').hidden = true
     GV.overOpen = false
     newGame()

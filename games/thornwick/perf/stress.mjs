@@ -11,7 +11,7 @@
  * Run the game, then the test:
  *   pnpm dev:game
  *   node games/thornwick/perf/stress.mjs [--budget 33] [--raster] [--url ...]
- * Needs Playwright with Chromium (pnpm add -D playwright && pnpm exec playwright install chromium).
+ * Needs the browser: pnpm exec playwright install chromium.
  * Exits with 1 when the p95 frame of any phase is over the budget (ms).
  */
 /* global console, process, window, document, performance, setTimeout */
@@ -68,12 +68,26 @@ const made = await page.evaluate(
             N = 315,
             KX = 157,
             KY = 157
-        S.res.gold = S.res.wood = S.res.stone = S.res.food = 1e6
+        // An open window (the tour, a boon offer) stops the simulation, and
+        // then the test times no ticks at all.
+        for (const k of [
+            'tourOpen',
+            'helpOpen',
+            'overOpen',
+            'newOpen',
+            'realmOpen',
+            'boonOpen',
+        ]) {
+            GV[k] = false
+        }
+        GV.speed = 1
+        const R = (S.pl ? S.pl[0] : S).res
+        R.gold = R.wood = R.stone = R.food = 1e6
         for (const rg of GV.regs) {
             if (Math.hypot(rg.sx - KX, rg.sy - KY) < 60 && rg.owner === -1) {
-                S.conq[rg.id] = 1
+                ;(S.pl ? S.pl[0] : S).conq[rg.id] = 1
             }
-            S.disc[rg.id] = 1
+            ;(S.pl ? S.pl[0] : S).disc[rg.id] = 1
         }
         T.markOwn()
         T.step(0)
@@ -127,7 +141,12 @@ const made = await page.evaluate(
             }
         }
         for (let i = 0; i < 400; i++) {
-            T.spawnVillager(false)
+            // An older build takes no owner.
+            if (T.spawnVillager.length > 1) {
+                T.spawnVillager(0, false)
+            } else {
+                T.spawnVillager(false)
+            }
         }
         const kinds =
             'sword sword pike archer archer knight shield xbow pram pcat eng'.split(

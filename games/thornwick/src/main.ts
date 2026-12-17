@@ -1,6 +1,9 @@
 import { jump, showLog } from './alerts'
 import { assignSquads, plantBanner, removeBanner } from './army'
 import { placeErr, tryPlace, upgradeKeep } from './build'
+import { palLine, rebuildStone } from './build'
+import { issue, runCmd } from './cmd'
+import './cmds'
 import { $, DEF, N, STEP } from './config'
 import * as ECO from './eco'
 import { closeRealm, openRealm } from './ecoui'
@@ -11,6 +14,7 @@ import { initFrame } from './hudui'
 import { lookAt, pick, readTheme, resize } from './input'
 import { refreshOwn } from './land'
 import * as LIVING from './livingworld'
+import { lobbyBoot, openLobby } from './lobby'
 import {
     chooseFoe,
     countRivals,
@@ -21,6 +25,7 @@ import {
     spawnEnemy,
     weakSide,
 } from './lords'
+import { dropConnection, netStep } from './net'
 import { recomputePaths } from './path'
 import {
     UNITS,
@@ -31,8 +36,17 @@ import {
     train,
     warCry,
 } from './people'
+import { captain, ownKeep } from './player'
+import { applyBoon } from './realm'
 import { cam, render } from './render'
 import { tick } from './sim'
+import { simHash } from './simhash'
+import {
+    loadSnapshot,
+    packSnapshot,
+    takeSnapshot,
+    unpackSnapshot,
+} from './snapshot'
 import { propSprite, sprite, unitSprite } from './sprites'
 import {
     addB,
@@ -49,14 +63,7 @@ import { TALES } from './tales'
 import * as TOOLS from './tools'
 import { openTour } from './tour'
 import * as TRAVEL from './travel'
-import {
-    buildCards,
-    hud,
-    inspectHTML,
-    palLine,
-    rebuildStone,
-    showHelp,
-} from './ui'
+import { buildCards, hud, inspectHTML, showHelp } from './ui'
 import { GV } from './vars'
 import * as WEATHER from './weather'
 import * as WILD from './wildlife'
@@ -76,23 +83,36 @@ export const SMOKE = {
 }
 export function step(real?) {
     GV.animT += real
-    if (GV.S && GV.ownDirty) {
-        refreshOwn()
-    }
-    if (GV.S && GV.pathsDirty) {
-        recomputePaths()
-    }
+    // A shared game never waits for one screen: no pause, no speed, and the
+    // ticks come at the pace of the relay (net.ts).
+    const shared = !!GV.net
     const run =
         GV.S &&
         !GV.S.over &&
-        GV.speed > 0 &&
-        !GV.helpOpen &&
-        !GV.tourOpen &&
-        !GV.overOpen &&
-        !GV.newOpen &&
-        !GV.realmOpen &&
-        !GV.boonOpen
-    if (run) {
+        (shared ||
+            (GV.speed > 0 &&
+                !GV.helpOpen &&
+                !GV.tourOpen &&
+                // With more humans, one player's end panel must not stop the
+                // game of the others.
+                (!GV.overOpen || GV.S.pl.length > 1) &&
+                !GV.newOpen &&
+                !GV.lobbyOpen &&
+                !GV.realmOpen &&
+                !GV.boonOpen))
+    if (GV.S && !run && !shared) {
+        // While the realm stands still, show the changes at once. While it
+        // runs, tick() rebuilds the maps (sim.ts).
+        if (GV.ownDirty) {
+            refreshOwn()
+        }
+        if (GV.pathsDirty) {
+            recomputePaths()
+        }
+    }
+    if (run && shared) {
+        netStep(real)
+    } else if (run) {
         GV.acc += real * GV.speed
         let n = 0
         while (GV.acc >= STEP && n++ < 12) {
@@ -182,6 +202,7 @@ export async function boot() {
     readTheme()
     newGame()
     openTour()
+    lobbyBoot()
     initFrame()
     buildCards()
     resize()
@@ -196,6 +217,14 @@ export async function boot() {
     get S() {
         return GV.S
     },
+    issue,
+    runCmd,
+    takeSnapshot,
+    loadSnapshot,
+    packSnapshot,
+    unpackSnapshot,
+    openLobby,
+    netDrop: dropConnection,
     tick,
     damageB,
     chooseFoe,
@@ -242,7 +271,7 @@ export async function boot() {
     pick,
     UNITS,
     get capU() {
-        return GV.capU
+        return captain(GV.me)
     },
     inspectHTML,
     flowAt(x?, y?) {
@@ -252,7 +281,7 @@ export async function boot() {
         return (x?, y?) => terrain[x + y * N]
     },
     get keep() {
-        return GV.keep
+        return ownKeep(GV.me)
     },
     terrain,
     bmap,
@@ -263,6 +292,7 @@ export async function boot() {
         hud()
     },
     openRealm,
+    applyBoon,
     closeRealm,
     plantBanner,
     removeBanner,
@@ -277,6 +307,7 @@ export async function boot() {
     get GV() {
         return GV
     },
+    simHash,
     // The living world: weather, wildlife, travellers, tales and build helpers.
     living: { ...WEATHER, ...WILD, ...TRAVEL, ...TOOLS, ...LIVING, TALES },
     world: WORLD,

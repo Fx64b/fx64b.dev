@@ -1,12 +1,23 @@
 /* Travellers and the roads between realms: merchant caravans of the rival lords,
    and pilgrims, minstrels and wandering knights passing through Thornwick. */
-import { DEF, KX, KY, N } from './config'
+import { DEF, N } from './config'
+import { hyp } from './detmath'
 import { specOf } from './eco'
 import { GOOD } from './goods'
 import { afford, gain, nope, note, pay, puff, toast } from './helpers'
 import { door, frontTile, search, terrCost, trace } from './path'
 import { addSoldier, follow, goTo, goToB } from './people'
-import { bmap, clampN, inMap, ownedT, rivById, seenAt } from './state'
+import { me, ownKeep, pickHuman, player } from './player'
+import { rnd } from './rng'
+import {
+    anyKnows,
+    bmap,
+    clampN,
+    nextId,
+    ownedT,
+    rivById,
+    seenAt,
+} from './state'
 import { costHTML } from './ui'
 import { GV } from './vars'
 
@@ -30,19 +41,18 @@ export function sendLordCaravan() {
         return
     }
     // Lords the player knows trade where the player can see it, more often.
-    const known = live.filter((r?) => GV.regs[r.r].disc),
-        pool = known.length && Math.random() < 0.7 ? known : live,
-        a = pool[(Math.random() * pool.length) | 0]
+    const known = live.filter((r?) => anyKnows(r.r)),
+        pool = known.length && rnd() < 0.7 ? known : live,
+        a = pool[(rnd() * pool.length) | 0]
     const others = live
         .filter((r?) => r !== a && !atWar(a, r))
         .sort(
             (p?, q?) =>
-                Math.hypot(p.kx - a.kx, p.ky - a.ky) -
-                Math.hypot(q.kx - a.kx, q.ky - a.ky)
+                hyp(p.kx - a.kx, p.ky - a.ky) - hyp(q.kx - a.kx, q.ky - a.ky)
         )
         .slice(0, 3)
-    const b = others[(Math.random() * others.length) | 0]
-    if (!b || Math.hypot(b.kx - a.kx, b.ky - a.ky) > 130) {
+    const b = others[(rnd() * others.length) | 0]
+    if (!b || hyp(b.kx - a.kx, b.ky - a.ky) > 130) {
         return
     }
     // Roads between keeps are found once and kept for a few minutes: the search is not cheap.
@@ -64,7 +74,7 @@ export function sendLordCaravan() {
     path.push(door(b.keepB))
     const d = door(a.keepB),
         sp = specOf(a),
-        g = sp.length ? sp[(Math.random() * sp.length) | 0] : 'food'
+        g = sp.length ? sp[(rnd() * sp.length) | 0] : 'food'
     GV.acar.push({
         x: d[0],
         y: d[1],
@@ -73,7 +83,7 @@ export function sendLordCaravan() {
         from: a.id,
         to: b.id,
         g,
-        n: 20 + ((Math.random() * 30) | 0),
+        n: 20 + ((rnd() * 30) | 0),
         walk: 0,
         moving: true,
         face: 1,
@@ -114,7 +124,7 @@ function lordCaravanTick(c?, dt?) {
     for (const e of GV.S.en) {
         if (
             e.dead ||
-            Math.hypot(e.x - c.x, e.y - c.y) > 1.4 ||
+            hyp(e.x - c.x, e.y - c.y) > 1.4 ||
             !(
                 (e.fac === 9 && e.mode !== 'wild') ||
                 (e.mode === 'war' && (e.foe === a.id || e.foe === b.id))
@@ -154,20 +164,20 @@ const KNIGHTS = [
     'Sir Piers of Lindhurst',
 ]
 export const KNIGHT_COST = 70
-export const knightCost = () => KNIGHT_COST + 5 * Math.min(10, GV.S.wave)
-const mineOf = (t?) => GV.S.b.filter((b?) => b.o === 0 && b.t === t)
+export const knightCost = (o: number) =>
+    KNIGHT_COST + 5 * Math.min(10, player(o).wave)
+const mineOf = (t: string, o: number) =>
+    GV.S.b.filter((b?) => b.o === o && b.t === t)
 /* An owned tile at the edge of your land, in a random direction, that has a way to the keep. */
-function edgeSpot(away?) {
+function edgeSpot(o: number, away?) {
     for (let k = 0; k < 8; k++) {
         const a =
-            away === undefined
-                ? Math.random() * 6.283
-                : away + (Math.random() - 0.5) * 1.2
+            away === undefined ? rnd() * 6.283 : away + (rnd() - 0.5) * 1.2
         let last = null
         for (let r = 6; r < 60; r++) {
-            const x = clampN(KX + 0.5 + Math.cos(a) * r),
-                y = clampN(KY + 0.5 + Math.sin(a) * r)
-            if (!inMap(x, y) || !ownedT(x, y)) {
+            const x = clampN(player(o).kx + 0.5 + Math.cos(a) * r),
+                y = clampN(player(o).ky + 0.5 + Math.sin(a) * r)
+            if (!ownedT(o, x, y)) {
                 break
             }
             last = [x, y]
@@ -180,17 +190,17 @@ function edgeSpot(away?) {
 }
 function goal(t?) {
     if (t.k === 'pilgrim') {
-        const ch = mineOf('chapel')
-        return ch.length ? ch[(Math.random() * ch.length) | 0] : GV.keep
+        const ch = mineOf('chapel', t.o)
+        return ch.length ? ch[(rnd() * ch.length) | 0] : ownKeep(t.o)
     }
     if (t.k === 'minstrel') {
-        const tv = mineOf('tavern')
-        return tv.length ? tv[(Math.random() * tv.length) | 0] : GV.keep
+        const tv = mineOf('tavern', t.o)
+        return tv.length ? tv[(rnd() * tv.length) | 0] : ownKeep(t.o)
     }
-    return GV.keep
+    return ownKeep(t.o)
 }
 export function spawnTraveller(kind?) {
-    const q = Math.random(),
+    const q = rnd(),
         k =
             kind ||
             (q < 0.4
@@ -201,11 +211,15 @@ export function spawnTraveller(kind?) {
     if (k === 'knight' && GV.trav.some((t?) => t.k === 'knight')) {
         return
     }
-    const e = edgeSpot()
+    const o = pickHuman(),
+        e = edgeSpot(o)
     if (!e) {
         return
     }
     const t: any = {
+        // So a command can name it (cmds.ts).
+        id: nextId(),
+        o,
         k,
         x: e.p[0] + 0.5,
         y: e.p[1] + 0.5,
@@ -215,11 +229,10 @@ export function spawnTraveller(kind?) {
         walk: 0,
         moving: false,
         face: 1,
-        v: (Math.random() * 5) | 0,
+        v: (rnd() * 5) | 0,
         st: 'in',
         timer: 0,
-        name:
-            k === 'knight' ? KNIGHTS[(Math.random() * KNIGHTS.length) | 0] : '',
+        name: k === 'knight' ? KNIGHTS[(rnd() * KNIGHTS.length) | 0] : '',
     }
     t.to = goal(t)
     goToB(t, t.to)
@@ -227,6 +240,9 @@ export function spawnTraveller(kind?) {
         return
     }
     GV.trav.push(t)
+    if (o !== GV.me) {
+        return
+    }
     if (k === 'knight') {
         note(
             t.name +
@@ -241,14 +257,19 @@ export function spawnTraveller(kind?) {
     }
 }
 function arrive(t?) {
-    const at = t.to && !t.to.dead ? t.to : GV.keep
+    const at = t.to && !t.to.dead ? t.to : ownKeep(t.o),
+        mine = t.o === GV.me
     if (t.k === 'pilgrim') {
         t.timer = 8
         if (at.t === 'chapel') {
-            const g = 8 + ((Math.random() * 9) | 0)
-            gain('gold', g, at.cx, at.cy)
-            note('A pilgrim prays at your chapel and leaves ' + g + ' gold.')
-        } else {
+            const g = 8 + ((rnd() * 9) | 0)
+            gain(t.o, 'gold', g, at.cx, at.cy)
+            if (mine) {
+                note(
+                    'A pilgrim prays at your chapel and leaves ' + g + ' gold.'
+                )
+            }
+        } else if (mine) {
             note(
                 'A pilgrim rests at the keep and walks on. A chapel would earn a gift of gold.'
             )
@@ -259,24 +280,28 @@ function arrive(t?) {
             tav = at.t === 'tavern'
         W.joyT = Math.max(W.joyT, tav ? 120 : 60)
         W.joy = Math.max(W.joyT > 0 ? W.joy : 0, tav ? 0.15 : 0.08)
-        note(
-            tav
-                ? 'A minstrel sings in the tavern. The villagers are merrier for two minutes.'
-                : 'A minstrel plays by the keep. The villagers are merrier for a minute. A tavern would keep him longer.'
-        )
+        if (mine) {
+            note(
+                tav
+                    ? 'A minstrel sings in the tavern. The villagers are merrier for two minutes.'
+                    : 'A minstrel plays by the keep. The villagers are merrier for a minute. A tavern would keep him longer.'
+            )
+        }
     } else {
         t.timer = 60
-        toast(
-            t.name +
-                ' offers his sword for ' +
-                knightCost() +
-                ' gold. Tap him by the keep to hire him.'
-        )
+        if (mine) {
+            toast(
+                t.name +
+                    ' offers his sword for ' +
+                    knightCost(t.o) +
+                    ' gold. Tap him by the keep to hire him.'
+            )
+        }
     }
 }
 function leave(t?) {
     t.st = 'out'
-    const e = edgeSpot((t.a || 0) + Math.PI)
+    const e = edgeSpot(t.o, (t.a || 0) + Math.PI)
     if (!e || !goTo(t, e.p[0], e.p[1], e.p[0] + 0.5, e.p[1] + 0.5)) {
         t.gone = true
     }
@@ -293,7 +318,7 @@ function travellerTick(t?, dt?) {
     } else if (t.st === 'stay') {
         t.walk += t.k === 'minstrel' ? dt : 0
         if ((t.timer -= dt) <= 0) {
-            if (t.k === 'knight') {
+            if (t.k === 'knight' && t.o === GV.me) {
                 note(t.name + ' rides on to seek service elsewhere.')
             }
             leave(t)
@@ -303,25 +328,29 @@ function travellerTick(t?, dt?) {
     }
 }
 /** Hire the wandering knight: he joins your army as a knight. */
-export function hireKnight(t?) {
-    const cost = { gold: knightCost() }
-    if (!t || t.gone || t.k !== 'knight') {
+export function hireKnight(t: any, who: number) {
+    if (!t || t.gone || t.k !== 'knight' || t.o !== who) {
         return false
     }
-    if (!afford(cost)) {
-        nope('The knight asks ' + knightCost() + ' gold.')
+    const cost = { gold: knightCost(who) }
+    if (!afford(who, cost)) {
+        if (who === GV.me) {
+            nope('The knight asks ' + knightCost(who) + ' gold.')
+        }
         return false
     }
-    pay(cost)
+    pay(who, cost)
     t.gone = true
-    addSoldier(GV.keep, t.x, t.y, 'knight')
+    addSoldier(ownKeep(who), t.x, t.y, 'knight')
     GV.S.wld.hired = (GV.S.wld.hired || 0) + 1
     puff(t.x, t.y, 5, '#e8c45a')
-    toast(t.name + ' joins your army as a knight.')
+    if (who === GV.me) {
+        toast(t.name + ' joins your army as a knight.')
+    }
     return true
 }
-export function sendOn(t?) {
-    if (t && !t.gone && t.st !== 'out') {
+export function sendOn(t?, o?) {
+    if (t && !t.gone && t.st !== 'out' && (o === undefined || t.o === o)) {
         leave(t)
     }
 }
@@ -347,7 +376,7 @@ export function travelHTML(sel?) {
     if (t.k === 'pilgrim') {
         return (
             '<h2>Pilgrim</h2><p>On the long road to the shrines. ' +
-            (mineOf('chapel').length
+            (mineOf('chapel', GV.me).length
                 ? 'Pilgrims pray at your chapel and leave a gift of gold.'
                 : 'With a chapel, pilgrims would leave a gift of gold.') +
             '</p>'
@@ -363,9 +392,9 @@ export function travelHTML(sel?) {
         '</h2><p>A wandering knight on a tall horse, looking for a lord to serve. Hired, he fights in your army as a knight.</p>' +
         (here
             ? '<div class="row"><button class="btn primary" data-act="hireKnight"' +
-              (GV.S.res.gold < knightCost() ? ' disabled' : '') +
+              (me().res.gold < knightCost(GV.me) ? ' disabled' : '') +
               '>Hire him</button><span class="costs">' +
-              costHTML({ gold: knightCost() }) +
+              costHTML({ gold: knightCost(GV.me) }) +
               '</span><button class="btn" data-act="sendOn">Send him on</button></div><p class="note">He waits ' +
               Math.ceil(t.timer) +
               ' more seconds.</p>'
@@ -377,11 +406,11 @@ export function travelHTML(sel?) {
 export function travelTick(dt?) {
     const W = GV.S.wld
     if ((W.carCd -= dt) <= 0) {
-        W.carCd = 35 + Math.random() * 40
+        W.carCd = 35 + rnd() * 40
         sendLordCaravan()
     }
     if (GV.S.t > 200 && (W.travCd -= dt) <= 0) {
-        W.travCd = 100 + Math.random() * 80
+        W.travCd = 100 + rnd() * 80
         spawnTraveller()
     }
     for (const c of GV.acar) {

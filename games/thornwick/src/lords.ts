@@ -1,6 +1,7 @@
 import { attackPing, firePing } from './alerts'
 import { flankMul, fleeStep, inWood, shock } from './combat'
-import { $, DEF, DF, DIFFS, HOME, KX, KY, N, WALLISH } from './config'
+import { $, DEF, DF, DIFFS, N, WALLISH } from './config'
+import { hyp } from './detmath'
 import { wallDmgMul } from './eco'
 import { rivalFortify, rivalSkill } from './fortify'
 import { groundTileChanged } from './ground'
@@ -13,23 +14,49 @@ import {
     note,
     pop,
     puff,
+    soldOf,
     toast,
     wet,
 } from './helpers'
 import { baileyOf } from './land'
-import { blocks, enemyCost, rivWalk, search, terrCost, trace } from './path'
+import {
+    blocks,
+    enemyCost,
+    flowFor,
+    rivWalk,
+    search,
+    terrCost,
+    trace,
+} from './path'
 import { follow, goTo, hitSold } from './people'
 import {
+    captain,
+    inPlay,
+    isHomeKeep,
+    isHomeReg,
+    isHuman,
+    isLord,
+    me,
+    nearHuman,
+    ownKeep,
+    player,
+    resOf,
+    soleHuman,
+} from './player'
+import { rnd } from './rng'
+import {
     addB,
+    anyKnows,
     bAt,
     baseTerr,
     bmap,
     clampN,
-    flow,
+    flow as flowBase,
     inMap,
     isNight,
     kMul,
-    ownedT,
+    landOwner,
+    nextId,
     rebuildProps,
     reg,
     rivById,
@@ -45,8 +72,10 @@ import { VOID, worldDone } from './world'
 export function rivalPlan(rv?) {
     const P = [],
         a = (t?, dx?, dy?) => P.push([t, rv.kx + dx, rv.ky + dy])
-    const dxp = KX - rv.kx,
-        dyp = KY - rv.ky
+    // The gate faces the nearest human.
+    const NH = nearHuman(rv.kx, rv.ky)
+    const dxp = NH.kx - rv.kx,
+        dyp = NH.ky - rv.ky
     const side =
         Math.abs(dxp) >= Math.abs(dyp) ? (dxp > 0 ? 0 : 1) : dyp > 0 ? 2 : 3
     const gate = [
@@ -80,8 +109,8 @@ export function rivalPlan(rv?) {
         .filter((p?) => !corner(p) && !(p[0] === gate[0] && p[1] === gate[1]))
         .sort(
             (p?, q?) =>
-                Math.hypot(p[0] - gate[0], p[1] - gate[1]) -
-                Math.hypot(q[0] - gate[0], q[1] - gate[1])
+                hyp(p[0] - gate[0], p[1] - gate[1]) -
+                hyp(q[0] - gate[0], q[1] - gate[1])
         )
     const corners = ring.filter(corner)
     const H = [
@@ -359,12 +388,10 @@ export function rivalExpand(rv?) {
     for (const rg of own) {
         for (const a of rg.adj) {
             const c = GV.regs[a]
-            if (c.owner !== -1 || c.id === HOME) {
+            if (c.owner !== -1 || isHomeReg(c.id)) {
                 continue
             }
-            let sc =
-                Math.random() * 0.8 -
-                Math.hypot(c.sx - rv.kx, c.sy - rv.ky) / 18
+            let sc = rnd() * 0.8 - hyp(c.sx - rv.kx, c.sy - rv.ky) / 18
             if (P.focus === 'meadow') {
                 sc += c.type === 'meadow' ? 2 : c.type === 'lake' ? 1 : 0
             } else if (P.focus === 'hills') {
@@ -377,7 +404,8 @@ export function rivalExpand(rv?) {
             if (c.poi) {
                 sc += 1
             }
-            const dp = Math.hypot(c.sx - KX, c.sy - KY)
+            const H = nearHuman(c.sx, c.sy),
+                dp = hyp(c.sx - H.kx, c.sy - H.ky)
             if (dp < 24) {
                 sc -= ((24 - dp) / 6) * (P.agg < 1 ? 0.5 : 1.2)
             }
@@ -400,7 +428,7 @@ export function rivalExpand(rv?) {
     if (P.food >= 1.3) {
         list.push('farm')
     }
-    if (P.def >= 1.3 || Math.random() < P.def - 0.8 || rivalSkill(rv) >= 1) {
+    if (P.def >= 1.3 || rnd() < P.def - 0.8 || rivalSkill(rv) >= 1) {
         list.push('watch')
     }
     if (P.pers === 'warlord' && rv.ng >= 3) {
@@ -416,7 +444,7 @@ export function rivalExpand(rv?) {
                 ' claims the ' +
                 best.type +
                 ' lands to the ' +
-                compass(best.sx - KX, best.sy - KY) +
+                compass(best.sx - me().kx, best.sy - me().ky) +
                 '.'
         )
     }
@@ -429,7 +457,7 @@ export function rivalGrow(rv?) {
     if (!own.length) {
         return false
     }
-    const rg = own[(Math.random() * own.length) | 0]
+    const rg = own[(rnd() * own.length) | 0]
     const op = GV.S.b.find(
         (b?) =>
             b.t === 'outpost' && b.o === rv.id && reg[b.x + b.y * N] === rg.id
@@ -450,7 +478,7 @@ export function rivalGrow(rv?) {
         barracks: P.pers === 'warlord' ? 0.7 : 0.35,
         tower: (P.def >= 1.3 ? 0.4 : 0) + 0.2 * sk,
     }
-    let r = Math.random() * Object.values<any>(w).reduce((a?, c?) => a + c, 0),
+    let r = rnd() * Object.values<any>(w).reduce((a?, c?) => a + c, 0),
         t = 'farm'
     for (const k in w) {
         r -= w[k]
@@ -478,7 +506,7 @@ export function countRivals() {
         rv.ng = 0
     }
     for (const b of GV.S.b) {
-        if (b.o > 0 && b.o < 9) {
+        if (isLord(b.o)) {
             const rv = rivById(b.o)
             if (!rv) {
                 continue
@@ -495,7 +523,7 @@ export function countRivals() {
         }
     }
     for (const rg of GV.regs) {
-        if (rg.owner > 0 && rg.owner < 9) {
+        if (isLord(rg.owner)) {
             const rv = rivById(rg.owner)
             if (rv) {
                 rv.ng++
@@ -503,16 +531,19 @@ export function countRivals() {
         }
     }
 }
+/** The viewer has found the land of lord rv. Only for the wording of notes. */
 export const known = (rv?) => GV.regs[rv.r].disc
-export const keepOf = (id?) => (id === 0 ? GV.keep : (rivById(id) || {}).keepB)
+/** The keep of any owner: a human player or a lord. */
+export const keepOf = (id?) =>
+    isHuman(id) ? ownKeep(id) : (rivById(id) || {}).keepB
 /* A rough measure of strength, used by the lords to pick fights. */
 export function power(id?) {
-    if (id === 0) {
+    if (isHuman(id)) {
         const land = GV.regs.reduce(
-            (n?, rg?) => n + (rg.owner === 0 ? 1 : 0),
+            (n?, rg?) => n + (rg.owner === id ? 1 : 0),
             0
         )
-        return land + GV.S.sold.length / 5 + GV.keep.lvl + pop() / 15
+        return land + soldOf(id) / 5 + ownKeep(id).lvl + pop(id) / 15
     }
     const rv = rivById(id)
     return (
@@ -527,7 +558,11 @@ export function chooseFoe(rv?) {
     const me = power(rv.id),
         opts = []
     if (rv.awake && rv.truce <= 0) {
-        opts.push(0)
+        for (const P of GV.S.pl) {
+            if (ownKeep(P.id) && !ownKeep(P.id).dead) {
+                opts.push(P.id)
+            }
+        }
     }
     if (GV.S.t > 600) {
         for (const o of GV.S.riv) {
@@ -539,16 +574,15 @@ export function chooseFoe(rv?) {
     if (!opts.length) {
         return null
     }
-    const pp = power(0),
-        top = Math.max(
-            0,
-            ...GV.S.riv.filter((o?) => !o.dead).map((o?) => power(o.id))
-        )
+    const top = Math.max(
+        0,
+        ...GV.S.riv.filter((o?) => !o.dead).map((o?) => power(o.id))
+    )
     let best = null,
         bs = -1
     for (const id of opts) {
         const k = keepOf(id),
-            d = Math.hypot(k.x - rv.kx, k.y - rv.ky),
+            d = hyp(k.x - rv.kx, k.y - rv.ky),
             them = power(id)
         let sc = 1 / (1 + d / 40)
         const mode = rv.prof.target
@@ -560,7 +594,7 @@ export function chooseFoe(rv?) {
             sc *= ((them + 1) / (me + 1)) * 1.2
         }
         // A lord who grows far ahead of the others draws them all against him.
-        if (id > 0) {
+        if (isLord(id)) {
             const others = GV.S.riv.filter((o?) => !o.dead && o.id !== id)
             const avg =
                 others.reduce((a?, o?) => a + power(o.id), 0) /
@@ -569,14 +603,14 @@ export function chooseFoe(rv?) {
                 sc *= 1.6 + (them / (avg + 1) - 1.4)
             }
         }
-        if (id === 0) {
+        if (isHuman(id)) {
             sc *= 1.25
-            // When Thornwick outgrows every rival, the lords turn on it together.
-            if (pp > top * 1.4) {
-                sc *= 2 + (pp / (top + 1) - 1.4) * 2
+            // When a human outgrows every rival, the lords turn on them together.
+            if (them > top * 1.4) {
+                sc *= 2 + (them / (top + 1) - 1.4) * 2
             }
         }
-        sc *= 0.75 + Math.random() * 0.5
+        sc *= 0.75 + rnd() * 0.5
         if (sc > bs) {
             bs = sc
             best = id
@@ -585,10 +619,10 @@ export function chooseFoe(rv?) {
     return best
 }
 export function muster(rv?, foe?) {
-    const k = keepOf(foe || 0) || GV.keep,
+    const k = keepOf(foe ?? soleHuman()) || ownKeep(soleHuman()),
         dx = k.x - rv.kx,
         dy = k.y - rv.ky,
-        d = Math.hypot(dx, dy) || 1
+        d = hyp(dx, dy) || 1
     return [rv.kx + 0.5 + (dx / d) * 8.5, rv.ky + 0.5 + (dy / d) * 8.5]
 }
 /* A route for a host marching on another lord. It goes round other buildings and
@@ -620,12 +654,13 @@ export function warRoute(rv?, foe?) {
     }
     return [[sx, sy], ...trace(src, tgt).map((i?) => [i % N, (i / N) | 0])]
 }
+/** Lord rv marches on foe: a human, or with a lord id a war between lords. */
 export function launch(rv?, foe?) {
-    foe = foe || 0
-    if (foe !== 0) {
+    foe = foe ?? soleHuman()
+    if (!isHuman(foe)) {
         return launchWar(rv, foe)
     }
-    rv.foe = 0
+    rv.foe = foe
     const se = season(),
         night = isNight()
     const pw = hostPower(rv)
@@ -654,7 +689,7 @@ export function launch(rv?, foe?) {
     add('catapult', cats)
     if (
         rv.pers === 'schemer' &&
-        GV.S.b.some((b?) => b.t === 'outpost' && b.o === 0)
+        GV.S.b.some((b?) => b.t === 'outpost' && isHuman(b.o))
     ) {
         add('raider', 2 + Math.floor(pw / 3), 'outpost')
     }
@@ -673,8 +708,12 @@ export function launch(rv?, foe?) {
     rv.broke = false
     // What the scout saw: the host goes round to the weakest side first.
     rv.wp = null
-    if (rv.atkDir !== null && rv.atkDir !== undefined) {
-        rv.wp = approachPoint(rv.atkDir)
+    if (
+        rv.atkDir !== null &&
+        rv.atkDir !== undefined &&
+        (rv.atkFor === undefined || rv.atkFor === foe)
+    ) {
+        rv.wp = approachPoint(foe, rv.atkDir)
     }
     GV.flowDirty = true
     const eng = [
@@ -682,8 +721,8 @@ export function launch(rv?, foe?) {
         ladders ? 'ladders' : '',
         cats ? 'a catapult' : '',
     ].filter(Boolean)
-    const from = compass(rv.kx - KX, rv.ky - KY),
-        hit = rv.wp ? compass(rv.wp[0] - KX, rv.wp[1] - KY) : ''
+    const from = compass(rv.kx - me().kx, rv.ky - me().ky),
+        hit = rv.wp ? compass(rv.wp[0] - me().kx, rv.wp[1] - me().ky) : ''
     // The card says who, how many and where they strike; the log keeps the rest.
     toast(
         rv.name +
@@ -732,10 +771,11 @@ export function addHero(rv?, q?, big?) {
     return true
 }
 /* Where a host gathers before it strikes from direction a (an angle from the keep). */
-export function approachPoint(a?, rads?) {
+export function approachPoint(o: number, a?, rads?) {
+    const H = player(o)
     for (const r of rads || [16, 14, 18, 12]) {
-        const x = KX + 0.5 + Math.cos(a) * r,
-            y = KY + 0.5 + Math.sin(a) * r
+        const x = H.kx + 0.5 + Math.cos(a) * r,
+            y = H.ky + 0.5 + Math.sin(a) * r
         const p = freeNear(x, y, 2)
         if (
             inMap(p[0], p[1]) &&
@@ -748,12 +788,15 @@ export function approachPoint(a?, rads?) {
     return null
 }
 /* The scout's report: the side of Thornwick with the least wall, towers and soldiers. */
-export function weakSide(rv?) {
-    const base = Math.atan2(rv.ky - KY, rv.kx - KX)
+export function weakSide(rv: any, o: number) {
+    const H = player(o)
+    const base = Math.atan2(rv.ky - H.ky, rv.kx - H.kx)
     const shooters = GV.S.b.filter(
-        (b?) => b.o === 0 && (DEF[b.t].range || b.t === 'keep')
+        (b?) => b.o === o && (DEF[b.t].range || b.t === 'keep')
     )
-    const guards = GV.S.sold.filter((s?) => !s.sq && s.kind !== 'scout')
+    const guards = GV.S.sold.filter(
+        (s?) => s.o === o && !s.sq && s.kind !== 'scout'
+    )
     let best = base,
         bs = 1e9
     for (let k = 0; k < 8; k++) {
@@ -762,10 +805,10 @@ export function weakSide(rv?) {
             sa = Math.sin(a)
         let sc = Math.min(k, 8 - k) * 0.8
         for (let r = 3; r <= 15; r++) {
-            const x = clampN(KX + 0.5 + ca * r),
-                y = clampN(KY + 0.5 + sa * r),
+            const x = clampN(H.kx + 0.5 + ca * r),
+                y = clampN(H.ky + 0.5 + sa * r),
                 b = bmap[x + y * N]
-            if (b && b.o === 0 && blocks(b)) {
+            if (b && b.o === o && blocks(b)) {
                 sc += b.hp / 60
             }
             if (terrain[x + y * N] === 3) {
@@ -773,22 +816,22 @@ export function weakSide(rv?) {
             }
         }
         for (const r of [7, 11]) {
-            const px = KX + 0.5 + ca * r,
-                py = KY + 0.5 + sa * r
+            const px = H.kx + 0.5 + ca * r,
+                py = H.ky + 0.5 + sa * r
             for (const t of shooters) {
                 const d = DEF[t.t],
                     rg = t.t === 'keep' ? 4.5 : d.range
-                if (Math.hypot(t.cx - px, t.cy - py) < rg + 1) {
+                if (hyp(t.cx - px, t.cy - py) < rg + 1) {
                     sc += ((t.t === 'keep' ? 10 : d.dmg) / (d.rate || 1)) * 0.3
                 }
             }
             for (const s of guards) {
-                if (Math.hypot(s.x - px, s.y - py) < 6) {
+                if (hyp(s.x - px, s.y - py) < 6) {
                     sc += 0.5
                 }
             }
         }
-        sc *= 0.85 + Math.random() * 0.3
+        sc *= 0.85 + rnd() * 0.3
         if (sc < bs) {
             bs = sc
             best = a
@@ -872,6 +915,8 @@ export function spawnEnemy(fac?, type?, tk?, pw?, x?, y?, mode?) {
                               : 1) *
                   D.hp
     const e: any = {
+        // So a command can name it (cmds.ts).
+        id: nextId(),
         x,
         y,
         side: 1,
@@ -897,22 +942,22 @@ export function spawnEnemy(fac?, type?, tk?, pw?, x?, y?, mode?) {
                         ? 1.15
                         : 0.95,
         type,
-        v: (Math.random() * 5) | 0,
+        v: (rnd() * 5) | 0,
         tk: tk || null,
         ammo: type === 'catapult' ? 10 : 0,
-        cd: Math.random(),
+        cd: rnd(),
         next: null,
         target: null,
         tb: null,
         tbT: 0,
         path: null,
         pi: 0,
-        think: Math.random(),
+        think: rnd(),
         hx: x,
         hy: y,
-        ox: (Math.random() - 0.5) * 0.44,
-        oy: (Math.random() - 0.5) * 0.44,
-        walk: Math.random() * 3,
+        ox: (rnd() - 0.5) * 0.44,
+        oy: (rnd() - 0.5) * 0.44,
+        walk: rnd() * 3,
         moving: true,
         dead: false,
         face: 1,
@@ -920,7 +965,7 @@ export function spawnEnemy(fac?, type?, tk?, pw?, x?, y?, mode?) {
         // Every field a unit may get is set here, so all units share one shape.
         mor: 100,
         rout: 0,
-        mt: Math.random() * 0.5,
+        mt: rnd() * 0.5,
         hi: 0,
         lastA: null,
         lastAT: 0,
@@ -944,7 +989,7 @@ export function spawnEnemy(fac?, type?, tk?, pw?, x?, y?, mode?) {
     return e
 }
 export function rivalFall(rv?, by?) {
-    const cq = by > 0 && by < 9 ? rivById(by) : null
+    const cq = isLord(by) ? rivById(by) : null
     if (cq && !cq.dead) {
         // One lord takes another: the castle, the land and the people change hands.
         rv.dead = true
@@ -990,9 +1035,11 @@ export function rivalFall(rv?, by?) {
         }
         return
     }
+    // A human takes the keep: the human whose unit struck the last blow.
+    const H = player(isHuman(by) && !player(by).out ? by : soleHuman())
     for (const k in GV.S.rconq) {
         if (GV.S.rconq[k] === rv.id) {
-            GV.S.conq[k] = 1
+            H.conq[k] = 1
             delete GV.S.rconq[k]
         }
     }
@@ -1008,28 +1055,32 @@ export function rivalFall(rv?, by?) {
     }
     for (const b of GV.S.b) {
         if (b.o === rv.id) {
-            b.o = 0
+            b.o = H.id
             b.fire = 0
             b.auto = true
         }
     }
-    GV.S.conq[rv.r] = 1
-    GV.S.taken = (GV.S.taken || 0) + 1
-    GV.chron?.('The keep of ' + rv.name + ' fell to Thornwick.')
+    H.conq[rv.r] = 1
+    H.taken++
+    GV.chron?.('The keep of ' + rv.name + ' fell to ' + H.name + '.', H.id)
     const g = 120 * rv.tier
-    GV.S.res.gold += g
+    H.res.gold += g
     GV.ownDirty = GV.flowDirty = GV.pathsDirty = true
-    toast(
-        'The keep of ' +
-            rv.name +
-            ' has fallen. Its lands and ' +
-            g +
-            ' gold are yours.'
-    )
-    if (GV.S.riv.every((r?) => r.dead) && !GV.S.won) {
+    if (H.id === GV.me) {
+        toast(
+            'The keep of ' +
+                rv.name +
+                ' has fallen. Its lands and ' +
+                g +
+                ' gold are yours.'
+        )
+    } else {
+        note('The keep of ' + rv.name + ' fell to ' + H.name + '.')
+    }
+    // With one human left in play, every lord fallen wins the realm.
+    if (GV.S.riv.every((r?) => r.dead) && !GV.S.won && inPlay().length === 1) {
         if (worldDone()) {
-            GV.S.won = true
-            endScreen(true)
+            winBy(inPlay()[0].id, 'realm')
         } else {
             toast(
                 'Every known keep has fallen. Beyond the mist, other lords may yet rise.'
@@ -1050,17 +1101,17 @@ export function rivalsTick(dt?) {
         if (
             !rv.awake &&
             (GV.S.t > Math.max(900 + rv.id * 150, (rv.born || 0) + 600) ||
-                GV.regs[rv.r].disc ||
+                anyKnows(rv.r) ||
                 GV.regs.some(
                     (rg?) =>
                         rg.owner === rv.id &&
-                        rg.adj.some((a?) => GV.regs[a].owner === 0)
+                        rg.adj.some((a?) => isHuman(GV.regs[a].owner))
                 ))
         ) {
             rv.awake = true
             if (!rv.out) {
                 rv.nextFoe = chooseFoe(rv)
-                if (rv.nextFoe === 0) {
+                if (isHuman(rv.nextFoe)) {
                     rv.atkIn = Math.min(rv.atkIn, 100 * DF().atk)
                 }
             }
@@ -1086,7 +1137,7 @@ export function rivalsTick(dt?) {
             rivalFortify(rv, false)
         }
         if ((rv.ecd -= dt) <= 0) {
-            rv.ecd = (70 + Math.random() * 50) / P.expand
+            rv.ecd = (70 + rnd() * 50) / P.expand
             if (!rivalExpand(rv) && rv.pi >= rv.plan.length) {
                 rivalGrow(rv)
             }
@@ -1134,19 +1185,20 @@ export function rivalsTick(dt?) {
         if (
             !rv.out &&
             !rv.scoutOut &&
-            rv.nextFoe === 0 &&
+            isHuman(rv.nextFoe) &&
             rv.awake &&
             rv.truce <= 0 &&
-            GV.S.wave >= 2 &&
+            player(rv.nextFoe).wave >= 2 &&
             rv.atkIn < 55 &&
             rv.atkIn > 15 &&
             rv.keepB &&
             !rv.keepB.dead
         ) {
             rv.scoutOut = true
-            const a = Math.atan2(rv.ky - KY, rv.kx - KX),
-                goal = approachPoint(a, [11, 13, 9]),
-                m = muster(rv, 0),
+            const H = player(rv.nextFoe),
+                a = Math.atan2(rv.ky - H.ky, rv.kx - H.kx),
+                goal = approachPoint(H.id, a, [11, 13, 9]),
+                m = muster(rv, H.id),
                 p = freeNear(m[0], m[1], 2)
             if (goal) {
                 const sc = spawnEnemy(
@@ -1167,18 +1219,18 @@ export function rivalsTick(dt?) {
                 let foe = rv.nextFoe
                 if (
                     foe === null ||
-                    (foe === 0 && (!rv.awake || rv.truce > 0)) ||
-                    (foe > 0 && (!rivById(foe) || rivById(foe).dead))
+                    (isHuman(foe) && (!rv.awake || rv.truce > 0)) ||
+                    (isLord(foe) && (!rivById(foe) || rivById(foe).dead))
                 ) {
                     foe = chooseFoe(rv)
                 }
                 if (foe === null) {
                     rv.atkIn = 60
                 } else if (
-                    foe === 0 &&
+                    isHuman(foe) &&
                     DF() !== DIFFS[3] &&
                     DF() !== DIFFS[4] &&
-                    GV.S.riv.some((o?) => o.out && o.foe === 0 && o !== rv)
+                    GV.S.riv.some((o?) => o.out && isHuman(o.foe) && o !== rv)
                 ) {
                     rv.atkIn = 35
                 } else {
@@ -1192,7 +1244,7 @@ export function rivalsTick(dt?) {
                 const [t, tk] = rv.q.shift(),
                     m = muster(rv, rv.foe),
                     p = freeNear(m[0], m[1], 2),
-                    war = rv.foe > 0
+                    war = isLord(rv.foe)
                 const e = spawnEnemy(
                     rv.id,
                     t,
@@ -1213,7 +1265,7 @@ export function rivalsTick(dt?) {
                     e.wpT = 0
                 }
             }
-        } else if (rv.out && (rv.outT += dt) > (rv.foe > 0 ? 480 : 260)) {
+        } else if (rv.out && (rv.outT += dt) > (isLord(rv.foe) ? 480 : 260)) {
             for (const e of GV.S.en) {
                 if (e.fac === rv.id && (e.mode === 'atk' || e.mode === 'war')) {
                     e.mode = 'flee'
@@ -1222,7 +1274,7 @@ export function rivalsTick(dt?) {
                 }
             }
             rv.outT = -1e9
-            if (rv.foe === 0) {
+            if (isHuman(rv.foe)) {
                 toast('The host of ' + rv.name + ' gives up the siege.', {
                     tone: 'good',
                 })
@@ -1238,7 +1290,7 @@ export function rivalsTick(dt?) {
             }
             rv.outT = -1e9
             const tr = rivById(rv.foe)
-            if (rv.foe === 0) {
+            if (isHuman(rv.foe)) {
                 rv.broke = true
             } else if (known(rv) || (tr && known(tr))) {
                 note(
@@ -1263,32 +1315,36 @@ export function rivalsTick(dt?) {
                     : rv.pers === 'builder'
                       ? 175
                       : 145) *
-                (0.85 + Math.random() * 0.3) *
+                (0.85 + rnd() * 0.3) *
                 DF().atk *
                 P.agg
-            if (rv.foe === 0) {
-                GV.S.wave++
-                if (GV.S.wave === 1) {
+            if (isHuman(rv.foe) && !player(rv.foe).out) {
+                const H = player(rv.foe)
+                H.wave++
+                if (H.wave === 1) {
                     GV.chron?.(
                         'The first host, sent by ' +
                             rv.name +
-                            ', was beaten back.'
+                            ', was beaten back.',
+                        H.id
                     )
-                } else if (GV.S.wave % 5 === 0) {
-                    GV.chron?.(GV.S.wave + ' attacks had been beaten back.')
+                } else if (H.wave % 5 === 0) {
+                    GV.chron?.(H.wave + ' attacks had been beaten back.', H.id)
                 }
                 const bonus = 10 + 5 * Math.round(rv.pw)
-                GV.S.res.gold += bonus
-                toast(
-                    'The host of ' +
-                        rv.name +
-                        (rv.broke ? ' flees' : ' is beaten back') +
-                        '. You gather ' +
-                        bonus +
-                        ' gold from the field.'
-                )
-                rv.broke = false
+                resOf(H.id).gold += bonus
+                if (H.id === GV.me) {
+                    toast(
+                        'The host of ' +
+                            rv.name +
+                            (rv.broke ? ' flees' : ' is beaten back') +
+                            '. You gather ' +
+                            bonus +
+                            ' gold from the field.'
+                    )
+                }
             }
+            rv.broke = false
             rv.foe = null
             rv.route = null
             rv.wp = null
@@ -1306,7 +1362,7 @@ export function rivalsTick(dt?) {
                         9,
                         k ? 'looter' : 'raider',
                         'loot',
-                        2 + GV.S.wave * 0.3,
+                        2 + nearHuman(b.x, b.y).wave * 0.3,
                         b.x + 0.6,
                         b.y + 0.6 + k * 0.3
                     )
@@ -1356,7 +1412,8 @@ export function heroDown(e?, by?) {
     }
     rv.heroCd = 420
     rv.heroFell = true
-    if (!by) {
+    // No attacker (by undefined) means the human's own soldiers or towers.
+    if (by === undefined || isHuman(by)) {
         toast(
             'You have slain ' +
                 rv.prof.hero +
@@ -1385,11 +1442,15 @@ export function hitEnemy(e?, dmg?, by?) {
         } else if (e.type !== 'scout') {
             shock(e.x, e.y, 1, e.fac, 10, 4)
         }
-        if (by) {
+        // Killed by a lord's host: no reward. Else by a human (by is their id,
+        // or undefined for a soldier of the sole human).
+        if (by !== undefined && !isHuman(by)) {
             puff(e.x, e.y, 4, '#b9b0a0')
             return
         }
+        const who = by === undefined ? soleHuman() : by
         gain(
+            who,
             'gold',
             e.type === 'brute'
                 ? 6
@@ -1404,20 +1465,20 @@ export function hitEnemy(e?, dmg?, by?) {
             e.y
         )
         puff(e.x, e.y, 4, '#b9b0a0')
+        const P = player(who),
+            cap = captain(P.id)
         if (
-            GV.capU &&
-            !GV.capU.dead &&
-            Math.hypot(GV.capU.x - e.x, GV.capU.y - e.y) < 5 &&
-            ++GV.S.capXp >= GV.S.capLvl * 5
+            cap &&
+            !cap.dead &&
+            hyp(cap.x - e.x, cap.y - e.y) < 5 &&
+            ++P.capXp >= P.capLvl * 5
         ) {
-            GV.S.capXp = 0
-            GV.S.capLvl++
-            GV.capU.max += 30
-            GV.capU.hp = GV.capU.max
+            P.capXp = 0
+            P.capLvl++
+            cap.max += 30
+            cap.hp = cap.max
             note(
-                'The captain grows in renown and is now level ' +
-                    GV.S.capLvl +
-                    '.'
+                'The captain grows in renown and is now level ' + P.capLvl + '.'
             )
         }
     }
@@ -1428,10 +1489,10 @@ export function ignite(b?) {
     }
     b.fire = 20
     b.spread = 1.5
-    if (b.o === 0) {
+    if (b.o === GV.me) {
         firePing(b)
     }
-    if (b.o === 0 && GV.S.t > GV.fireToast) {
+    if (b.o === GV.me && GV.S.t > GV.fireToast) {
         GV.fireToast = GV.S.t + 20
         toast(
             'Fire! The ' +
@@ -1445,7 +1506,7 @@ export function damageB(b?, dmg?, raw?, by?) {
     if (b.dead) {
         return
     }
-    if (b.o === 0 && !raw) {
+    if (isHuman(b.o) && !raw) {
         const d = baileyOf(b)
         dmg *= d >= 2 ? 0.6 : d === 1 ? 0.8 : 1
         if (b.t === 'gate' && b.shut) {
@@ -1458,9 +1519,9 @@ export function damageB(b?, dmg?, raw?, by?) {
         b.hit = 0.15
     }
     if (b.hp <= 0) {
-        if (b === GV.keep) {
+        if (isHomeKeep(b)) {
             b.hp = 0
-            endScreen(false)
+            keepFalls(b.o)
             return
         }
         puff(b.cx, b.cy, 12, '#8a7f70')
@@ -1472,7 +1533,7 @@ export function damageB(b?, dmg?, raw?, by?) {
             }
             return
         }
-        if (b.o === 0 && b.t !== 'stakes') {
+        if (b.o === GV.me && b.t !== 'stakes') {
             toast(
                 (b.fire > 0 ? 'Fire consumed the ' : 'Raiders destroyed the ') +
                     DEF[b.t].name.toLowerCase() +
@@ -1482,10 +1543,13 @@ export function damageB(b?, dmg?, raw?, by?) {
             )
         }
         if (b.t === 'camp') {
-            GV.S.res.gold += 60
-            toast(
-                'The bandit camp is burned out. You take 60 gold from their hoard.'
-            )
+            const H = isHuman(by) ? by : soleHuman()
+            resOf(H).gold += 60
+            if (H === GV.me) {
+                toast(
+                    'The bandit camp is burned out. You take 60 gold from their hoard.'
+                )
+            }
             for (const e of GV.S.en) {
                 if (e.fac === 9) {
                     e.tk = e.tk || 'loot'
@@ -1504,7 +1568,7 @@ export function removeB(b?) {
     }
     GV.S.b.splice(GV.S.b.indexOf(b), 1)
     GV.flowDirty = GV.pathsDirty = true
-    if (b.t === 'outpost' || b.o === 0) {
+    if (b.t === 'outpost' || isHuman(b.o)) {
         GV.ownDirty = true
     }
     if (b.arch) {
@@ -1514,7 +1578,7 @@ export function removeB(b?) {
         GV.selected = null
     }
 }
-export function flowNext(cx?, cy?) {
+export function flowNext(cx?, cy?, flow: Float32Array = flowBase) {
     let bd = flow[cx + cy * N],
         opts = []
     for (let k = 0; k < 4; k++) {
@@ -1531,7 +1595,9 @@ export function flowNext(cx?, cy?) {
             opts.push([nx, ny])
         }
     }
-    return opts.length ? opts[(Math.random() * opts.length) | 0] : [KX, KY]
+    return opts.length
+        ? opts[(rnd() * opts.length) | 0]
+        : [nearHuman(cx, cy).kx, nearHuman(cx, cy).ky]
 }
 /* Units of other lords that march on lord `fac`, or that lord's own units when marching on it. */
 export function warFoes(fac?, x?, y?, maxD?) {
@@ -1548,7 +1614,7 @@ export function warFoes(fac?, x?, y?, maxD?) {
         if (o.mode !== 'war' || o.foe !== fac) {
             continue
         }
-        const d = Math.hypot(o.x - x, o.y - y)
+        const d = hyp(o.x - x, o.y - y)
         if (d < bd) {
             bd = d
             best = o
@@ -1598,7 +1664,7 @@ export function guardUpdate(e?, dt?) {
             goTo(e, clampN(t.x), clampN(t.y), t.x, t.y, rivWalk)
         } else if (
             !e.path &&
-            (Math.random() < 0.12 || Math.hypot(e.x - e.hx, e.y - e.hy) > 5)
+            (rnd() < 0.12 || hyp(e.x - e.hx, e.y - e.hy) > 5)
         ) {
             const p = freeNear(e.hx, e.hy + 1, 3)
             goTo(e, p[0], p[1], p[0], p[1], rivWalk)
@@ -1612,7 +1678,7 @@ export function guardUpdate(e?, dt?) {
 export function stepToward(e?, tx?, ty?, dt?, sp?) {
     const dx = tx - e.x,
         dy = ty - e.y,
-        d = Math.hypot(dx, dy)
+        d = hyp(dx, dy)
     if (d < 0.05) {
         return null
     }
@@ -1654,7 +1720,7 @@ export function warTarget(e?, foe?, rad?) {
         if (b.o !== foe || b.dead) {
             continue
         }
-        const d = Math.hypot(b.cx - e.x, b.cy - e.y)
+        const d = hyp(b.cx - e.x, b.cy - e.y)
         if (d > rad) {
             continue
         }
@@ -1720,21 +1786,21 @@ export function warUpdate(e?, dt?) {
                 if (o.dead || o.fac !== foe) {
                     continue
                 }
-                const d = Math.hypot(o.x - e.x, o.y - e.y)
+                const d = hyp(o.x - e.x, o.y - e.y)
                 if (d < bd) {
                     bd = d
                     best = o
                 }
             }
             const s = nearestSold(e.x, e.y, 1.4, false)
-            if (s && Math.hypot(s.x - e.x, s.y - e.y) < bd) {
+            if (s && hyp(s.x - e.x, s.y - e.y) < bd) {
                 best = s
             }
             e.tg = best
         }
         const h = e.tg && !e.tg.dead ? e.tg : null
         if (h) {
-            const d = Math.hypot(h.x - e.x, h.y - e.y),
+            const d = hyp(h.x - e.x, h.y - e.y),
                 rng = T === 'earcher' ? 4.2 : 0.9
             if (d <= rng) {
                 if (e.cd <= 0) {
@@ -1805,10 +1871,7 @@ export function warUpdate(e?, dt?) {
                         tx: tb.cx,
                         ty: tb.cy,
                         t: 0,
-                        dur: Math.max(
-                            0.7,
-                            Math.hypot(tb.cx - e.x, tb.cy - e.y) / 6
-                        ),
+                        dur: Math.max(0.7, hyp(tb.cx - e.x, tb.cy - e.y) / 6),
                         dmg: 30,
                         stone: 1,
                         side: 1,
@@ -1820,7 +1883,7 @@ export function warUpdate(e?, dt?) {
                 return
             }
         } else {
-            const d = Math.hypot(tb.cx - e.x, tb.cy - e.y),
+            const d = hyp(tb.cx - e.x, tb.cy - e.y),
                 reach = 0.8 + tb.s * 0.45
             if (d <= reach) {
                 hitBuildingWar(e, tb)
@@ -1853,7 +1916,7 @@ export function warUpdate(e?, dt?) {
     if (e.ri === 0) {
         let bd = 1e9
         for (let i = 0; i < Math.min(R.length, 30); i++) {
-            const d = Math.hypot(R[i][0] - e.x, R[i][1] - e.y)
+            const d = hyp(R[i][0] - e.x, R[i][1] - e.y)
             if (d < bd) {
                 bd = d
                 e.ri = i
@@ -1866,7 +1929,7 @@ export function warUpdate(e?, dt?) {
     const [tx, ty] = R[Math.min(e.ri, R.length - 1)],
         b = bAt(tx, ty)
     if (b && b.o === foe && !DEF[b.t].walk) {
-        if (Math.hypot(b.cx - e.x, b.cy - e.y) <= 0.8 + b.s * 0.45) {
+        if (hyp(b.cx - e.x, b.cy - e.y) <= 0.8 + b.s * 0.45) {
             hitBuildingWar(e, b)
         } else {
             stepToward(e, tx, ty, dt, sp)
@@ -1882,7 +1945,7 @@ export function warUpdate(e?, dt?) {
         }
         return
     }
-    if (Math.hypot(tx - e.x, ty - e.y) < 0.35) {
+    if (hyp(tx - e.x, ty - e.y) < 0.35) {
         e.ri++
     }
 }
@@ -1896,7 +1959,7 @@ export function scoutRide(e?, dt?) {
     }
     if ((e.landT = (e.landT || 0) - dt) <= 0) {
         e.landT = 1
-        if (!e.inLand && ownedT(clampN(e.x), clampN(e.y))) {
+        if (!e.inLand && isHuman(landOwner(clampN(e.x), clampN(e.y)))) {
             e.inLand = true
             attackPing(e)
         }
@@ -1909,8 +1972,11 @@ export function scoutRide(e?, dt?) {
         return
     }
     follow(e, dt, e.inLand ? e.sp * 0.7 : e.sp)
-    if (Math.hypot(e.x - e.goal[0], e.y - e.goal[1]) < 1.5) {
-        rv.atkDir = weakSide(rv)
+    if (hyp(e.x - e.goal[0], e.y - e.goal[1]) < 1.5) {
+        // The scout looks at the human its lord means to attack next.
+        const o = isHuman(rv.nextFoe) ? rv.nextFoe : soleHuman()
+        rv.atkDir = weakSide(rv, o)
+        rv.atkFor = o
         e.mode = 'flee'
         e.path = null
     }
@@ -1959,7 +2025,7 @@ export function eUpdate(e?, dt?) {
             )
             if (
                 !e.path ||
-                (e.path.length < 2 && Math.hypot(e.x - rv.kx, e.y - rv.ky) > 4)
+                (e.path.length < 2 && hyp(e.x - rv.kx, e.y - rv.ky) > 4)
             ) {
                 e.dead = true
                 return
@@ -1977,7 +2043,7 @@ export function eUpdate(e?, dt?) {
         here = bmap[cx + cy * N]
     if ((e.landT = (e.landT || 0) - dt) <= 0) {
         e.landT = 1
-        if (!e.inLand && ownedT(cx, cy)) {
+        if (!e.inLand && isHuman(landOwner(cx, cy))) {
             e.inLand = true
             attackPing(e)
         }
@@ -2020,7 +2086,7 @@ export function eUpdate(e?, dt?) {
     // First ride round to the side the scout chose, then strike.
     if (e.wp) {
         e.wpT += dt
-        if (e.wpT > 60 || Math.hypot(e.x - e.wp[0], e.y - e.wp[1]) < 1.6) {
+        if (e.wpT > 60 || hyp(e.x - e.wp[0], e.y - e.wp[1]) < 1.6) {
             e.wp = null
             e.path = null
             e.next = null
@@ -2052,8 +2118,8 @@ export function eUpdate(e?, dt?) {
             // Towers first: they are what keeps the host from the walls.
             let bs = 1e9
             for (const b of GV.S.b) {
-                if (b.o === 0) {
-                    const d = Math.hypot(b.cx - e.x, b.cy - e.y)
+                if (isHuman(b.o)) {
+                    const d = hyp(b.cx - e.x, b.cy - e.y)
                     if (d >= 9.5) {
                         continue
                     }
@@ -2076,10 +2142,7 @@ export function eUpdate(e?, dt?) {
                     tx: e.tb.cx,
                     ty: e.tb.cy,
                     t: 0,
-                    dur: Math.max(
-                        0.7,
-                        Math.hypot(e.tb.cx - e.x, e.tb.cy - e.y) / 6
-                    ),
+                    dur: Math.max(0.7, hyp(e.tb.cx - e.x, e.tb.cy - e.y) / 6),
                     dmg: 30,
                     stone: 1,
                     side: 1,
@@ -2100,14 +2163,14 @@ export function eUpdate(e?, dt?) {
             bd = 2.8
         for (const b of GV.S.b) {
             if (
-                b.o !== 0 ||
+                !isHuman(b.o) ||
                 WALLISH[b.t] ||
                 b.t === 'stakes' ||
                 b.t === 'bridge'
             ) {
                 continue
             }
-            const d = Math.hypot(b.cx - e.x, b.cy - e.y)
+            const d = hyp(b.cx - e.x, b.cy - e.y)
             if (d >= bd) {
                 continue
             }
@@ -2117,7 +2180,7 @@ export function eUpdate(e?, dt?) {
                     clampN(e.x + ((b.cx - e.x) * k) / 6),
                     clampN(e.y + ((b.cy - e.y) * k) / 6)
                 )
-                if (q && q !== b && q.o === 0 && WALLISH[q.t]) {
+                if (q && q !== b && isHuman(q.o) && WALLISH[q.t]) {
                     clear = false
                 }
             }
@@ -2132,21 +2195,24 @@ export function eUpdate(e?, dt?) {
             e.next = null
         }
     }
-    if (e.tk === 'near' && (!e.target || e.target.dead || e.target.o !== 0)) {
+    if (
+        e.tk === 'near' &&
+        (!e.target || e.target.dead || !isHuman(e.target.o))
+    ) {
         e.tk = null
         e.target = null
         e.next = null
     }
     if (e.tk) {
-        if (!e.target || e.target.dead || e.target.o !== 0) {
+        if (!e.target || e.target.dead || !isHuman(e.target.o)) {
             let best = null,
                 bd = 1e9
             for (const b of GV.S.b) {
                 if (
-                    b.o === 0 &&
+                    isHuman(b.o) &&
                     (e.tk === 'loot' ? DEF[b.t].loot : b.t === 'outpost')
                 ) {
-                    const d = Math.hypot(b.cx - e.x, b.cy - e.y)
+                    const d = hyp(b.cx - e.x, b.cy - e.y)
                     if (d < bd) {
                         bd = d
                         best = b
@@ -2182,8 +2248,8 @@ export function eUpdate(e?, dt?) {
         let best = null,
             bd = 40
         for (const b of GV.S.b) {
-            if (b.o === 0 && b.t === 'gate') {
-                const d = Math.hypot(b.cx - e.x, b.cy - e.y)
+            if (isHuman(b.o) && b.t === 'gate') {
+                const d = hyp(b.cx - e.x, b.cy - e.y)
                 if (d < bd) {
                     bd = d
                     best = b
@@ -2225,13 +2291,13 @@ export function eUpdate(e?, dt?) {
             if (
                 !inMap(nx[0], nx[1]) ||
                 terrain[nx[0] + nx[1] * N] >= 4 ||
-                (nb && nb.o !== 0 && !DEF[nb.t].walk)
+                (nb && !isHuman(nb.o) && !DEF[nb.t].walk)
             ) {
-                nx = flowNext(cx, cy)
+                nx = flowNext(cx, cy, flowFor(e))
             }
             e.next = nx
         } else {
-            e.next = flowNext(cx, cy)
+            e.next = flowNext(cx, cy, flowFor(e))
         }
         e.sw = e.next[1] !== cy ? 1 : 0
     }
@@ -2240,8 +2306,8 @@ export function eUpdate(e?, dt?) {
         b = bAt(nx, ny)
     const dx = nx - e.x,
         dy = ny - e.y,
-        d = Math.hypot(dx, dy)
-    if (b && b.o === 0 && blocks(b) && d <= 0.85) {
+        d = hyp(dx, dy)
+    if (b && isHuman(b.o) && blocks(b) && d <= 0.85) {
         if (T === 'ladder' && (b.t === 'wall' || b.t === 'palisade')) {
             b.ladder = 25
             GV.flowDirty = true
@@ -2268,7 +2334,7 @@ export function eUpdate(e?, dt?) {
                           ? 0.6
                           : e.bm)
             )
-            if (T === 'looter' || (T === 'earcher' && Math.random() < 0.08)) {
+            if (T === 'looter' || (T === 'earcher' && rnd() < 0.08)) {
                 ignite(b)
             }
         }
@@ -2280,7 +2346,7 @@ export function eUpdate(e?, dt?) {
     } else if (terrain[cx + cy * N] === 1) {
         sp *= 0.7
     }
-    if (here && here.o === 0) {
+    if (here && isHuman(here.o)) {
         if (here.t === 'stakes') {
             sp *= 0.5
             hitEnemy(e, 9 * dt)
@@ -2307,44 +2373,152 @@ export function eUpdate(e?, dt?) {
         e.y += (dy / d) * st
     }
 }
-export function endScreen(won?) {
-    if (!won) {
+/*
+ * The end of the game, in the game state (the same on every peer).
+ */
+/** The keep of human o has fallen. With no other human left, the game is
+    over; else the player is out: their realm is gone, and they can watch. */
+export function keepFalls(o: number) {
+    const P = player(o),
+        left = inPlay().filter((Q) => Q.id !== o)
+    GV.chron?.('The keep of ' + P.name + ' fell.', o)
+    if (!left.length) {
         GV.S.over = true
+        endScreen(false)
+        return
     }
-    $('#overTitle').textContent =
-        won === 'wonder'
-            ? 'The great work is done'
-            : won
-              ? 'The realm is yours'
-              : 'The keep has fallen'
-    $('#overText').textContent =
-        won === 'wonder'
-            ? 'The bells of the great cathedral ring over Thornwick, and the lords of the realm come to kneel before it. You broke ' +
-              GV.S.wave +
-              ' attacks along the way. You may rule on in peace, or begin again.'
-            : won
-              ? 'Every rival keep has fallen and all the land flies the banner of Thornwick. You broke ' +
-                GV.S.wave +
-                ' attacks along the way. You may rule on in peace, or begin again.'
-              : GV.S.wave === 0
-                ? 'The first host broke through. Next time, raise a palisade and a watchtower, or train soldiers, before the pennant runs out.'
-                : 'Thornwick broke ' +
-                  GV.S.wave +
-                  (GV.S.wave === 1 ? ' attack' : ' attacks') +
-                  ' and sheltered ' +
-                  pop() +
-                  ' people at the end.'
-    $('#overKeep').hidden = !won
-    if (won) {
-        GV.S.won = true
+    P.out = true
+    P.trade = []
+    P.rs = null
+    P.banners = []
+    P.conq = {}
+    for (const Q of left) {
+        GV.chron?.('The keep of ' + P.name + ' fell.', Q.id)
     }
+    for (const b of GV.S.b.filter((x?) => x.o === o)) {
+        removeB(b)
+    }
+    for (const s of GV.S.sold) {
+        if (s.o === o) {
+            s.dead = true
+        }
+    }
+    for (const u of GV.S.vill) {
+        if (u.o === o) {
+            u.dead = true
+        }
+    }
+    GV.S.vill = GV.S.vill.filter((u?) => u.o !== o)
+    // The hosts sent against the fallen keep go home.
+    for (const rv of GV.S.riv) {
+        if (rv.nextFoe === o) {
+            rv.nextFoe = null
+        }
+        if (rv.foe === o) {
+            rv.q = []
+            for (const e of GV.S.en) {
+                if (e.fac === rv.id && e.mode === 'atk') {
+                    e.mode = 'flee'
+                    e.path = null
+                }
+            }
+        }
+    }
+    GV.ownDirty = GV.flowDirty = GV.pathsDirty = true
+    if (left.length === 1) {
+        winBy(left[0].id, 'last')
+    }
+    if (o === GV.me) {
+        endScreen('out')
+    } else {
+        toast('The keep of ' + P.name + ' has fallen.', { tone: 'warn' })
+    }
+}
+/** Human o wins the realm: 'realm' (every lord fell), 'wonder' (the great
+    cathedral) or 'last' (the keeps of the other humans fell). */
+export function winBy(o: number, how: string) {
+    if (GV.S.won) {
+        return
+    }
+    GV.S.won = true
+    GV.S.winner = o
+    GV.S.winHow = how
     GV.chron?.(
-        won === 'wonder'
+        how === 'wonder'
             ? 'The great cathedral was finished, and the realm knelt.'
-            : won
+            : how === 'realm'
               ? 'The last rival keep fell. The realm was won.'
-              : 'The keep of Thornwick fell.'
+              : 'The keeps of the other realms fell. The realm was won.',
+        o
     )
+    if (o === GV.me) {
+        endScreen(how === 'realm' ? true : how)
+    } else {
+        endScreen('beaten', o)
+    }
+}
+GV.winBy = winBy
+/*
+ * The end panel, for the viewer only: it changes no game state.
+ * won: true or 'realm' (all lords fell), 'wonder', 'last' (the viewer won),
+ * false (the viewer's keep fell and the game is over), 'out' (the viewer's
+ * keep fell and the others play on), 'beaten' (human `who` won).
+ */
+export function endScreen(won?, who?: number) {
+    const how = won === true ? 'realm' : won || 'lost',
+        W = who !== undefined ? player(who) : null,
+        waves = (n: number) => n + (n === 1 ? ' attack' : ' attacks')
+    $('#overTitle').textContent =
+        how === 'wonder'
+            ? 'The great work is done'
+            : how === 'realm'
+              ? 'The realm is yours'
+              : how === 'last'
+                ? 'The last keep standing'
+                : how === 'beaten'
+                  ? W.name + ' has won the realm'
+                  : 'The keep has fallen'
+    $('#overText').textContent =
+        how === 'wonder'
+            ? 'The bells of the great cathedral ring over ' +
+              me().name +
+              ', and the lords of the realm come to kneel before it. You broke ' +
+              waves(me().wave) +
+              ' along the way. You may rule on in peace, or begin again.'
+            : how === 'realm'
+              ? 'Every rival keep has fallen and all the land flies the banner of ' +
+                me().name +
+                '. You broke ' +
+                waves(me().wave) +
+                ' along the way. You may rule on in peace, or begin again.'
+              : how === 'last'
+                ? 'The keeps of the other realms have fallen, and ' +
+                  me().name +
+                  ' alone still stands. You broke ' +
+                  waves(me().wave) +
+                  ' along the way. You may rule on, or begin again.'
+                : how === 'beaten'
+                  ? (GV.S.winHow === 'wonder'
+                        ? W.name + ' finished the great cathedral.'
+                        : W.name + ' is the last keep standing.') +
+                    ' The realm is theirs. You can watch on, or begin again.'
+                  : how === 'out'
+                    ? 'The keep of ' +
+                      me().name +
+                      ' has fallen, and the realm is lost. The other players fight on: you can watch the rest of the game, or begin again.'
+                    : me().wave === 0
+                      ? 'The first host broke through. Next time, raise a palisade and a watchtower, or train soldiers, before the pennant runs out.'
+                      : me().name +
+                        ' broke ' +
+                        waves(me().wave) +
+                        ' and sheltered ' +
+                        pop(GV.me) +
+                        ' people at the end.'
+    $('#overKeep').hidden = how === 'lost'
+    $('#overKeep').textContent =
+        how === 'out' || how === 'beaten'
+            ? 'Watch the game'
+            : 'Rule on in peace'
     GV.renderChronicle?.()
     $('#over').hidden = false
     GV.overOpen = true

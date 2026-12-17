@@ -2,12 +2,15 @@
    lay a whole ring of wall round a point, and show the reach of towers, wells,
    windmills, chapels and the like while placing them. */
 import { placeErr, tryPlace } from './build'
+import { issue } from './cmd'
 import { highAt } from './combat'
-import { $, DEF, KX, KY, WALLISH } from './config'
+import { $, DEF, WALLISH } from './config'
+import { hyp } from './detmath'
 import { CHAPEL_R, reachBonus } from './eco'
 import { afford, toast } from './helpers'
 import { setCursor } from './input'
 import { costOf } from './land'
+import { me, ownKeep, soleHuman } from './player'
 import { blit, diamondPath } from './render'
 import { R, sprite } from './sprites'
 import { bAt, inMap, wx, wy } from './state'
@@ -27,7 +30,9 @@ export function reachOf(t?, x?, y?): any[] {
     }
     if (SHOTS[t] || t === 'keep') {
         const base =
-            t === 'keep' ? 4.5 : d.range + (t === 'mangonel' ? 0 : reachBonus())
+            t === 'keep'
+                ? 4.5
+                : d.range + (t === 'mangonel' ? 0 : reachBonus(GV.me))
         return [
             [
                 (base + (t !== 'keep' && highAt(x, y) ? 1 : 0)) * rangeMul(),
@@ -86,10 +91,10 @@ export function drawReach(c?, t?, cx?, cy?, self?) {
         c.lineWidth = 1
         for (const b of GV.S.b) {
             if (
-                b.o === 0 &&
+                b.o === GV.me &&
                 hit[b.t] &&
                 b !== self &&
-                Math.hypot(b.cx - cx, b.cy - cy) <= r
+                hyp(b.cx - cx, b.cy - cy) <= r
             ) {
                 diamondPath(c, b.x, b.y, b.s)
                 c.stroke()
@@ -153,17 +158,25 @@ export function rowEnd() {
     if (plan.length < 2) {
         return false
     }
+    issue('row', { t: r.t, plan })
+    return true
+}
+/** Player o builds t at each place of plan, as far as the stores reach. */
+export function rowBuild(o: number, t: string, plan: number[][]) {
+    if (!DEF[t] || !Array.isArray(plan) || plan.length > 24) {
+        return
+    }
     let n = 0
     for (const [x, y] of plan) {
         if (
-            !placeErr(r.t, x, y) &&
-            afford(costOf(r.t)) &&
-            tryPlace(r.t, x, y, false)
+            !placeErr(t, x, y, o) &&
+            afford(o, costOf(t, o)) &&
+            tryPlace(t, x, y, false, o)
         ) {
             n++
         }
     }
-    const nm = DEF[r.t].name.toLowerCase()
+    const nm = DEF[t].name.toLowerCase()
     toast(
         n === plan.length
             ? 'A row of ' + n + ' is built: ' + nm + '.'
@@ -176,7 +189,6 @@ export function rowEnd() {
                 '). Some places were blocked, or stores ran short.'
               : 'Nothing could be built there.'
     )
-    return true
 }
 
 /* ---------- copying walls, and rings of wall ---------- */
@@ -192,7 +204,7 @@ export function copyWall(b?) {
         for (let dy = -1; dy <= 1; dy++) {
             for (let dx = -1; dx <= 1; dx++) {
                 const o = bAt(c.x + dx, c.y + dy)
-                if (o && o.o === 0 && WALLISH[o.t] && !seen.has(o)) {
+                if (o && o.o === GV.me && WALLISH[o.t] && !seen.has(o)) {
                     seen.add(o)
                     out.push(o)
                 }
@@ -227,13 +239,53 @@ function ringPlan() {
     }
     return out
 }
-const piecesOf = (t?) => (t === 'ring' ? ringPlan() : GV.stamp || [])
+/** Pieces as a short command: the kinds once, then dx, dy and the number of
+    the kind for each piece, in the same order. A copied wall of 600 pieces
+    fits in about 5 KB. */
+export function packPieces(pieces: any[]) {
+    const t: string[] = [],
+        q: number[] = []
+    for (const [dx, dy, k] of pieces) {
+        let i = t.indexOf(k)
+        if (i < 0) {
+            i = t.push(k) - 1
+        }
+        q.push(dx, dy, i)
+    }
+    return { t, q }
+}
+/** The pieces of a command from packPieces, or null when it is not good. */
+export function unpackPieces(t: any, q: any) {
+    if (
+        !Array.isArray(t) ||
+        !Array.isArray(q) ||
+        t.length > 16 ||
+        q.length % 3 ||
+        q.length > 1800
+    ) {
+        return null
+    }
+    const out = []
+    for (let i = 0; i < q.length; i += 3) {
+        const k = t[q[i + 2]]
+        if (
+            typeof k !== 'string' ||
+            !Number.isInteger(q[i]) ||
+            !Number.isInteger(q[i + 1])
+        ) {
+            return null
+        }
+        out.push([q[i], q[i + 1], k])
+    }
+    return out
+}
+export const piecesOf = (t?) => (t === 'ring' ? ringPlan() : GV.stamp || [])
 export const isTool = (t?) => t === 'ring' || t === 'stamp'
 export function armTool(t?) {
     GV.armed = GV.armed === t && t === 'ring' ? null : t
     GV.selected = null
     GV.hoverPick = null
-    GV.hover = GV.armed ? GV.hover || [KX + 1, KY + 3] : null
+    GV.hover = GV.armed ? GV.hover || [me().kx + 1, me().ky + 3] : null
     setCursor()
     hud()
 }
@@ -246,10 +298,17 @@ function totalCost(pieces?) {
     }
     return c
 }
-/** Build every piece that fits and that the stores can pay for. Called from tryPlace. */
+/** Build every piece of the tool that fits, for the sole human (tryPlace). */
 export function placeTool(t?, x?, y?) {
-    const pieces = piecesOf(t)
-    if (!pieces.length) {
+    return placePieces(soleHuman(), x, y, piecesOf(t))
+}
+/** Player o builds each piece [dx, dy, t] round (x, y) that fits and that
+    the stores can pay for. */
+export function placePieces(o: number, x: number, y: number, pieces: any[]) {
+    if (!Array.isArray(pieces) || !pieces.length || pieces.length > 600) {
+        return false
+    }
+    if (pieces.some((p?) => !Array.isArray(p) || !DEF[p[2]])) {
         return false
     }
     let n = 0,
@@ -263,18 +322,18 @@ export function placeTool(t?, x?, y?) {
                 (b[2] === 'gate' || b[2] === 'tower' ? 1 : 0)
         )
     for (const [dx, dy, pt] of order) {
-        if (DEF[pt].tier > GV.keep.lvl) {
+        if (DEF[pt].tier > ownKeep(o).lvl) {
             lock++
             continue
         }
         const old = bAt(x + dx, y + dy)
-        if (old && old.o === 0 && old.t === pt) {
+        if (old && old.o === o && old.t === pt) {
             continue
         }
         if (
-            !placeErr(pt, x + dx, y + dy) &&
-            afford(costOf(pt)) &&
-            tryPlace(pt, x + dx, y + dy, false)
+            !placeErr(pt, x + dx, y + dy, o) &&
+            afford(o, costOf(pt, o)) &&
+            tryPlace(pt, x + dx, y + dy, false, o)
         ) {
             n++
         }
@@ -364,7 +423,7 @@ export function drawToolGhost(c?, ghostT?) {
         return false
     }
     if (isTool(ghostT)) {
-        const lockT = (pt?) => DEF[pt].tier > GV.keep.lvl
+        const lockT = (pt?) => DEF[pt].tier > ownKeep(GV.me).lvl
         for (const [dx, dy, pt] of piecesOf(ghostT)) {
             const x = h[0] + dx,
                 y = h[1] + dy
@@ -375,8 +434,8 @@ export function drawToolGhost(c?, ghostT?) {
                 x,
                 y,
                 !lockT(pt) &&
-                    ((old && old.o === 0 && old.t === pt) ||
-                        !placeErr(pt, x, y))
+                    ((old && old.o === GV.me && old.t === pt) ||
+                        !placeErr(pt, x, y, GV.me))
             )
         }
         return true
@@ -389,11 +448,11 @@ export function drawToolGhost(c?, ghostT?) {
     if (plan.length < 2) {
         return false
     }
-    let money = { ...GV.S.res }
+    let money = { ...me().res }
     for (const [x, y] of plan) {
-        const cost = costOf(r.t),
+        const cost = costOf(r.t, GV.me),
             rich = Object.entries<any>(cost).every(([k, n]) => money[k] >= n),
-            ok = !placeErr(r.t, x, y) && rich
+            ok = !placeErr(r.t, x, y, GV.me) && rich
         if (ok) {
             money = { ...money }
             for (const [k, n] of Object.entries<any>(cost)) {

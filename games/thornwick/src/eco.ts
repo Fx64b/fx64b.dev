@@ -2,37 +2,49 @@
    trade with other lords, the history behind the charts, and trees and rocks
    that run out. Other modules call in through a few small hooks. */
 import { DEF, N, WALLISH } from './config'
+import { hyp } from './detmath'
 import { GOOD, GOODS, amountText } from './goods'
 import { gwChapel } from './greatwork'
 import { groundTileChanged } from './ground'
-import { afford, gain, nope, note, pay, pop, puff, toast } from './helpers'
+import {
+    afford,
+    gain,
+    nope,
+    note,
+    pay,
+    pop,
+    puff,
+    toast,
+    villOf,
+} from './helpers'
 import { moodBonus } from './livingworld'
 import { setTerr } from './lords'
 import { hsh } from './noise'
 import { door, frontTile, search, terrCost, trace } from './path'
 import { follow, goTo } from './people'
-import { bmap, regAt, rivById, terrain } from './state'
+import {
+    type Player,
+    inPlay,
+    isHuman,
+    player,
+    resOf,
+    soleHuman,
+} from './player'
+import { rnd } from './rng'
+import { bmap, knows, regAt, rivById, rocksOf, terrain, treesOf } from './state'
 import { GV } from './vars'
 import { harvestMul } from './weather'
 
 /* ---------- state ---------- */
 /** Adds the economy's fields to a fresh game state. */
 export function ecoInit(s?) {
-    for (const g of GOODS) {
-        s.res[g] = 0
+    for (const P of s.pl) {
+        for (const g of GOODS) {
+            P.res[g] = 0
+        }
+        P.res.weapons = 20
     }
-    s.res.weapons = 20
-    s.tech = {}
-    s.rs = null
-    s.trade = []
-    s.hist = []
     s.amt = {}
-    s.acc = { cloth: 0, tools: 0 }
-    s.need = { food: 0, ale: 0, cloth: 0, chapel: 0, sat: 0 }
-    s.ateBread = false
-    s.aleCov = 0
-    s.clothCov = 0
-    s.ecoT = { need: 0, cloth: 10, tools: 10, hist: 10, warn: 0 }
 }
 
 /* ---------- finite trees and rocks ---------- */
@@ -61,10 +73,14 @@ function clearSite(x?, y?, t?) {
     const other = (p?) => p[0] !== x || p[1] !== y
     if (t === 1) {
         GV.trees = GV.trees.filter(other)
-        GV.myTrees = GV.myTrees.filter(other)
+        for (const o in GV.myTrees) {
+            GV.myTrees[o] = GV.myTrees[o].filter(other)
+        }
     } else {
         GV.rocks = GV.rocks.filter(other)
-        GV.myRocks = GV.myRocks.filter(other)
+        for (const o in GV.myRocks) {
+            GV.myRocks[o] = GV.myRocks[o].filter(other)
+        }
     }
     GV.props = GV.props.filter((p?) => p.x !== x || p.y !== y)
     // Only water and roads blend into the tiles next door, so one repaint will do.
@@ -85,18 +101,27 @@ export function harvest(x?, y?, n?) {
     delete GV.S.amt[i]
     clearSite(x, y, t)
     puff(x, y, 5, t === 1 ? '#6c9a4a' : '#b5b4aa')
-    const few = t === 1 ? GV.myTrees.length : GV.myRocks.length,
+    for (const P of inPlay()) {
+        siteWarn(P, t)
+    }
+}
+/** Warn human P when the trees or rocks on their land run low. */
+function siteWarn(P: Player, t?) {
+    const few = (t === 1 ? treesOf : rocksOf)(P.id).length,
         user = GV.S.b.some(
-            (b?) => b.o === 0 && b.t === (t === 1 ? 'lumber' : 'quarry')
+            (b?) => b.o === P.id && b.t === (t === 1 ? 'lumber' : 'quarry')
         )
-    if (user && !GV.treeTold && t === 1 && few > 8) {
+    if (user && P.id === GV.me && !GV.treeTold && t === 1 && few > 8) {
         GV.treeTold = true
         toast(
             'A tree is used up. Plant new ones from the Decor tab for 3 wood each.',
             { key: 'eco' }
         )
-    } else if (user && few <= 8 && GV.S.t > GV.S.ecoT.warn) {
-        GV.S.ecoT.warn = GV.S.t + 150
+    } else if (user && few <= 8 && GV.S.t > P.ecoT.warn) {
+        P.ecoT.warn = GV.S.t + 150
+        if (P.id !== GV.me) {
+            return
+        }
         toast(
             t === 1
                 ? few
@@ -125,17 +150,17 @@ const TOOL_JOB = {
     miner: 1,
     shepherd: 1,
 }
-export const toolBonus = () => (GV.S.tech.tools2 ? 0.35 : 0.2)
+export const toolBonus = (o: number) => (player(o).tech.tools2 ? 0.35 : 0.2)
 /** How fast a worker works: content people and good tools both help. */
 export function workMul(u?) {
     return (
         1 +
-        0.25 * GV.S.need.sat +
-        (TOOL_JOB[u.role] && GV.S.res.tools >= 1 ? toolBonus() : 0)
+        0.25 * player(u.o).need.sat +
+        (TOOL_JOB[u.role] && resOf(u.o).tools >= 1 ? toolBonus(u.o) : 0)
     )
 }
 /** Spare food the miller and brewer may use: they leave this much for the people. */
-export const foodReserve = () => Math.max(40, pop() * 3)
+export const foodReserve = (o: number) => Math.max(40, pop(o) * 3)
 /* Workplace jobs: walk to the building, then work there in cycles. */
 export const CRAFT = {
     miner: 8,
@@ -149,8 +174,8 @@ export const CRAFT = {
 }
 export const mineYield = (b?) =>
     (regAt(b.x, b.y).type === 'hills' ? 3 : 2) +
-    (GV.S.tech.deep ? 1 : 0) +
-    (GV.S.boon === 'iron' ? 1 : 0)
+    (player(b.o).tech.deep ? 1 : 0) +
+    (player(b.o).boon === 'iron' ? 1 : 0)
 /** What one work cycle takes and makes, for a building. */
 export function recipeOf(b?) {
     switch (b.t) {
@@ -177,7 +202,8 @@ export function recipeOf(b?) {
 /** The first input that is missing, or ''. */
 function lackOf(b?, rc?) {
     for (const [r, n] of Object.entries<any>(rc.inp)) {
-        const have = GV.S.res[r] - (rc.keep && r === 'food' ? foodReserve() : 0)
+        const have =
+            resOf(b.o)[r] - (rc.keep && r === 'food' ? foodReserve(b.o) : 0)
         if (have < n) {
             return r
         }
@@ -195,17 +221,17 @@ export function craftUpdate(u?, dt?) {
                 u,
                 f % N,
                 (f / N) | 0,
-                d[0] + (Math.random() - 0.5) * 0.4,
-                d[1] + (Math.random() - 0.5) * 0.3
+                d[0] + (rnd() - 0.5) * 0.4,
+                d[1] + (rnd() - 0.5) * 0.3
             )
             u.state = 'take'
             return
         }
         case 'take': {
             if (u.role === 'scholar') {
-                u.state = GV.S.rs ? 'work' : 'stall'
+                u.state = player(b.o).rs ? 'work' : 'stall'
                 u.timer = 2
-                b.lack = GV.S.rs ? '' : 'plan'
+                b.lack = player(b.o).rs ? '' : 'plan'
                 return
             }
             const rc = recipeOf(b),
@@ -216,7 +242,7 @@ export function craftUpdate(u?, dt?) {
                 u.timer = 2
                 return
             }
-            pay(rc.inp)
+            pay(b.o, rc.inp)
             u.make = rc.out
             u.state = 'work'
             u.timer = CRAFT[u.role]
@@ -230,18 +256,18 @@ export function craftUpdate(u?, dt?) {
         case 'work': {
             const m = workMul(u)
             if (u.role === 'scholar') {
-                if (!GV.S.rs) {
+                if (!player(b.o).rs) {
                     u.state = 'take'
                     return
                 }
-                researchTick(dt * m)
+                researchTick(player(b.o), dt * m)
                 return
             }
             if ((u.timer -= dt * m) > 0) {
                 return
             }
             for (const [r, n] of Object.entries<any>(u.make || {})) {
-                gain(r, n, b.cx, b.cy)
+                gain(b.o, r, n, b.cx, b.cy)
             }
             if (b.t === 'smith' && (b.mk || 'both') === 'both') {
                 b.alt = !b.alt
@@ -256,7 +282,8 @@ export function craftUpdate(u?, dt?) {
 }
 /** Farm harvest per trip, with the mill, the season and research. */
 export function farmYield(b?, se?, millNear?) {
-    if (se === 3 && !GV.S.tech.plough) {
+    const P = player(b.o)
+    if (se === 3 && !P.tech.plough) {
         return 0
     }
     const base = millNear ? 4.5 : 3,
@@ -266,8 +293,8 @@ export function farmYield(b?, se?, millNear?) {
         Math.round(
             base *
                 sea *
-                (GV.S.tech.crop ? 1.25 : 1) *
-                (GV.S.boon === 'fertile' ? 1.2 : 1) *
+                (P.tech.crop ? 1.25 : 1) *
+                (P.boon === 'fertile' ? 1.2 : 1) *
                 harvestMul()
         )
     )
@@ -275,8 +302,8 @@ export function farmYield(b?, se?, millNear?) {
 
 /* ---------- eating, taverns and needs ---------- */
 /** Feed `need` mouths: bread first for up to half, then food. True when all are fed. */
-export function eat(need?) {
-    const r = GV.S.res
+export function eat(o: number, need?) {
+    const r = resOf(o)
     // Meat for up to a quarter of the meal and bread for up to half, more when food runs short.
     let meat = Math.min(Math.floor(r.meat || 0), Math.floor(need / 4))
     let bread = Math.min(Math.floor(r.bread), Math.floor(need / 2), need - meat)
@@ -293,8 +320,8 @@ export function eat(need?) {
     }
     r.bread -= bread
     r.meat = (r.meat || 0) - meat
-    GV.S.ateBread = bread > 0
-    GV.S.ateMeat = meat > 0
+    player(o).ateBread = bread > 0
+    player(o).ateMeat = meat > 0
     if (r.food >= rest) {
         r.food -= rest
         return true
@@ -303,64 +330,66 @@ export function eat(need?) {
     return false
 }
 /** Food, bread and meat together, for growth checks. */
-export const stores = () =>
-    GV.S.res.food + GV.S.res.bread + (GV.S.res.meat || 0)
+export const stores = (o: number) => {
+    const R = resOf(o)
+    return R.food + R.bread + (R.meat || 0)
+}
 /** Every 10 seconds: taverns earn gold, more when they pour ale. */
-export function tavernTick() {
-    const v = GV.S.vill.length
+export function tavernTick(o: number) {
+    const v = villOf(o)
     let left = v,
         withAle = 0
     for (const b of GV.S.b) {
-        if (b.t !== 'tavern' || b.o !== 0 || left <= 0) {
+        if (b.t !== 'tavern' || b.o !== o || left <= 0) {
             continue
         }
         const n = Math.min(left, 12)
         left -= 12
         let g = Math.floor(n / 3)
         const ale = Math.ceil(n / 4)
-        if (n > 0 && GV.S.res.ale >= ale) {
-            GV.S.res.ale -= ale
+        const R = resOf(b.o)
+        if (n > 0 && R.ale >= ale) {
+            R.ale -= ale
             withAle += n
             g = Math.floor(n / 2)
         }
         if (g > 0) {
-            gain('gold', g, b.x, b.y)
+            gain(b.o, 'gold', g, b.x, b.y)
         }
     }
-    GV.S.aleCov = v ? withAle / v : 0
+    player(o).aleCov = v ? withAle / v : 0
 }
 export const CHAPEL_R = 10
-export const homes = () =>
-    GV.S.b.filter((b?) => b.o === 0 && (b.t === 'house' || b.t === 'shouse'))
-export function needsTick() {
+/** The houses of human o. */
+export const homes = (o: number) =>
+    GV.S.b.filter((b?) => b.o === o && (b.t === 'house' || b.t === 'shouse'))
+export function needsTick(P: Player) {
     const S = GV.S,
-        r = S.res,
-        n = S.need
-    const fish = S.b.some((b?) => b.o === 0 && b.t === 'fisher' && b.w > 0)
+        r = P.res,
+        n = P.need
+    const fish = S.b.some((b?) => b.o === P.id && b.t === 'fisher' && b.w > 0)
     // Grain, fish, bread and meat: any three fill the table.
     n.food = Math.min(
         1,
         ((r.food > 0 ? 1 : 0) +
             (fish ? 1 : 0) +
-            (S.ateBread ? 1 : 0) +
-            (S.ateMeat ? 1 : 0)) /
+            (P.ateBread ? 1 : 0) +
+            (P.ateMeat ? 1 : 0)) /
             3
     )
-    n.ale = S.aleCov
-    n.cloth = S.clothCov
-    const hs = homes(),
-        ch = S.b.filter((b?) => b.o === 0 && b.t === 'chapel')
+    n.ale = P.aleCov
+    n.cloth = P.clothCov
+    const hs = homes(P.id),
+        ch = S.b.filter((b?) => b.o === P.id && b.t === 'chapel')
     // From the roof on, the great cathedral serves every home.
-    n.chapel = gwChapel()
+    n.chapel = gwChapel(P.id)
         ? 1
         : hs.length
           ? hs.filter((h?) =>
-                ch.some(
-                    (c?) => Math.hypot(c.cx - h.cx, c.cy - h.cy) <= CHAPEL_R
-                )
+                ch.some((c?) => hyp(c.cx - h.cx, c.cy - h.cy) <= CHAPEL_R)
             ).length / hs.length
           : 0
-    n.sat = S.vill.length
+    n.sat = villOf(P.id)
         ? Math.max(
               0,
               Math.min(
@@ -373,10 +402,10 @@ export function needsTick() {
 /** Growth: content villagers draw settlers up to 35% faster. Only a town of
     40 or more slows down, and only while less than 40% of the needs are met. */
 export const BIG_TOWN = 40
-export function growMul() {
-    const s = GV.S.need.sat
+export function growMul(o: number) {
+    const s = player(o).need.sat
     let m = 1 - 0.35 * s
-    if (pop() >= BIG_TOWN && s < 0.4) {
+    if (pop(o) >= BIG_TOWN && s < 0.4) {
         m += 0.25 * (1 - s / 0.4)
     }
     return m
@@ -450,51 +479,53 @@ export const RESEARCH = [
     },
 ]
 export const RES_BY = Object.fromEntries(RESEARCH.map((r?) => [r.id, r]))
-export function startResearch(id?) {
+export function startResearch(id?, o = soleHuman()) {
     const R = RES_BY[id],
-        S = GV.S
-    if (!R || S.tech[id]) {
+        P = player(o)
+    if (!R || P.tech[id]) {
         return false
     }
-    if (S.rs) {
-        nope('Your scholars are busy with ' + RES_BY[S.rs.id].name + '.')
+    if (P.rs) {
+        nope('Your scholars are busy with ' + RES_BY[P.rs.id].name + '.')
         return false
     }
-    if (!afford(R.cost)) {
+    if (!afford(o, R.cost)) {
         nope('Not enough stores to study ' + R.name.toLowerCase() + '.')
         return false
     }
-    pay(R.cost)
-    S.rs = { id, p: 0 }
+    pay(o, R.cost)
+    P.rs = { id, p: 0 }
     note('Your scholars begin to study ' + R.name.toLowerCase() + '.')
     return true
 }
-export function researchTick(d?) {
-    const S = GV.S
-    if (!S.rs) {
+export function researchTick(P: Player, d: number) {
+    if (!P.rs) {
         return
     }
-    S.rs.p += d
-    const R = RES_BY[S.rs.id]
-    if (S.rs.p >= R.time) {
-        S.tech[R.id] = 1
-        S.rs = null
+    P.rs.p += d
+    const R = RES_BY[P.rs.id]
+    if (P.rs.p >= R.time) {
+        P.tech[R.id] = 1
+        P.rs = null
         toast('Mastered: ' + R.name.toLowerCase() + '. ' + R.eff, {
             tone: 'good',
         })
     }
 }
-export const scholars = () =>
-    GV.S.vill.filter((u?) => u.role === 'scholar' && u.state === 'work').length
+export const scholars = (o: number) =>
+    GV.S.vill.filter(
+        (u?) => u.o === o && u.role === 'scholar' && u.state === 'work'
+    ).length
 /** Masonry: own stone walls, towers and gates take less damage. */
 export const wallDmgMul = (b?) =>
-    (GV.S.tech.masonry && b.o === 0 && WALLISH[b.t] && b.t !== 'palisade'
-        ? 0.75
-        : 1) * (GV.S.boon === 'masons' && b.o === 0 && WALLISH[b.t] ? 0.85 : 1)
-/** Longbows: extra reach for own archers and towers. */
-export const reachBonus = () => (GV.S.tech.longbows ? 1 : 0)
-/** Herbal lore: fires burn out faster. */
-export const fireMul = () => (GV.S.tech.herbal ? 2 : 1)
+    isHuman(b.o) && WALLISH[b.t]
+        ? (player(b.o).tech.masonry && b.t !== 'palisade' ? 0.75 : 1) *
+          (player(b.o).boon === 'masons' ? 0.85 : 1)
+        : 1
+/** Longbows: extra reach for the archers and towers of player o. */
+export const reachBonus = (o: number) => (player(o).tech.longbows ? 1 : 0)
+/** Herbal lore: fires in the buildings of player o burn out faster. */
+export const fireMul = (o: number) => (player(o).tech.herbal ? 2 : 1)
 
 /* ---------- trade ---------- */
 export const TRADE_GOODS = ['food', 'wood', 'stone', 'gold', ...GOODS]
@@ -508,41 +539,47 @@ export const SPEC = {
     lake: ['food', 'ale'],
 }
 export const specOf = (rv?) => SPEC[rv.prof.focus] || []
-export const capOf = (g?) =>
-    Math.round((g === 'gold' ? 60 : 40) * (GV.S.tech.charter ? 1.5 : 1))
-/** What a lord pays for one of your goods, in gold. */
-export const sellPrice = (rv?, g?) =>
-    g === 'gold' ? 1 : GOOD[g].price * (GV.S.tech.charter ? 1 : 0.9)
-/** What a lord asks for one of their goods, in gold. */
-export const buyPrice = (rv?, g?) =>
+export const capOf = (o: number, g?) =>
+    Math.round((g === 'gold' ? 60 : 40) * (player(o).tech.charter ? 1.5 : 1))
+/** What a lord pays player o for one of their goods, in gold. */
+export const sellPrice = (o: number, rv?, g?) =>
+    g === 'gold' ? 1 : GOOD[g].price * (player(o).tech.charter ? 1 : 0.9)
+/** What a lord asks player o for one of the lord's goods, in gold. */
+export const buyPrice = (o: number, rv?, g?) =>
     g === 'gold'
         ? 1
         : GOOD[g].price *
           (specOf(rv).includes(g) ? 0.8 : 1.25) *
-          (GV.S.tech.charter ? 0.9 : 1)
+          (player(o).tech.charter ? 0.9 : 1)
 /** A host of this lord marches on Thornwick. A truce counts as peace. */
 export const hostile = (rv?) =>
-    (rv.out && rv.foe === 0) ||
+    (rv.out && isHuman(rv.foe)) ||
     GV.S.en.some((e?) => e.fac === rv.id && e.mode === 'atk')
-export const known = (rv?) => GV.regs[rv.r].disc
-export const myMarkets = () =>
-    GV.S.b.filter((b?) => b.o === 0 && b.t === 'market')
+/** Lord rv is at war with human o. Alone, any war of a lord on the humans is
+    with that one; with more humans, the lord must march on o (rv.foe). */
+export const hostileTo = (rv?, o?: number) =>
+    hostile(rv) && (GV.S.pl.length === 1 || rv.foe === o)
+/** Player o has found the land of lord rv. */
+export const known = (o: number, rv?) => knows(o, rv.r)
+/** The markets of human o. */
+export const myMarkets = (o: number) =>
+    GV.S.b.filter((b?) => b.o === o && b.t === 'market')
 export const ROUTE_COST = 20
 function newRoute(r?, s?, b?) {
     return { r, s, b, st: 'home', t: 2, c: null, note: '', last: '' }
 }
-export function openRoute(id?) {
-    const S = GV.S,
+export function openRoute(id?, o = soleHuman()) {
+    const P = player(o),
         rv = rivById(id)
-    if (!rv || rv.dead || !known(rv)) {
+    if (!rv || rv.dead || !known(o, rv)) {
         return false
     }
-    if (S.trade.some((r?) => r.r === id)) {
+    if (P.trade.some((r?) => r.r === id)) {
         return false
     }
-    if (S.trade.length >= myMarkets().length) {
+    if (P.trade.length >= myMarkets(P.id).length) {
         nope(
-            myMarkets().length
+            myMarkets(P.id).length
                 ? 'Each market can run one trade route. Build another market for more.'
                 : 'Build a market first. Caravans set out from there.'
         )
@@ -552,13 +589,13 @@ export function openRoute(id?) {
         nope(rv.name + ' is at war with you. No caravan would be safe.')
         return false
     }
-    if (S.res.gold < ROUTE_COST) {
+    if (P.res.gold < ROUTE_COST) {
         nope('A trade route costs ' + ROUTE_COST + ' gold to open.')
         return false
     }
-    S.res.gold -= ROUTE_COST
+    P.res.gold -= ROUTE_COST
     const spec = specOf(rv)
-    S.trade.push(newRoute(id, 'wood', spec[0] || 'gold'))
+    P.trade.push(newRoute(id, 'wood', spec[0] || 'gold'))
     note(
         'A trade route to ' +
             rv.name +
@@ -566,27 +603,27 @@ export function openRoute(id?) {
     )
     return true
 }
-export function closeRoute(id?) {
-    const S = GV.S,
-        r = S.trade.find((q?) => q.r === id)
+export function closeRoute(id?, o = soleHuman()) {
+    const P = player(o),
+        r = P.trade.find((q?) => q.r === id)
     if (!r) {
         return
     }
     if (r.c && r.c.cargo && r.c.cargo.n && r.c.cargo.g === r.s && !r.c.back) {
-        S.res[r.s] += r.c.cargo.n
+        P.res[r.s] += r.c.cargo.n
     }
-    S.trade.splice(S.trade.indexOf(r), 1)
+    P.trade.splice(P.trade.indexOf(r), 1)
 }
-/** About what one caravan of this route would carry out and bring back. */
-export function estimate(rt?) {
+/** About what one caravan of this route of player o would carry out and bring back. */
+export function estimate(o: number, rt?) {
     const rv = rivById(rt.r),
-        have = Math.floor(GV.S.res[rt.s] - (RESERVE[rt.s] || 0)),
-        n = Math.max(0, Math.min(capOf(rt.s), have)),
-        val = n * sellPrice(rv, rt.s),
+        have = Math.floor(resOf(o)[rt.s] - (RESERVE[rt.s] || 0)),
+        n = Math.max(0, Math.min(capOf(o, rt.s), have)),
+        val = n * sellPrice(o, rv, rt.s),
         back =
             rt.b === 'gold'
                 ? Math.floor(val)
-                : Math.floor(val / buyPrice(rv, rt.b))
+                : Math.floor(val / buyPrice(o, rv, rt.b))
     return { n, back }
 }
 /** Buildings a caravan can pass: anything walkable, any lord's. */
@@ -612,9 +649,8 @@ function roadTo(m?, rv?) {
     pts.push(door(k))
     return pts
 }
-function sendCaravan(rt?, rv?) {
-    const S = GV.S,
-        ms = myMarkets()
+function sendCaravan(P: Player, rt?, rv?) {
+    const ms = myMarkets(P.id)
     if (!ms.length) {
         rt.note = 'Needs a market.'
         return false
@@ -626,10 +662,9 @@ function sendCaravan(rt?, rv?) {
     const k = rv.keepB
     const m = ms.sort(
         (a?, c?) =>
-            Math.hypot(a.cx - k.cx, a.cy - k.cy) -
-            Math.hypot(c.cx - k.cx, c.cy - k.cy)
+            hyp(a.cx - k.cx, a.cy - k.cy) - hyp(c.cx - k.cx, c.cy - k.cy)
     )[0]
-    const e = estimate(rt)
+    const e = estimate(P.id, rt)
     if (e.n < 5) {
         rt.note =
             'Waiting for ' +
@@ -644,7 +679,7 @@ function sendCaravan(rt?, rv?) {
         rt.t = 15
         return false
     }
-    S.res[rt.s] -= e.n
+    P.res[rt.s] -= e.n
     const d = door(m)
     rt.c = {
         x: d[0],
@@ -675,7 +710,7 @@ function turnBack(c?) {
     c.pi = 0
     c.back = true
 }
-function caravanTick(rt?, rv?, dt?) {
+function caravanTick(P: Player, rt?, rv?, dt?) {
     const S = GV.S,
         c = rt.c
     if (rt.st === 'trade') {
@@ -714,7 +749,7 @@ function caravanTick(rt?, rv?, dt?) {
                 if (
                     !e.dead &&
                     ((e.fac === 9 && e.mode !== 'wild') || e.mode === 'atk') &&
-                    Math.hypot(e.x - c.x, e.y - c.y) < 1.4
+                    hyp(e.x - c.x, e.y - c.y) < 1.4
                 ) {
                     const who =
                         e.fac === 9
@@ -747,11 +782,11 @@ function caravanTick(rt?, rv?, dt?) {
     }
     if (!c.back) {
         // At the lord's keep: sell, then buy what was asked for.
-        const val = c.cargo ? c.cargo.n * sellPrice(rv, c.cargo.g) : 0
+        const val = c.cargo ? c.cargo.n * sellPrice(P.id, rv, c.cargo.g) : 0
         const n =
             rt.b === 'gold'
                 ? Math.floor(val)
-                : Math.floor(val / buyPrice(rv, rt.b))
+                : Math.floor(val / buyPrice(P.id, rv, rt.b))
         rt.last =
             'Last caravan: ' +
             (c.cargo ? amountText(c.cargo.g, c.cargo.n) : 'nothing') +
@@ -766,18 +801,23 @@ function caravanTick(rt?, rv?, dt?) {
     }
     // Home again.
     if (c.cargo && c.cargo.n) {
-        gain(c.cargo.g, c.cargo.n, c.x, c.y)
+        gain(P.id, c.cargo.g, c.cargo.n, c.x, c.y)
     }
     rt.c = null
     rt.st = 'home'
     rt.t = 8
 }
+/** Each player's trade routes. */
 export function tradeTick(dt?) {
-    const S = GV.S
-    for (const rt of S.trade.slice()) {
+    for (const P of inPlay()) {
+        tradeTickP(P, dt)
+    }
+}
+function tradeTickP(P: Player, dt?) {
+    for (const rt of P.trade.slice()) {
         const rv = rivById(rt.r)
         if (!rv || rv.dead) {
-            S.trade.splice(S.trade.indexOf(rt), 1)
+            P.trade.splice(P.trade.indexOf(rt), 1)
             if (rv) {
                 toast(
                     'The trade route to ' +
@@ -789,70 +829,82 @@ export function tradeTick(dt?) {
             continue
         }
         if (rt.c) {
-            caravanTick(rt, rv, dt)
+            caravanTick(P, rt, rv, dt)
         } else if ((rt.t -= dt) <= 0) {
             rt.t = 5
-            sendCaravan(rt, rv)
+            sendCaravan(P, rt, rv)
         }
     }
 }
 /** Caravans on the road, for drawing. */
 export const caravans = () =>
-    GV.S.trade.filter((r?) => r.c && r.st !== 'trade').map((r?) => r.c)
+    GV.S.pl.flatMap((P) =>
+        P.trade.filter((r?) => r.c && r.st !== 'trade').map((r?) => r.c)
+    )
 
 /* ---------- the regular economy tick ---------- */
 export const HIST_MAX = 180
-export const goodsTotal = () =>
-    GOODS.reduce((n?, g?) => n + Math.floor(GV.S.res[g]), 0)
-export function sample() {
-    const r = GV.S.res
-    GV.S.hist.push([
+export const goodsTotal = (o: number) => {
+    const R = resOf(o)
+    return GOODS.reduce((n?, g?) => n + Math.floor(R[g]), 0)
+}
+export function sample(P: Player) {
+    const r = P.res
+    P.hist.push([
         Math.floor(r.food),
         Math.floor(r.wood),
         Math.floor(r.stone),
         Math.floor(r.gold),
-        goodsTotal(),
-        pop(),
+        goodsTotal(P.id),
+        pop(P.id),
     ])
-    if (GV.S.hist.length > HIST_MAX) {
-        GV.S.hist.splice(0, GV.S.hist.length - HIST_MAX)
+    if (P.hist.length > HIST_MAX) {
+        P.hist.splice(0, P.hist.length - HIST_MAX)
     }
 }
 export function ecoTick(dt?) {
+    for (const P of inPlay()) {
+        ecoTickP(P, dt)
+    }
+    tradeTick(dt)
+}
+function ecoTickP(P: Player, dt?) {
     const S = GV.S,
-        T = S.ecoT
+        T = P.ecoT,
+        R = P.res
     if ((T.need -= dt) <= 0) {
         T.need = 5
-        needsTick()
+        needsTick(P)
     }
     if ((T.cloth -= dt) <= 0) {
         T.cloth = 10
-        S.acc.cloth += S.vill.length / 20
-        const want = Math.floor(S.acc.cloth)
+        P.acc.cloth += villOf(P.id) / 20
+        const want = Math.floor(P.acc.cloth)
         if (want > 0) {
-            const used = Math.min(want, Math.floor(S.res.cloth))
-            S.res.cloth -= used
-            S.acc.cloth -= want
-            S.clothCov = used / want
+            const used = Math.min(want, Math.floor(R.cloth))
+            R.cloth -= used
+            P.acc.cloth -= want
+            P.clothCov = used / want
         } else {
-            S.clothCov = S.res.cloth >= 1 ? 1 : 0
+            P.clothCov = R.cloth >= 1 ? 1 : 0
         }
     }
     if ((T.tools -= dt) <= 0) {
         T.tools = 10
-        if (S.res.tools >= 1) {
-            const n = S.vill.filter((u?) => TOOL_JOB[u.role]).length
-            S.acc.tools += (n / 40) * (S.tech.tools2 ? 0.5 : 1)
-            const k = Math.min(Math.floor(S.acc.tools), Math.floor(S.res.tools))
-            S.res.tools -= k
-            S.acc.tools -= k
+        if (R.tools >= 1) {
+            const n = S.vill.filter(
+                (u?) => u.o === P.id && TOOL_JOB[u.role]
+            ).length
+            P.acc.tools += (n / 40) * (P.tech.tools2 ? 0.5 : 1)
+            const k = Math.min(Math.floor(P.acc.tools), Math.floor(R.tools))
+            R.tools -= k
+            P.acc.tools -= k
         } else {
-            S.acc.tools = 0
+            P.acc.tools = 0
         }
     }
     if ((T.hist -= dt) <= 0) {
         T.hist = 10
-        sample()
+        sample(P)
     }
-    tradeTick(dt)
 }

@@ -3,9 +3,6 @@ import {
     DEF,
     DF,
     FIRST_RAID,
-    HOME,
-    KX,
-    KY,
     LORDS,
     N,
     NN,
@@ -21,12 +18,18 @@ import { rivalPlan, rivalStep } from './lords'
 import { hsh } from './noise'
 import { recomputePaths } from './path'
 import { addSoldier, spawnVillager } from './people'
-import { GV } from './vars'
+import { REALM_NAMES, isHuman, newPlayer, ownKeep, player } from './player'
+import { rnd } from './rng'
+import { GV, GV_SIM } from './vars'
 import { closeUnopened, genWorld, lordCols, worldInit } from './world'
 
 GV.S = undefined
-GV.keep = undefined
-GV.capU = null
+// The owner id of the player who looks at this screen (player.ts, me()).
+GV.me = 0
+// The keep of each human player (player.ts, ownKeep()).
+GV.keeps = {}
+// The living captain of each player (player.ts, captain()).
+GV.caps = {}
 GV.flowDirty = true
 GV.pathsDirty = true
 GV.ownDirty = true
@@ -59,10 +62,10 @@ export const terrain = new Uint8Array(NN),
 export const flow = new Float32Array(NN)
 GV.regs = []
 GV.rivSpots = []
+// Where the humans' keeps stand (world.ts genWorld).
+GV.humanSpots = []
 GV.trees = []
 GV.rocks = []
-GV.myTrees = []
-GV.myRocks = []
 GV.props = []
 GV.parts = []
 export const reduceMotion =
@@ -75,19 +78,28 @@ export const wx = (x?, y?) => OX + (x - y) * 16,
 export const clampN = (v?) => Math.max(0, Math.min(N - 1, Math.round(v)))
 export const tileI = (x?, y?) => clampN(x) + clampN(y) * N
 export const regAt = (x?, y?) => GV.regs[reg[tileI(x, y)]]
-/* Wild tiles that Thornwick holds because one of its buildings stands near
-   them (land.ts, refreshClaims): 1 where claimed. */
+/* Wild tiles that a human holds because one of their buildings stands near
+   them (land.ts, refreshClaims): the owner id + 1 where claimed, 0 where not. */
 export const claim = new Uint8Array(NN)
-export const ownedT = (x?, y?) => {
-    if (!inMap(x, y)) {
-        return false
-    }
+/** The owner of tile x, y: the owner of its region, or the human who claims
+    the wild tile, or -1. The tile must be on the map. */
+export const landOwner = (x: number, y: number) => {
     const i = x + y * N,
         o = GV.regs[reg[i]].owner
-    return o === 0 || (o === -1 && claim[i] === 1)
+    return o === -1 ? claim[i] - 1 : o
 }
+/** Tile x, y is on the map and belongs to owner o. */
+export const ownedT = (o: number, x: number, y: number) =>
+    inMap(x, y) && landOwner(x, y) === o
+/** The viewer can see tile x, y (the fog of war on screen). Only the UI and
+    the render ask this: the simulation asks knows() for a given player. */
 export const seenAt = (x?, y?) => regAt(x, y).disc
-export const mine = (b?) => b.o === 0
+/** Player o has found region id. */
+export const knows = (o: number, id: number) => !!player(o).disc[id]
+/** Player o has found the region of tile x, y. */
+export const knowsAt = (o: number, x?, y?) => knows(o, regAt(x, y).id)
+/** Some human player has found region id. */
+export const anyKnows = (id: number) => GV.S.pl.some((P) => !!P.disc[id])
 export const fcol = (o?) => (o === 9 ? 10 : GV.fcm[o] || o)
 export const season = () => ((GV.S.t / SEASONLEN) | 0) % 4
 export function nightF() {
@@ -102,6 +114,8 @@ export function nightF() {
 }
 export const isNight = () => nightF() > 0.5
 export const rivById = (id?) => GV.S.riv.find((r?) => r.id === id)
+/** A new id for a unit or traveller that a command can name (cmds.ts). */
+export const nextId = () => (GV.S.nid = (GV.S.nid || 0) + 1)
 export function applyTerrain() {
     terrain.set(baseTerr)
     for (const k in GV.S.tmod) {
@@ -152,14 +166,37 @@ export function rebuildProps() {
     }
     rebuildSites()
 }
+/* The trees and rocks on the land of each human (owner id -> [x, y] list).
+   A cache of the simulation: a snapshot must rebuild it (MULTIPLAYER.md). */
+GV.myTrees = {}
+GV.myRocks = {}
+export const treesOf = (o: number) => GV.myTrees[o] || []
+export const rocksOf = (o: number) => GV.myRocks[o] || []
 export function rebuildSites() {
-    GV.myTrees = GV.trees.filter((p?) => ownedT(p[0], p[1]))
-    GV.myRocks = GV.rocks.filter((p?) => ownedT(p[0], p[1]))
+    GV.myTrees = {}
+    GV.myRocks = {}
+    for (const P of GV.S.pl) {
+        GV.myTrees[P.id] = GV.trees.filter((p?) => ownedT(P.id, p[0], p[1]))
+        GV.myRocks[P.id] = GV.rocks.filter((p?) => ownedT(P.id, p[0], p[1]))
+    }
 }
-export function blank() {
+/** A new realm. The seed fixes the land and the simulation's random numbers.
+    ids are the owner ids of the human players (MULTIPLAYER.md). */
+export function blank(seed = (Math.random() * 1e9) | 0, ids: number[] = [0]) {
     const s = {
-        seed: (Math.random() * 1e9) | 0,
-        res: { food: 90, wood: 130, stone: 40, gold: 30 },
+        seed,
+        // The simulation's random number state (rng.ts): rngS is the state,
+        // rngN the number of draws.
+        rngS: seed,
+        rngN: 0,
+        // The number of the last tick (sim.ts).
+        tn: 0,
+        // The human players (player.ts).
+        pl: ids.map((id, k) =>
+            newPlayer(id, undefined, undefined, undefined, REALM_NAMES[k])
+        ),
+        /** The human who won the realm, or -1. */
+        winner: -1,
         b: [],
         vill: [],
         sold: [],
@@ -168,30 +205,12 @@ export function blank() {
         floats: [],
         tmod: {},
         riv: [],
-        conq: {},
-        disc: {},
         loot: {},
-        banners: [],
-        capLvl: 1,
-        capXp: 0,
-        capDown: 0,
-        evCd: 160,
-        ev: null,
-        stance: 'charge',
-        cry: 0,
-        cryCd: 0,
-        burnT: 0,
-        burnCd: 0,
         scoutNote: '',
         mineCd: 8,
         t: 0,
-        wave: 0,
         over: false,
         won: false,
-        growCd: 5,
-        eatCd: 8,
-        tavCd: 10,
-        hungry: 0,
         diff: 2,
         rconq: {},
     }
@@ -200,7 +219,14 @@ export function blank() {
     worldInit(s)
     return s
 }
-export function addB(t?, x?, y?, quiet?, o?) {
+/** Raise building t of owner o at x, y. */
+export function addB(
+    t: string,
+    x: number,
+    y: number,
+    quiet: boolean,
+    o: number
+) {
     const d = DEF[t],
         s = d.size || 1,
         hp = Array.isArray(d.hp) ? d.hp[0] : d.hp
@@ -209,11 +235,11 @@ export function addB(t?, x?, y?, quiet?, o?) {
         x,
         y,
         s,
-        o: o || 0,
+        o,
         lvl: 1,
         hp,
         max: hp,
-        cd: Math.random(),
+        cd: rnd(),
         auto: t !== 'stables' && t !== 'workshop',
         shut: false,
         up: false,
@@ -241,13 +267,13 @@ export function addB(t?, x?, y?, quiet?, o?) {
     }
     // The lords build all the time across a large world: their buildings update
     // the raiders' paths a few seconds later, in one go.
-    if (b.o === 0) {
+    if (isHuman(b.o)) {
         GV.flowDirty = GV.pathsDirty = true
     } else {
         GV.flowLazy = true
     }
     // Your buildings claim the wild land near them (land.ts, refreshClaims).
-    if (t === 'outpost' || b.o === 0) {
+    if (t === 'outpost' || isHuman(b.o)) {
         GV.ownDirty = true
     }
     return b
@@ -312,15 +338,37 @@ export function makeRival(k?, o?) {
         rcd: 0,
     }
 }
-export function newGame() {
-    GV.S = blank()
+export function newGame(seed?: number, ids?: number[], me?: number) {
+    // The simulation state outside GV.S starts as on a new page: a peer that
+    // played alone before must start a shared game like the others.
+    for (const k of [...GV_SIM, 'fogCd']) {
+        GV[k] = 0
+    }
+    GV.flowTick = undefined
+    GV.flowDirty = GV.pathsDirty = GV.ownDirty = true
+    flow.fill(0)
+    GV.S = blank(seed, ids)
+    // The player on this screen: each peer of a shared game has its own. Set
+    // before the land is drawn, so that the fog shown is that player's.
+    GV.me = me ?? GV.S.pl[0].id
     GV.S.diff = GV.nextDiff
     bmap.fill(null)
-    genWorld(GV.S.seed)
+    genWorld(GV.S.seed, GV.S.pl.length)
     applyTerrain()
     GV.parts = []
-    GV.capU = null
-    GV.keep = addB('keep', KX, KY, true, 0)
+    GV.caps = {}
+    GV.keeps = {}
+    // Each human takes a keep spot of genWorld: one human the middle, more a
+    // ring round it (MULTIPLAYER.md, phase 2 step 2).
+    GV.S.pl.forEach((Q?, k?) => {
+        const sp = GV.humanSpots[k]
+        Q.kx = sp.kx
+        Q.ky = sp.ky
+        Q.home = sp.r
+    })
+    for (const Q of GV.S.pl) {
+        GV.keeps[Q.id] = addB('keep', Q.kx, Q.ky, true, Q.id)
+    }
     for (let k = 0; k < GV.rivSpots.length; k++) {
         const rv = makeRival(k)
         GV.S.riv.push(rv)
@@ -334,16 +382,27 @@ export function newGame() {
             }
         }
     }
-    GV.S.disc[HOME] = 1
-    GV.S.disc[GV.S.riv[0].r] = 1
-    GV.S.riv[0].atkIn = FIRST_RAID * DF().first
-    GV.S.riv[0].nextFoe = 0
+    for (const Q of GV.S.pl) {
+        Q.disc[Q.home] = 1
+    }
+    // The first raid: alone, from the nearest lord; on a ring, each human from
+    // the lord on its left, so that all start alike.
+    GV.S.pl.forEach((Q?, k?) => {
+        const rv = GV.S.riv[k]
+        Q.disc[rv.r] = 1
+        rv.atkIn = FIRST_RAID * DF().first
+        rv.nextFoe = Q.id
+    })
     lordCols()
     refreshOwn(true)
-    for (let i = 0; i < 6; i++) {
-        spawnVillager(true)
+    for (const Q of GV.S.pl) {
+        for (let i = 0; i < 6; i++) {
+            spawnVillager(Q.id, true)
+        }
     }
-    addSoldier(GV.keep, KX + 0.5, KY + 2.6, 'captain')
+    for (const Q of GV.S.pl) {
+        addSoldier(ownKeep(Q.id), Q.kx + 0.5, Q.ky + 2.6, 'captain')
+    }
     GV.selected = null
     GV.armed = null
     GV.curSeason = -1

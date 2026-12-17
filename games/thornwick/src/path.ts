@@ -1,8 +1,10 @@
-import { DEF, KX, KY, N, NN } from './config'
+import { DEF, N, NN } from './config'
+import { hyp } from './detmath'
 import { groundTileChanged } from './ground'
 import { computeBailey } from './land'
 import { hsh } from './noise'
-import { bmap, flow, inMap, pathMap, terrain } from './state'
+import { inPlay, isHomeKeep, isHuman, player } from './player'
+import { bmap, flow, inMap, pathMap, rocksOf, terrain, treesOf } from './state'
 import { GV } from './vars'
 
 export const dist = new Float32Array(NN),
@@ -279,48 +281,74 @@ export const terrCost = (i?, b?) => {
                 ? 3
                 : 1
 }
-export const walkCost = (i?) => {
-    const b = bmap[i]
-    if (b && (b.o !== 0 || !DEF[b.t].walk)) {
-        return Infinity
+/* The path costs of each human player o (walkOf, siegeOf, planOf, and
+   engOf in people.ts), and of the lords and raiders against every human
+   (rivWalk, enemyCost). A cost function is made once for each owner and
+   kept, so a unit can compare it (goTo). */
+const costCache = new Map<string, (i: number) => number>()
+export function costFor(kind: string, o: number, make: (o: number) => any) {
+    const k = kind + o
+    let f = costCache.get(k)
+    if (!f) {
+        f = make(o)
+        costCache.set(k, f)
     }
-    return terrCost(i, b)
+    return f
 }
-export const rivBlock = (b?) => b.o !== 0 && (!DEF[b.t].walk || b.t === 'gate')
-export const siegeCost = (i?) => {
-    const b = bmap[i]
-    if (b && rivBlock(b)) {
-        return b.t === 'keep' ? 1 : 3 + b.hp / 12
-    }
-    if (b && b.o === 0 && !DEF[b.t].walk) {
-        return Infinity
-    }
-    return terrCost(i, b)
-}
+/** How the villagers of human o walk: round every building that is not
+    theirs or that cannot be walked on. */
+export const walkOf = (o: number) =>
+    costFor('walk', o, (o) => (i?) => {
+        const b = bmap[i]
+        if (b && (b.o !== o || !DEF[b.t].walk)) {
+            return Infinity
+        }
+        return terrCost(i, b)
+    })
+/** Building b stands in the way of the soldiers of player o. */
+export const rivBlock = (b: any, o: number) =>
+    b.o !== o && (!DEF[b.t].walk || b.t === 'gate')
+/** How the soldiers of human o march: through the buildings of others. */
+export const siegeOf = (o: number) =>
+    costFor('siege', o, (o) => (i?) => {
+        const b = bmap[i]
+        if (b && rivBlock(b, o)) {
+            return b.t === 'keep' ? 1 : 3 + b.hp / 12
+        }
+        if (b && b.o === o && !DEF[b.t].walk) {
+            return Infinity
+        }
+        return terrCost(i, b)
+    })
 export const rivWalk = (i?) => {
     const b = bmap[i]
-    if (b && (b.o === 0 || !DEF[b.t].walk)) {
+    if (b && (isHuman(b.o) || !DEF[b.t].walk)) {
         return Infinity
     }
     return terrCost(i, b)
 }
-export const planCost = (i?) => {
-    const b = bmap[i]
-    if (b && (b.o !== 0 || !DEF[b.t].walk)) {
-        return Infinity
-    }
-    const t = terrain[i]
-    if (t === 3) {
-        return b ? 0.5 : 14
-    }
-    if (t >= 4) {
-        return Infinity
-    }
-    if (pathMap[i]) {
-        return 0.3
-    }
-    return (t === 1 ? 2.6 : t === 2 ? 4 : 1) + hsh(i % N, (i / N) | 0, 93) * 1.3
-}
+/** The cost of a road of human o. */
+export const planOf = (o: number) =>
+    costFor('plan', o, (o) => (i?) => {
+        const b = bmap[i]
+        if (b && (b.o !== o || !DEF[b.t].walk)) {
+            return Infinity
+        }
+        const t = terrain[i]
+        if (t === 3) {
+            return b ? 0.5 : 14
+        }
+        if (t >= 4) {
+            return Infinity
+        }
+        if (pathMap[i]) {
+            return 0.3
+        }
+        return (
+            (t === 1 ? 2.6 : t === 2 ? 4 : 1) +
+            hsh(i % N, (i / N) | 0, 93) * 1.3
+        )
+    })
 export const blocks = (b?) =>
     !DEF[b.t].soft && !(b.t === 'gate' && !b.shut) && !(b.ladder > 0)
 export const enemyCost = (i?) => {
@@ -342,10 +370,10 @@ export const enemyCost = (i?) => {
                     : 3
                 : 0)
     if (b) {
-        if (b.o !== 0) {
+        if (!isHuman(b.o)) {
             return DEF[b.t].walk ? c : 1e6
         }
-        if (b === GV.keep) {
+        if (isHomeKeep(b)) {
             return c
         }
         if (b.t === 'stakes') {
@@ -365,9 +393,27 @@ export function recomputePaths(skipDraw?) {
     GV.pathsDirty = false
     const old = pathMap.slice()
     pathMap.fill(0)
-    const hub = KX + (KY + 2) * N
+    for (const P of inPlay()) {
+        roadsOf(P.id)
+    }
+    for (let i = 0; i < NN; i++) {
+        if (terrain[i] === 1 || terrain[i] === 2 || terrain[i] >= 4) {
+            pathMap[i] = 0
+        }
+    }
+    if (skipDraw || !GV.gcv) {
+        return
+    }
+    drawRoads(old)
+}
+/** The roads of human o: from each building to the keep, and from a lumber
+    camp or quarry to the nearest tree or rock. */
+function roadsOf(o: number) {
+    const P = player(o),
+        cost = planOf(o)
+    const hub = P.kx + (P.ky + 2) * N
     const mark = (s?, t?) => {
-        if (!search([s], t, planCost)) {
+        if (!search([s], t, cost)) {
             return
         }
         for (const i of trace(s, t)) {
@@ -380,17 +426,21 @@ export function recomputePaths(skipDraw?) {
         pathMap[hub] = 1
     }
     for (const b of GV.S.b) {
-        if (b.o !== 0 || !DEF[b.t].path) {
+        if (b.o !== o || !DEF[b.t].path) {
             continue
         }
         mark(frontTile(b), hub)
         const list =
-            b.t === 'lumber' ? GV.myTrees : b.t === 'quarry' ? GV.myRocks : null
+            b.t === 'lumber'
+                ? treesOf(b.o)
+                : b.t === 'quarry'
+                  ? rocksOf(b.o)
+                  : null
         if (list && list.length) {
             let best = null,
                 bd = 1e9
             for (const p of list) {
-                const d = Math.hypot(p[0] - b.x, p[1] - b.y)
+                const d = hyp(p[0] - b.x, p[1] - b.y)
                 if (d < bd) {
                     bd = d
                     best = p
@@ -401,14 +451,8 @@ export function recomputePaths(skipDraw?) {
             }
         }
     }
-    for (let i = 0; i < NN; i++) {
-        if (terrain[i] === 1 || terrain[i] === 2 || terrain[i] >= 4) {
-            pathMap[i] = 0
-        }
-    }
-    if (skipDraw || !GV.gcv) {
-        return
-    }
+}
+function drawRoads(old: Uint8Array) {
     const dirty = new Set<number>()
     for (let i = 0; i < NN; i++) {
         if (old[i] !== pathMap[i]) {
@@ -431,21 +475,53 @@ export function recomputePaths(skipDraw?) {
         groundTileChanged(i % N, (i / N) | 0)
     }
 }
+/** The four tiles of the keep of human o. */
+const keepTiles = (o: number) => {
+    const P = player(o)
+    return [
+        P.kx + P.ky * N,
+        P.kx + 1 + P.ky * N,
+        P.kx + (P.ky + 1) * N,
+        P.kx + 1 + (P.ky + 1) * N,
+    ]
+}
+/** The flow field of each human, when more than one is in play: the hosts of
+    a lord follow the field of the human they attack. */
+export const flowsOf = new Map<number, Float32Array>()
+/*
+ * The raiders' flow field: the cost from every tile to the nearest keep of a
+ * human in play. With more humans, also a field for each of them.
+ */
 export function computeFlow() {
     GV.flowDirty = false
+    const L = inPlay()
+    // The cheapest step of enemyCost is 1.
     search(
-        [
-            KX + KY * N,
-            KX + 1 + KY * N,
-            KX + (KY + 1) * N,
-            KX + 1 + (KY + 1) * N,
-        ],
+        L.flatMap((P) => keepTiles(P.id)),
         -1,
         enemyCost,
         true,
-        // The cheapest step of enemyCost is 1.
         1
     )
     flow.set(dist)
+    flowsOf.clear()
+    if (L.length > 1) {
+        for (const P of L) {
+            search(keepTiles(P.id), -1, enemyCost, true, 1)
+            flowsOf.set(P.id, Float32Array.from(dist))
+        }
+    }
     computeBailey()
+}
+/** The flow field enemy e follows: the field of the human its lord attacks,
+    or the shared field (bandits, and a game with one human). */
+export function flowFor(e: any): Float32Array {
+    if (flowsOf.size) {
+        const rv = e.fac < 9 ? GV.S.riv.find((r?) => r.id === e.fac) : null,
+            f = rv && rv.foe !== null ? flowsOf.get(rv.foe) : null
+        if (f) {
+            return f
+        }
+    }
+    return flow
 }

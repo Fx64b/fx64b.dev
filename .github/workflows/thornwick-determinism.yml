@@ -1,0 +1,161 @@
+name: Thornwick determinism
+
+# Multiplayer lockstep needs the same simulation result in every browser.
+# Page A runs in Chromium, page B in the engine of the matrix; the test
+# compares a hash of the game state every 150 ticks
+# (games/thornwick/perf/determinism.mjs, games/thornwick/MULTIPLAYER.md).
+
+on:
+    pull_request:
+        branches:
+            - 'main'
+        paths:
+            - 'games/thornwick/**'
+            - '.github/workflows/thornwick-determinism.yml'
+    workflow_dispatch:
+
+jobs:
+    determinism:
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+
+        strategy:
+            fail-fast: false
+            matrix:
+                engine: [chromium, firefox, webkit]
+
+        steps:
+            - uses: actions/checkout@v7
+
+            - name: Use Node.js 24.x
+              uses: actions/setup-node@v7
+              with:
+                  node-version: 24.x
+
+            - uses: pnpm/action-setup@v6
+              name: Install pnpm
+
+            - name: Get pnpm store directory
+              shell: bash
+              run: |
+                  echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+
+            - uses: actions/cache@v6
+              name: Setup pnpm cache
+              with:
+                  path: ${{ env.STORE_PATH }}
+                  key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+                  restore-keys: |
+                      ${{ runner.os }}-pnpm-store-
+
+            - name: Install dependencies
+              run: pnpm install
+
+            - name: Install browsers
+              run: pnpm exec playwright install --with-deps chromium ${{ matrix.engine }}
+
+            # The relay of shared games (games/thornwick/relay), for its
+            # tests and the end-to-end run below.
+            - name: Use Go
+              if: matrix.engine == 'chromium'
+              uses: actions/setup-go@v6
+              with:
+                  go-version-file: games/thornwick/relay/go.mod
+                  cache-dependency-path: games/thornwick/relay/go.sum
+
+            - name: Relay tests
+              if: matrix.engine == 'chromium'
+              working-directory: games/thornwick/relay
+              run: |
+                  go vet ./...
+                  go test -race ./...
+                  go build -o "$RUNNER_TEMP/relay" .
+                  PORT=8090 "$RUNNER_TEMP/relay" > "$RUNNER_TEMP/relay.log" 2>&1 &
+
+            - name: Start the game
+              env:
+                  VITE_THORNWICK_RELAY: ws://localhost:8090/ws
+              run: |
+                  pnpm dev:game > dev-game.log 2>&1 &
+                  for i in $(seq 1 60); do
+                    if curl -sf http://localhost:5174/games/thornwick/ > /dev/null; then
+                      exit 0
+                    fi
+                    sleep 1
+                  done
+                  cat dev-game.log
+                  exit 1
+
+            - name: Chromium against ${{ matrix.engine }}
+              run: |
+                  status=0
+                  for seed in 1 12345; do
+                    echo "## seed $seed"
+                    node games/thornwick/perf/determinism.mjs --ticks 18000 --seed "$seed" \
+                      --engine-a chromium --engine-b ${{ matrix.engine }} || status=1
+                  done
+                  exit $status
+
+            # Single-player must play the same while multiplayer is built: the
+            # golden traces were recorded at commit 72e54f9. The run with the
+            # human as owner 10 finds code that still means "owner 0".
+            - name: Same behaviour as the golden traces (human as 0 and as 10)
+              if: matrix.engine == 'chromium'
+              run: |
+                  status=0
+                  G=games/thornwick/perf/golden
+                  for human in 0 10; do
+                    for run in "seed1:--seed 1" "seed12345:--seed 12345" "scenariowarseed7:--scenario war --seed 7"; do
+                      name="${run%%:*}"
+                      echo "## $name, human $human"
+                      node games/thornwick/perf/determinism.mjs --ticks 9000 ${run#*:} \
+                        --human "$human" --golden "$G/$name.json" || status=1
+                    done
+                  done
+                  exit $status
+
+            # Two humans: page B views the game as the second human. What a
+            # player sees must not change the simulation.
+            - name: Same state with two humans (page B as the second)
+              if: matrix.engine == 'chromium'
+              run: |
+                  status=0
+                  for run in "--seed 1" "--scenario war --seed 7" "--scenario pvp --seed 3"; do
+                    echo "## $run, two humans"
+                    node games/thornwick/perf/determinism.mjs --ticks 9000 $run --humans 2 || status=1
+                  done
+                  echo "## --scenario pvp --seed 5, four humans"
+                  node games/thornwick/perf/determinism.mjs --ticks 6000 --scenario pvp --seed 5 --humans 4 || status=1
+                  exit $status
+
+            # Snapshot (snapshot.ts). --snap-fresh: page A (Chromium) saves,
+            # and a new page B in the engine of the matrix loads the save and
+            # must stay in step with A to the end. Without it, page B saves,
+            # plays another realm, and loads its own save. From the save on,
+            # the checkpoints also compare a hash of the whole snapshot.
+            # --pick-events: the players pick event cards, so the acts of a
+            # loaded card run.
+            - name: Same state after a snapshot is loaded
+              run: |
+                  status=0
+                  echo "## --seed 12345, A saves, a new page in ${{ matrix.engine }} loads"
+                  node games/thornwick/perf/determinism.mjs --ticks 7000 --seed 12345 --snap 4000 \
+                    --snap-fresh --pick-events --need-picks --humans 2 \
+                    --engine-a chromium --engine-b ${{ matrix.engine }} || status=1
+                  if [ "${{ matrix.engine }}" = chromium ]; then
+                    echo "## --scenario war --seed 7, late save on a new page"
+                    node games/thornwick/perf/determinism.mjs --ticks 9000 --scenario war --seed 7 \
+                      --snap 7000 --snap-fresh --pick-events || status=1
+                    echo "## --scenario pvp --seed 5, four humans, new page"
+                    node games/thornwick/perf/determinism.mjs --ticks 6000 --scenario pvp --seed 5 --humans 4 \
+                      --snap 4500 --snap-fresh --pick-events --need-picks || status=1
+                    echo "## --scenario war --seed 7, same page after another realm"
+                    node games/thornwick/perf/determinism.mjs --ticks 9000 --scenario war --seed 7 --snap 4000 || status=1
+                  fi
+                  exit $status
+
+            # A shared game through the relay: two pages, one room, the same
+            # hashes after commands, a stall and a reload with rejoin.
+            - name: Shared game through the relay
+              if: matrix.engine == 'chromium'
+              run: node games/thornwick/perf/netplay.mjs

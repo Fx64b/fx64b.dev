@@ -1,14 +1,47 @@
-import { placeErr, tryPlace } from './build'
-import { $, DEF, KX, KY, N, OX, OY, PAINT, cv } from './config'
+import { placeErr } from './build'
+import { issue } from './cmd'
+import { $, DEF, N, OX, OY, PAINT, cv } from './config'
+import { nope } from './helpers'
 import { livingPick } from './livingworld'
 import { UNITS } from './people'
+import { me } from './player'
 import { Z, bParams, cam } from './render'
 import { R, sprite } from './sprites'
-import { bAt, inMap, reg, seenAt, terrain, wx, wy } from './state'
-import { isRow, rowEnd, rowMove, rowStart } from './tools'
+import { bAt, inMap, knowsAt, reg, seenAt, terrain, wx, wy } from './state'
+import {
+    isRow,
+    isTool,
+    packPieces,
+    piecesOf,
+    rowEnd,
+    rowMove,
+    rowStart,
+} from './tools'
 import { hud } from './ui'
 import { GV } from './vars'
 import { fogHides } from './weather'
+
+/** The player on this screen builds t at (x, y): a command (cmd.ts). The
+    result comes back only in a game alone. */
+export function placeHere(t?, x?, y?, loud?) {
+    if (isTool(t)) {
+        return issue('pieces', { x, y, ...packPieces(piecesOf(t)) })
+    }
+    if (t === 'flag') {
+        if (!inMap(x, y) || !knowsAt(GV.me, x, y)) {
+            if (loud) {
+                nope('Your soldiers will not march into the unknown.')
+            }
+            return false
+        }
+        const r = issue('place', { t, x, y, loud, mv: GV.moveBn || 0 })
+        GV.moveBn = 0
+        GV.armed = null
+        GV.hover = null
+        return r
+    }
+    return issue('place', { t, x, y, loud })
+}
 
 /* The middle of the view stays over the open land (with a little of the mist round it). */
 export function clampCam() {
@@ -38,8 +71,11 @@ export function centreCam() {
     const small = GV.W < 720
     GV.K = Math.max(1, Math.round((small ? 1.5 : 2) * GV.DPR))
     const z = Z()
-    cam.x = (small ? GV.W / 2 : (GV.W - 252) / 2) - wx(KX + 0.5, KY + 0.5) * z
-    cam.y = (GV.H + (small ? -70 : 40)) / 2 - wy(KX + 0.5, KY + 0.5) * z
+    cam.x =
+        (small ? GV.W / 2 : (GV.W - 252) / 2) -
+        wx(me().kx + 0.5, me().ky + 0.5) * z
+    cam.y =
+        (GV.H + (small ? -70 : 40)) / 2 - wy(me().kx + 0.5, me().ky + 0.5) * z
 }
 export function setZoom(px?, py?, nk?) {
     nk = Math.max(
@@ -185,7 +221,7 @@ export function pick(clientX?, clientY?) {
             }
         }
     }
-    for (const bn of GV.S.banners) {
+    for (const bn of me().banners) {
         if (!seenAt(bn.x, bn.y)) {
             continue
         }
@@ -311,7 +347,7 @@ cv.addEventListener('pointerdown', (e?) => {
         }
         if (GV.down.paint) {
             GV.hover = tileAt(e.clientX, e.clientY)
-            tryPlace(GV.armed, GV.hover[0], GV.hover[1], true)
+            placeHere(GV.armed, GV.hover[0], GV.hover[1], true)
         }
     } else if (ptrs.size === 2) {
         const [a, b] = [...ptrs.values()]
@@ -365,9 +401,9 @@ cv.addEventListener('pointermove', (e?) => {
                 GV.armed === 'remove'
                     ? bAt(t[0], t[1]) ||
                       (inMap(t[0], t[1]) && terrain[t[0] + t[1] * N])
-                    : !placeErr(GV.armed, t[0], t[1])
+                    : !placeErr(GV.armed, t[0], t[1], GV.me)
             ) {
-                tryPlace(GV.armed, t[0], t[1], false)
+                placeHere(GV.armed, t[0], t[1], false)
             }
         }
     } else if (GV.down.moved || Math.hypot(dx, dy) > 6) {
@@ -407,9 +443,9 @@ export function ptrEnd(e?) {
                 GV.hover = anchor(GV.armed, t)
                 const was = GV.armed,
                     moving = GV.moveBn,
-                    ok = tryPlace(GV.armed, GV.hover[0], GV.hover[1], true)
+                    ok = placeHere(GV.armed, GV.hover[0], GV.hover[1], true)
                 if (ok && was === 'flag' && moving) {
-                    const bn = GV.S.banners.find((b?) => b.id === moving)
+                    const bn = me().banners.find((b?) => b.id === moving)
                     if (bn) {
                         GV.selected = { kind: 'banner', bn }
                     }
@@ -471,7 +507,7 @@ cv.addEventListener('keydown', (e?) => {
         ArrowRight: [1, 0],
     }[e.key]
     if (mv && GV.armed) {
-        GV.hover = GV.hover || [KX + 1, KY + 3]
+        GV.hover = GV.hover || [me().kx + 1, me().ky + 3]
         GV.hover = [
             Math.max(1, Math.min(N - 2, GV.hover[0] + mv[0])),
             Math.max(1, Math.min(N - 2, GV.hover[1] + mv[1])),
@@ -483,7 +519,7 @@ cv.addEventListener('keydown', (e?) => {
         clampCam()
         e.preventDefault()
     } else if ((e.key === 'Enter' || e.key === ' ') && GV.armed && GV.hover) {
-        tryPlace(GV.armed, GV.hover[0], GV.hover[1], true)
+        placeHere(GV.armed, GV.hover[0], GV.hover[1], true)
         e.preventDefault()
     } else if (e.key === '+' || e.key === '=') {
         setZoom(GV.W / 2, GV.H / 2, GV.K + 1)

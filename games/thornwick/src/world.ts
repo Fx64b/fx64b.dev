@@ -9,16 +9,39 @@
  * New lords rise in the newly opened land. Land that has not opened has terrain
  * VOID: it is drawn under a pale mist and nothing can walk into it.
  */
-import { CS, GRID, HOME, KX, KY, LORDS, N, NN, NRIV } from './config'
+import {
+    CS,
+    GRID,
+    HUMAN_COL,
+    LORDS,
+    MIDREG,
+    MIDX,
+    MIDY,
+    N,
+    NN,
+    NRIV,
+} from './config'
+import { hyp } from './detmath'
 import { rivalFortify } from './fortify'
 import { buildVeil, staleGround } from './ground'
 import { compass, note } from './helpers'
-import { endScreen, rivalExpand, rivalPlan, rivalStep } from './lords'
+import { rivalExpand, rivalPlan, rivalStep, winBy } from './lords'
 import { hsh, mulberry, vnoise } from './noise'
 import {
+    inPlay,
+    isHomeKeep,
+    isHomeReg,
+    isHuman,
+    isLord,
+    me,
+    ownKeep,
+} from './player'
+import {
     addB,
+    anyKnows,
     baseTerr,
     kMul,
+    knows,
     makeRival,
     rebuildProps,
     reg,
@@ -91,16 +114,17 @@ export function worldInit(s?) {
 
 /* ---------- the land ---------- */
 /** Make the land of a new world, with the middle open and the first three lords in it. */
-export function genWorld(seed?) {
+export function genWorld(seed?, humans = 1) {
     const r = mulberry(seed),
-        sd = seed % 9973
+        sd = seed % 9973,
+        ring = humans > 1
     GV.regs = []
     for (let gy = 0; gy < GRID; gy++) {
         for (let gx = 0; gx < GRID; gx++) {
             const rg = blankRegion(gx, gy)
-            if (rg.id === HOME) {
-                rg.sx = KX + 0.5
-                rg.sy = KY + 0.5
+            if (rg.id === MIDREG && !ring) {
+                rg.sx = MIDX + 0.5
+                rg.sy = MIDY + 0.5
             } else {
                 rg.sx += (hsh(gx, gy, sd + 101) - 0.5) * 4.5
                 rg.sy += (hsh(gx, gy, sd + 102) - 0.5) * 4.5
@@ -114,7 +138,13 @@ export function genWorld(seed?) {
     const st = r() * Math.PI * 2,
         RAD = [45, 50, 52]
     GV.rivSpots = []
-    for (let k = 0; k < RAD.length; k++) {
+    // The keeps of the humans. One human rules from the middle; more sit on a ring.
+    const homes = ring
+        ? ringSpots(st, humans)
+        : [{ r: MIDREG, kx: MIDX, ky: MIDY }]
+    GV.humanSpots = homes
+    const homeIds = new Set(homes.map((h?) => h.r))
+    for (let k = 0; k < (ring ? 0 : RAD.length); k++) {
         const a = st + (k * Math.PI * 2) / RAD.length + (r() - 0.5) * 0.25
         let dx = Math.cos(a) * RAD[k],
             dy = Math.sin(a) * RAD[k]
@@ -123,18 +153,42 @@ export function genWorld(seed?) {
             dx *= 50 / m
             dy *= 50 / m
         }
-        const kx = Math.round(KX + 0.5 + dx) - 1,
-            ky = Math.round(KY + 0.5 + dy) - 1,
+        const kx = Math.round(MIDX + 0.5 + dx) - 1,
+            ky = Math.round(MIDY + 0.5 + dy) - 1,
             rg = cellAt(Math.floor((kx + 1) / CS), Math.floor((ky + 1) / CS))
         const sp = { r: rg.id, kx, ky }
         markLord(sp)
         GV.rivSpots.push(sp)
     }
+    if (ring) {
+        // A lord between each two neighbours, the same way from both; with two
+        // humans a third lord holds the middle.
+        const n = humans
+        for (let k = 0; k < n; k++) {
+            GV.rivSpots.push(
+                ringSpot(st + ((k + 0.5) * Math.PI * 2) / n, LORD_RING)
+            )
+        }
+        if (n === 2) {
+            GV.rivSpots.push(ringSpot(0, 0))
+        }
+        for (const sp of GV.rivSpots) {
+            markLord(sp)
+        }
+        for (const h of homes) {
+            const rg = GV.regs[h.r]
+            rg.type = 'meadow'
+            rg.poi = null
+            rg.sx = h.kx + 0.5
+            rg.sy = h.ky + 0.5
+            rg.gen = true
+        }
+    }
     for (let y = 0; y < N; y++) {
         const cy = Math.floor(y / CS)
         for (let x = 0; x < N; x++) {
             const cx = Math.floor(x / CS)
-            let best = HOME,
+            let best = MIDREG,
                 bd = 1e9
             for (let j = cy - 1; j <= cy + 1; j++) {
                 for (let i = cx - 1; i <= cx + 1; i++) {
@@ -143,7 +197,7 @@ export function genWorld(seed?) {
                         continue
                     }
                     const d =
-                        Math.hypot(x - rg.sx, y - rg.sy) +
+                        hyp(x - rg.sx, y - rg.sy) +
                         (vnoise(x * 0.22, y * 0.22, sd + rg.id * 17) - 0.5) *
                             4.5
                     if (d < bd) {
@@ -152,8 +206,10 @@ export function genWorld(seed?) {
                     }
                 }
             }
-            if (Math.hypot(x - KX - 0.5, y - KY - 0.5) < 6.3) {
-                best = HOME
+            for (const h of homes) {
+                if (hyp(x - h.kx - 0.5, y - h.ky - 0.5) < 6.3) {
+                    best = h.r
+                }
             }
             reg[x + y * N] = best
         }
@@ -173,7 +229,7 @@ export function genWorld(seed?) {
             }
             if (
                 rg.type === 'lake' &&
-                Math.hypot(x - rg.sx, y - rg.sy) +
+                hyp(x - rg.sx, y - rg.sy) +
                     (vnoise(x * 0.4, y * 0.4, sd + 3) - 0.5) * 3 <
                     3.8
             ) {
@@ -190,7 +246,7 @@ export function genWorld(seed?) {
         const cx = (rg.gx + 0.15 + 0.7 * hsh(rg.gx, rg.gy, sd + 8)) * CS,
             cy = (rg.gy + 0.15 + 0.7 * hsh(rg.gx, rg.gy, sd + 9)) * CS,
             rad = 1.3 + hsh(rg.gx, rg.gy, sd + 10) * 1.2
-        if (Math.hypot(cx - KX, cy - KY) < 9) {
+        if (homes.some((h?) => hyp(cx - h.kx, cy - h.ky) < 9)) {
             continue
         }
         for (let y = Math.max(2, Math.floor(cy - 5)); y < cy + 5; y++) {
@@ -198,7 +254,7 @@ export function genWorld(seed?) {
                 if (
                     x < N - 2 &&
                     y < N - 2 &&
-                    Math.hypot(x - cx, y - cy) +
+                    hyp(x - cx, y - cy) +
                         (vnoise(x * 0.5, y * 0.5, sd + 4 + rg.id) - 0.5) * 1.5 <
                         rad
                 ) {
@@ -208,7 +264,7 @@ export function genWorld(seed?) {
         }
     }
     for (const rg of GV.regs) {
-        if (rg.id === HOME || rg.riv) {
+        if (homeIds.has(rg.id) || rg.riv) {
             continue
         }
         const q = hsh(rg.gx, rg.gy, sd + 11)
@@ -232,17 +288,21 @@ export function genWorld(seed?) {
             placePoi(rg)
         }
     }
-    for (let y = KY - 6; y < KY + 8; y++) {
-        for (let x = KX - 6; x < KX + 8; x++) {
-            if (Math.hypot(x - KX - 0.5, y - KY - 0.5) < 4.7) {
-                baseTerr[x + y * N] = 0
+    for (const h of homes) {
+        for (let y = h.ky - 6; y < h.ky + 8; y++) {
+            for (let x = h.kx - 6; x < h.kx + 8; x++) {
+                if (hyp(x - h.kx - 0.5, y - h.ky - 0.5) < 4.7) {
+                    baseTerr[x + y * N] = 0
+                }
             }
         }
     }
     for (const sp of GV.rivSpots) {
         stampLord(sp)
     }
-    homeWoods(r)
+    for (const h of homes) {
+        homeWoods(r, h)
+    }
     frameEdge()
     computeAdj()
 }
@@ -274,15 +334,17 @@ function placePoi(rg?) {
     }
 }
 /* Make sure the keep has some trees and rocks close by. */
-function homeWoods(r?) {
-    const x0 = KX - 16,
-        x1 = KX + 18
+function homeWoods(r?, h?) {
+    const x0 = h.kx - 16,
+        x1 = h.kx + 18,
+        y0 = h.ky - 16,
+        y1 = h.ky + 18
     const count = (t?) => {
         let n = 0
-        for (let y = x0; y < x1; y++) {
+        for (let y = y0; y < y1; y++) {
             for (let x = x0; x < x1; x++) {
                 const i = x + y * N
-                if (reg[i] === HOME && baseTerr[i] === t) {
+                if (reg[i] === h.r && baseTerr[i] === t) {
                     n++
                 }
             }
@@ -291,16 +353,16 @@ function homeWoods(r?) {
     }
     const blobAt = (t?, rad?) => {
         const a = r() * 6.28,
-            cx = KX + 0.5 + Math.cos(a) * 5.6,
-            cy = KY + 0.5 + Math.sin(a) * 5.6
+            cx = h.kx + 0.5 + Math.cos(a) * 5.6,
+            cy = h.ky + 0.5 + Math.sin(a) * 5.6
         for (let y = Math.floor(cy - rad); y <= cy + rad; y++) {
             for (let x = Math.floor(cx - rad); x <= cx + rad; x++) {
                 const i = x + y * N
                 if (
-                    reg[i] === HOME &&
+                    reg[i] === h.r &&
                     !baseTerr[i] &&
-                    Math.hypot(x - cx, y - cy) < rad &&
-                    Math.hypot(x - KX - 0.5, y - KY - 0.5) >= 4.7
+                    hyp(x - cx, y - cy) < rad &&
+                    hyp(x - h.kx - 0.5, y - h.ky - 0.5) >= 4.7
                 ) {
                     baseTerr[i] = t
                 }
@@ -313,6 +375,25 @@ function homeWoods(r?) {
     for (let k = 0; k < 6 && count(2) < 7; k++) {
         blobAt(2, 1.5)
     }
+}
+/* How far from the middle the humans' keeps and the lords between them stand
+   when more than one human plays. */
+const HUMAN_RING = 50,
+    LORD_RING = 40
+/* A keep spot at angle a and distance d from the middle. */
+function ringSpot(a?, d?) {
+    const kx = Math.round(MIDX + 0.5 + Math.cos(a) * d) - 1,
+        ky = Math.round(MIDY + 0.5 + Math.sin(a) * d) - 1,
+        rg = cellAt(Math.floor((kx + 1) / CS), Math.floor((ky + 1) / CS))
+    return { r: rg.id, kx, ky }
+}
+/* The humans' keeps, the same distance apart round the middle. */
+function ringSpots(st?, n?) {
+    const out = []
+    for (let k = 0; k < n; k++) {
+        out.push(ringSpot(st + (k * Math.PI * 2) / n, HUMAN_RING))
+    }
+    return out
 }
 /* No water or ruins on the outermost ring of tiles. */
 function frameEdge() {
@@ -345,7 +426,7 @@ export function stampLord(sp?) {
             x < Math.min(N, sp.kx + 14);
             x++
         ) {
-            const d = Math.hypot(x - sp.kx - 0.5, y - sp.ky - 0.5)
+            const d = hyp(x - sp.kx - 0.5, y - sp.ky - 0.5)
             if (d < 9) {
                 reg[x + y * N] = sp.r
             }
@@ -497,12 +578,12 @@ export function growAround(rg?, by?) {
     if (!n) {
         return 0
     }
-    const dir = compass(rg.sx - KX, rg.sy - KY)
+    const dir = compass(rg.sx - me().kx, rg.sy - me().ky)
     if (worldFull()) {
         note(
             'The last of the mist lifts. The realm has reached its full size, and the sea lies beyond it.'
         )
-    } else if (by === 0 && GV.S.t > GV.growToast) {
+    } else if (isHuman(by) && GV.S.t > GV.growToast) {
         GV.growToast = GV.S.t + 30
         note(
             'The mist draws back beyond the ' +
@@ -522,6 +603,10 @@ export function lordCols() {
     for (const rv of GV.S.riv) {
         GV.fcm[rv.id] = rv.prof.col
     }
+    // The first human flies colour 0, the others the colours after the lords'.
+    GV.S.pl.forEach((P?, k?) => {
+        GV.fcm[P.id] = k ? HUMAN_COL + k - 1 : 0
+    })
 }
 /* A banner for a new lord: an id never used, or one whose lord fell a while ago. */
 function freeId() {
@@ -541,7 +626,7 @@ function freeId() {
 function lordLand() {
     const S = GV.S,
         keeps = [
-            GV.keep,
+            ...S.pl.map((P) => ownKeep(P.id)),
             ...S.riv.filter((rv?) => !rv.dead).map((rv?) => rv.keepB),
         ].filter((k?) => k && !k.dead)
     let best = null,
@@ -549,10 +634,10 @@ function lordLand() {
     for (const rg of GV.regs) {
         if (
             !rg.gen ||
-            rg.disc ||
+            anyKnows(rg.id) ||
             rg.owner !== -1 ||
             rg.riv ||
-            rg.id === HOME ||
+            isHomeReg(rg.id) ||
             rg.gx < 1 ||
             rg.gy < 1 ||
             rg.gx > GRID - 2 ||
@@ -564,7 +649,12 @@ function lordLand() {
         for (let j = -1; ok && j <= 1; j++) {
             for (let i = -1; ok && i <= 1; i++) {
                 const c = cellAt(rg.gx + i, rg.gy + j)
-                if (c.owner !== -1 || c.disc || c.riv || c.id === HOME) {
+                if (
+                    c.owner !== -1 ||
+                    anyKnows(c.id) ||
+                    c.riv ||
+                    isHomeReg(c.id)
+                ) {
                     ok = false
                 }
             }
@@ -576,8 +666,8 @@ function lordLand() {
             cy = (rg.gy + 0.5) * CS
         let dmin = 1e9
         for (const k of keeps) {
-            const d = Math.hypot(k.cx - cx, k.cy - cy)
-            if (k === GV.keep ? d < 60 : d < 48) {
+            const d = hyp(k.cx - cx, k.cy - cy)
+            if (isHomeKeep(k) ? d < 60 : d < 48) {
                 ok = false
                 break
             }
@@ -689,7 +779,7 @@ export function newLord() {
     landChanged(kx - 14, ky - 14, kx + 16, ky + 16)
     note(
         'Rumours come of a new lord raising a keep far to the ' +
-            compass(kx - KX, ky - KY) +
+            compass(kx - me().kx, ky - me().ky) +
             '.'
     )
     return rv
@@ -697,7 +787,7 @@ export function newLord() {
 /** The first words about a new lord, once their land is found. */
 export const lordNews = (rv?) =>
     'A new lord rules the land to the ' +
-    compass(rv.kx - KX, rv.ky - KY) +
+    compass(rv.kx - me().kx, rv.ky - me().ky) +
     ': ' +
     rv.name +
     '. ' +
@@ -713,16 +803,16 @@ export function worldTick(dt?) {
     S.gcd -= 1
     S.nlCd -= 1
     if (!worldFull()) {
-        // Land Thornwick has found at the edge opens what lies beyond at once.
+        // Land a player has found at the edge opens what lies beyond at once.
         for (const rg of GV.regs) {
-            if (rg.gen && rg.disc && atEdge(rg)) {
-                growAround(rg, 0)
+            if (rg.gen && anyKnows(rg.id) && atEdge(rg)) {
+                growAround(rg, GV.S.pl.find((P) => knows(P.id, rg.id)).id)
             }
         }
         // The lords push the edge back too, but more slowly.
         if (S.gcd <= 0) {
             const edge = GV.regs.filter(
-                (rg?) => rg.gen && rg.owner > 0 && rg.owner < 9 && atEdge(rg)
+                (rg?) => rg.gen && isLord(rg.owner) && atEdge(rg)
             )
             if (edge.length) {
                 const rg = edge[(hsh(S.wo.length, 7, S.seed) * edge.length) | 0]
@@ -738,9 +828,9 @@ export function worldTick(dt?) {
         !S.won &&
         S.riv.length &&
         S.riv.every((rv?) => rv.dead) &&
+        inPlay().length === 1 &&
         worldDone()
     ) {
-        S.won = true
-        endScreen(true)
+        winBy(inPlay()[0].id, 'realm')
     }
 }

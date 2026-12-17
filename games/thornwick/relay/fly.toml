@@ -1,0 +1,41 @@
+# Fly.io config of the Thornwick relay (games/thornwick/relay).
+#
+# The rooms live in the memory of one machine: run exactly one machine
+# (deploy with --ha=false). The machine stops when no one is connected and
+# starts again on the next connection, so it costs nothing while no one plays.
+
+app = "thornwick-relay"
+primary_region = "fra"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8080"
+  # Browser pages that may connect (host patterns, comma separated): the
+  # site, the Vercel previews of this project and the local dev server.
+  ALLOWED_ORIGINS = "fx64b.dev,www.fx64b.dev,fx64b-dev-*-f-x64b.vercel.app,localhost:5174"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ["app"]
+
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 800
+    hard_limit = 1000
+
+  [[http_service.checks]]
+    grace_period = "5s"
+    interval = "30s"
+    method = "GET"
+    timeout = "5s"
+    path = "/healthz"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

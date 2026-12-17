@@ -6,6 +6,7 @@
  */
 import { DEF } from './config'
 import { afford, nope, pay, puff, toast } from './helpers'
+import { inPlay, soleHuman } from './player'
 import { GV } from './vars'
 
 export const STAGES = [
@@ -35,20 +36,26 @@ export const STAGES = [
     },
 ]
 
-export const cathedral = () =>
-    GV.S.b.find((b) => b.o === 0 && b.t === 'cathedral' && !b.dead) || null
-/** Stages done so far (0 to 4) of your cathedral, or -1 when there is none. */
-export const gwStage = () => {
-    const c = cathedral()
+/** The cathedral of human o, or null. */
+export const cathedral = (o: number) =>
+    GV.S.b.find((b) => b.o === o && b.t === 'cathedral' && !b.dead) || null
+/** Stages done so far (0 to 4) of the cathedral of o, or -1 when there is none. */
+export const gwStage = (o: number) => {
+    const c = cathedral(o)
     return c ? c.stage || 0 : -1
 }
 /** From the roof on, the cathedral serves every home as a chapel. */
-export const gwChapel = () => gwStage() >= 2
+export const gwChapel = (o: number) => gwStage(o) >= 2
 
 const pct = (f: number) => Math.round(f * 100) + '%'
 
 export function gwTick(dt: number) {
-    const c = cathedral()
+    // A finished cathedral wins the game for its owner (winBy in lords.ts).
+    for (const P of inPlay()) {
+        gwTickC(cathedral(P.id), dt)
+    }
+}
+function gwTickC(c: any, dt: number) {
     if (!c || !c.work) {
         return
     }
@@ -62,26 +69,32 @@ export function gwTick(dt: number) {
     c.prog = 0
     c.drop = 1
     puff(c.cx, c.cy, 18, '#e0b23a')
-    toast(S.done, { tone: 'good' })
+    if (c.o === GV.me) {
+        toast(S.done, { tone: 'good' })
+    }
     GV.chron?.(
-        'The ' + S.name.toLowerCase() + ' of the cathedral were finished.'
+        'The ' + S.name.toLowerCase() + ' of the cathedral were finished.',
+        c.o
     )
     if (c.stage >= STAGES.length) {
-        GV.endScreen?.('wonder')
+        GV.winBy?.(c.o, 'wonder')
     }
 }
 
-function startStage(c: any) {
+function startStage(c: any, o = soleHuman()) {
     const k = c.stage || 0,
         S = STAGES[k]
     if (!S || c.work) {
         return
     }
-    if (!afford(S.cost)) {
+    if (c.o !== o) {
+        return
+    }
+    if (!afford(o, S.cost)) {
         nope('Not enough stores for the ' + S.name.toLowerCase() + '.')
         return
     }
-    pay(S.cost)
+    pay(o, S.cost)
     c.work = true
     c.prog = 0
     // A rising cathedral makes the lords uneasy: they march sooner.
@@ -99,7 +112,7 @@ function startStage(c: any) {
 
 /* The part of the inspect panel that belongs to the cathedral. */
 export function gwInspect(b: any, costHTML: (c: any) => string) {
-    if (b.t !== 'cathedral' || b.o !== 0) {
+    if (b.t !== 'cathedral' || b.o !== GV.me) {
         return ''
     }
     const k = b.stage || 0
@@ -138,7 +151,7 @@ export function gwInspect(b: any, costHTML: (c: any) => string) {
     } else {
         h +=
             '<div class="row"><button class="btn primary" data-act="gw"' +
-            (afford(S.cost) ? '' : ' disabled') +
+            (afford(GV.me, S.cost) ? '' : ' disabled') +
             '>Build the ' +
             S.name.toLowerCase() +
             '</button><span class="costs">' +
@@ -155,19 +168,19 @@ export function gwInspect(b: any, costHTML: (c: any) => string) {
         ' Finish all four stages and the realm is yours. If raiders bring it down, the work is lost.</p>'
     return h
 }
-export function gwAct(act: string, b: any) {
+export function gwAct(act: string, b: any, o = soleHuman()) {
     if (act !== 'gw' || !b || b.t !== 'cathedral') {
         return false
     }
-    startStage(b)
+    startStage(b, o)
     return true
 }
-/* Only one cathedral can rise in a realm. */
-export function gwPlaceErr(t: string) {
+/* Only one cathedral can rise in a realm: player o may have one. */
+export function gwPlaceErr(t: string, o: number) {
     if (
         DEF[t] &&
         DEF[t].unique &&
-        GV.S.b.some((b) => b.o === 0 && b.t === t && !b.dead)
+        GV.S.b.some((b) => b.o === o && b.t === t && !b.dead)
     ) {
         return 'Only one ' + DEF[t].name.toLowerCase() + ' can rise in a realm.'
     }

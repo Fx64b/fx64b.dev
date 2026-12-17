@@ -1,6 +1,9 @@
 import { logMsg } from './alerts'
 import { eachNear } from './combat'
 import { $, DEF, KEEP_CAP, N } from './config'
+import { hyp } from './detmath'
+import { evO, ownKeep, resOf } from './player'
+import { rnd } from './rng'
 import {
     bmap,
     clampN,
@@ -15,22 +18,20 @@ import { GV } from './vars'
 
 export const near = (b?, t?, rad?) =>
     GV.S.b.some(
-        (o?) =>
-            o.t === t &&
-            o.o === b.o &&
-            Math.hypot(o.cx - b.cx, o.cy - b.cy) <= rad
+        (o?) => o.t === t && o.o === b.o && hyp(o.cx - b.cx, o.cy - b.cy) <= rad
     )
-export const cap = () =>
-    KEEP_CAP[GV.keep.lvl - 1] +
+/** The places for people in the village of human o. */
+export const cap = (o: number) =>
+    KEEP_CAP[ownKeep(o).lvl - 1] +
     3 *
         GV.regs.reduce(
-            (n?, rg?) => n + (rg.owner === 0 && rg.poi === 'hamlet' ? 1 : 0),
+            (n?, rg?) => n + (rg.owner === o && rg.poi === 'hamlet' ? 1 : 0),
             0
         ) +
     GV.S.b.reduce(
         (n?, b?) =>
             n +
-            (b.o !== 0
+            (b.o !== o
                 ? 0
                 : b.t === 'house'
                   ? 4 + (near(b, 'well', 3.2) ? 2 : 0)
@@ -39,17 +40,52 @@ export const cap = () =>
                     : 0),
         0
     )
-export const pop = () => GV.S.vill.length + GV.S.sold.length
+/** The villagers of human o. */
+export const villOf = (o: number) => {
+    let n = 0
+    for (const u of GV.S.vill) {
+        if (u.o === o) {
+            n++
+        }
+    }
+    return n
+}
+/** The last villager of human o leaves. */
+export function dropVillager(o: number) {
+    for (let i = GV.S.vill.length - 1; i >= 0; i--) {
+        if (GV.S.vill[i].o === o) {
+            GV.S.vill.splice(i, 1)
+            return
+        }
+    }
+}
+/** The soldiers of human o. */
+export const soldOf = (o: number) => {
+    let n = 0
+    for (const s of GV.S.sold) {
+        if (s.o === o) {
+            n++
+        }
+    }
+    return n
+}
+/** The people of human o: villagers and soldiers. */
+export const pop = (o: number) => villOf(o) + soldOf(o)
 export const garr = (b?) =>
     GV.S.sold.reduce(
         (n?, s?) => n + (s.home === b && s.kind !== 'captain' ? 1 : 0),
         0
     )
-export const afford = (cost?) =>
-    Object.entries<any>(cost).every(([r, n]) => GV.S.res[r] >= n)
-export const pay = (cost?) => {
+/** True when the player `o` has the stores for this cost. */
+export const afford = (o: number, cost: Record<string, number>) => {
+    const R = resOf(o)
+    return Object.entries<any>(cost).every(([r, n]) => R[r] >= n)
+}
+/** The player `o` pays this cost from the stores. */
+export const pay = (o: number, cost: Record<string, number>) => {
+    const R = resOf(o)
     for (const [r, n] of Object.entries<any>(cost)) {
-        GV.S.res[r] -= n
+        R[r] -= n
     }
 }
 export const isWater = (x?, y?) => inMap(x, y) && terrain[x + y * N] === 3
@@ -64,8 +100,9 @@ export const adjWater = (x?, y?) =>
     isWater(x, y + 1) ||
     isWater(x, y - 1)
 export const flam = (b?) => DEF[b.t].flam && !(b.t === 'keep' && b.lvl > 1)
-export function gain(res?, amt?, x?, y?) {
-    GV.S.res[res] += amt
+/** The player `o` gains `amt` of a good, made or brought at x, y. */
+export function gain(o: number, res: string, amt: number, x?, y?) {
+    resOf(o)[res] += amt
     if (seenAt(x, y)) {
         GV.S.floats.push({ x, y, t: 0, txt: '+' + amt, res })
     }
@@ -77,7 +114,7 @@ export function nearest(list?, x?, y?, maxD?) {
         if (o.dead) {
             continue
         }
-        const d = Math.hypot(o.x - x, o.y - y)
+        const d = hyp(o.x - x, o.y - y)
         if (d < bd) {
             bd = d
             best = o
@@ -103,8 +140,8 @@ export function nearestSold(x?, y?, maxD?, incWall?) {
 }
 export function freeNear(cx?, cy?, rad?) {
     for (let i = 0; i < 14; i++) {
-        const x = Math.round(cx + (Math.random() * 2 - 1) * rad),
-            y = Math.round(cy + (Math.random() * 2 - 1) * rad)
+        const x = Math.round(cx + (rnd() * 2 - 1) * rad),
+            y = Math.round(cy + (rnd() * 2 - 1) * rad)
         if (inMap(x, y) && !bmap[x + y * N] && !terrain[x + y * N]) {
             return [x, y]
         }
@@ -155,6 +192,10 @@ export const MSG_GOOD =
 const tone = (msg?, t?) =>
     t || (MSG_WARN.test(msg) ? 'warn' : MSG_GOOD.test(msg) ? 'good' : '')
 export function note(msg?, t?) {
+    // A command of another player runs here too, without its messages (cmd.ts).
+    if (GV.mute) {
+        return
+    }
     logMsg(msg, tone(msg, t))
 }
 export function msgTimer(el?: any, ms?) {
@@ -229,7 +270,21 @@ function msgBox() {
     }
     return box
 }
+/** A message of an event or tale: only its own player sees it. */
+export function tell(msg?, opts?) {
+    if (evO() === GV.me) {
+        toast(msg, opts)
+    }
+}
+export function tellNote(msg?, t?) {
+    if (evO() === GV.me) {
+        note(msg, t)
+    }
+}
 export function toast(msg?, opts?) {
+    if (GV.mute) {
+        return
+    }
     opts = opts || {}
     const cls = tone(msg, opts.tone)
     logMsg(opts.log || msg, cls)

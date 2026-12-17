@@ -1,6 +1,15 @@
 import { MOP_R, bannerFlow, bannerOf, slotOf } from './army'
-import { ARMOURED, flankMul, fleeStep, shieldCover, shock } from './combat'
-import { DEF, KX, KY, N, ORDER, TIERS, WALLISH } from './config'
+import {
+    ARMOURED,
+    flankMul,
+    fleeStep,
+    foesOf,
+    pvp,
+    shieldCover,
+    shock,
+} from './combat'
+import { DEF, N, ORDER, TIERS, WALLISH } from './config'
+import { hyp } from './detmath'
 import {
     craftUpdate,
     farmYield,
@@ -27,45 +36,66 @@ import {
 } from './helpers'
 import { damageB, hitEnemy } from './lords'
 import {
+    costFor,
     door,
     frontTile,
     rivBlock,
     search,
-    siegeCost,
+    siegeOf,
     terrCost,
     trace,
-    walkCost,
+    walkOf,
 } from './path'
+import {
+    captain,
+    inPlay,
+    me,
+    ownKeep,
+    player,
+    resOf,
+    soleHuman,
+} from './player'
+import { rnd } from './rng'
 import {
     bAt,
     bmap,
     clampN,
+    knows,
     ownedT,
     pathMap,
     regAt,
     rivById,
+    rocksOf,
     season,
     terrain,
     tileI,
+    treesOf,
 } from './state'
 import { GV } from './vars'
 import { moveMul, rangeMul } from './weather'
 import { hunterUpdate } from './wildlife'
 
-export function spawnVillager(nearKeep?) {
-    const [x, y] = freeNear(KX + 0.5, KY + 2.5, nearKeep ? 2.5 : 5.5)
+/** A new villager of human o, near their keep. */
+export function spawnVillager(o: number, nearKeep: boolean) {
+    const [x, y] = freeNear(
+        player(o).kx + 0.5,
+        player(o).ky + 2.5,
+        nearKeep ? 2.5 : 5.5
+    )
     GV.S.vill.push({
         x,
         y,
-        v: (Math.random() * 5) | 0,
+        // The owner: the human whose village this is.
+        o,
+        v: (rnd() * 5) | 0,
         role: 'idle',
         job: null,
         state: 'start',
-        timer: Math.random() * 2,
+        timer: rnd() * 2,
         path: null,
         pi: 0,
         carry: null,
-        walk: Math.random() * 5,
+        walk: rnd() * 5,
         moving: false,
         face: 1,
     })
@@ -188,25 +218,32 @@ export const costText = (cost?) =>
     Object.entries<any>(cost)
         .map(([r, n]) => amountText(r, n))
         .join(' and ')
-GV.blessMul = 1
+/* The damage factor of each human's standing stones (land.ts refreshOwn sets
+   it): owner id -> factor. A cache of the simulation, like treesOf() in state.ts. */
+GV.bless = {}
+export const blessOf = (o: number) => GV.bless[o] || 1
 export function addSoldier(home?, x?, y?, kind?) {
     kind = kind || (DEF[home.t].units || ['sword'])[0]
     const U = UNITS[kind],
         max =
             kind === 'captain'
-                ? 120 + 30 * GV.S.capLvl
-                : Math.round(U.hp * (GV.S.boon === 'warriors' ? 1.2 : 1))
+                ? 120 + 30 * player(home.o).capLvl
+                : Math.round(
+                      U.hp * (player(home.o).boon === 'warriors' ? 1.2 : 1)
+                  )
     const s = {
         x,
         y,
         home,
+        // The owner: the player whose building trained this soldier.
+        o: home.o,
         kind,
         side: 0,
         hp: max,
         max,
         cd: 0,
         rep: 0,
-        think: Math.random() * 0.4,
+        think: rnd() * 0.4,
         postCd: 0,
         timer: 1,
         path: null,
@@ -225,39 +262,37 @@ export function addSoldier(home?, x?, y?, kind?) {
         sq: 0,
         mor: 100,
         rout: 0,
-        mt: Math.random() * 0.5,
+        mt: rnd() * 0.5,
         hi: 0,
         lastA: null,
         lastAT: 0,
         slot: undefined,
-        v: (Math.random() * 5) | 0,
+        v: (rnd() * 5) | 0,
     }
     GV.S.sold.push(s)
     if (kind === 'captain') {
-        GV.capU = s
+        GV.caps[s.o] = s
     }
     return s
 }
-export const smithBonus = () =>
+/** Extra damage from the blacksmiths of human o (up to 2 smiths count). */
+export const smithBonus = (o: number) =>
     Math.min(
         2,
-        GV.S.b.reduce((n?, b?) => n + (b.t === 'smith' && b.o === 0 ? 1 : 0), 0)
+        GV.S.b.reduce((n?, b?) => n + (b.t === 'smith' && b.o === o ? 1 : 0), 0)
     ) * 2
 export function sDmg(s?, tgt?) {
     const U = UNITS[s.kind]
-    let d = s.kind === 'captain' ? 12 + 3 * GV.S.capLvl : U.dmg
+    const P = player(s.o),
+        cap = captain(s.o)
+    let d = s.kind === 'captain' ? 12 + 3 * P.capLvl : U.dmg
     if (!U.siege) {
-        d += smithBonus()
+        d += smithBonus(s.o)
     }
-    if (
-        s !== GV.capU &&
-        GV.capU &&
-        !GV.capU.dead &&
-        Math.hypot(GV.capU.x - s.x, GV.capU.y - s.y) < 4.5
-    ) {
+    if (s !== cap && cap && !cap.dead && hyp(cap.x - s.x, cap.y - s.y) < 4.5) {
         d *= 1.2
     }
-    if (GV.S.cry > 0) {
+    if (P.cry > 0) {
         d *= 1.5
     }
     if (U.big && tgt && BIG[tgt.type]) {
@@ -267,10 +302,10 @@ export function sDmg(s?, tgt?) {
     if (tgt && ARMOURED[tgt.type] && U.ranged && !U.siege) {
         d *= U.pierce ? 1.6 : 0.7
     }
-    return d * GV.blessMul
+    return d * blessOf(s.o)
 }
 export const sSpeed = (s?, f?) =>
-    UNITS[s.kind].sp * (f || 1) * (GV.S.cry > 0 ? 1.3 : 1)
+    UNITS[s.kind].sp * (f || 1) * (player(s.o).cry > 0 ? 1.3 : 1)
 export function setJob(u?, b?) {
     u.job = b
     u.role = b ? DEF[b.t].role : 'idle'
@@ -284,15 +319,21 @@ export function assignJobs() {
         b.w = 0
     }
     for (const u of GV.S.vill) {
-        if (u.job && (u.job.dead || u.job.o !== 0 || u.job.off)) {
+        if (u.job && (u.job.dead || u.job.o !== u.o || u.job.off)) {
             setJob(u, null)
         }
         if (u.job) {
             u.job.w++
         }
     }
-    const works = GV.S.b.filter((b?) => b.o === 0 && DEF[b.t].role && !b.off)
-    const idle = GV.S.vill.filter((u?) => !u.job)
+    for (const P of inPlay()) {
+        jobsFor(P.id)
+    }
+}
+/** Give the idle villagers of human o work in o's buildings. */
+function jobsFor(o: number) {
+    const works = GV.S.b.filter((b?) => b.o === o && DEF[b.t].role && !b.off)
+    const idle = GV.S.vill.filter((u?) => !u.job && u.o === o)
     // The basic jobs (up to the market) are filled first, then the workshops.
     const core = ORDER.indexOf('market') + 1
     for (const group of [ORDER.slice(0, core), ORDER.slice(core)]) {
@@ -340,12 +381,12 @@ function flowLead(u?, s?, tx?, ty?) {
     const bn = bannerOf(u)
     if (
         !bn ||
-        Math.hypot(tx - bn.x, ty - bn.y) > 10 ||
-        Math.hypot(tx - u.x, ty - u.y) < LEAD_NEAR + 4
+        hyp(tx - bn.x, ty - bn.y) > 10 ||
+        hyp(tx - u.x, ty - u.y) < LEAD_NEAR + 4
     ) {
         return null
     }
-    const f = bannerFlow(u.sq)
+    const f = bannerFlow(u.o, u.sq)
     if (!f || !(f.d[s] < Infinity)) {
         return null
     }
@@ -355,7 +396,7 @@ function flowLead(u?, s?, tx?, ty?) {
     for (let k = 0; k < 600; k++) {
         const x = c % N,
             y = (c / N) | 0
-        if (Math.hypot(x - tx, y - ty) <= LEAD_NEAR) {
+        if (hyp(x - tx, y - ty) <= LEAD_NEAR) {
             break
         }
         let best = c
@@ -385,7 +426,7 @@ const LINE_MAX = 8
 function lineClear(u?, s?, t?, px?, py?, cost?) {
     const dx = px - u.x,
         dy = py - u.y,
-        d = Math.hypot(dx, dy)
+        d = hyp(dx, dy)
     if (d > LINE_MAX) {
         return false
     }
@@ -407,7 +448,7 @@ function lineClear(u?, s?, t?, px?, py?, cost?) {
 export function goTo(u?, tx?, ty?, px?, py?, cost?) {
     const s = tileI(u.x, u.y),
         t = tx + ty * N
-    cost = cost || walkCost
+    cost = cost || walkOf(u.o ?? soleHuman())
     let pts = []
     if (s !== t && u.side !== undefined && lineClear(u, s, t, px, py, cost)) {
         u.path = [[px, py]]
@@ -416,7 +457,7 @@ export function goTo(u?, tx?, ty?, px?, py?, cost?) {
     }
     // A soldier far from a target near its banner walks the banner's flow field
     // most of the way, and searches only the last stretch.
-    const lead = cost === siegeCost && u.sq ? flowLead(u, s, tx, ty) : null,
+    const lead = u.sq && cost === siegeOf(u.o) ? flowLead(u, s, tx, ty) : null,
         s2 = lead && lead.length ? lead[lead.length - 1] : s
     // Every cost here is at least 0.55 a tile, so A* keeps the cheapest path.
     if (s2 !== t && search([s2], t, cost, false, 0.55)) {
@@ -471,7 +512,7 @@ export function follow(u?, dt?, sp?) {
     const p = u.path[u.pi],
         dx = p[0] - u.x,
         dy = p[1] - u.y,
-        d = Math.hypot(dx, dy),
+        d = hyp(dx, dy),
         st = sp * dt
     u.walk += dt
     u.moving = true
@@ -494,10 +535,10 @@ export function pickSite(b?, list?) {
         return null
     }
     const nearL = list
-        .map((p?) => [Math.hypot(p[0] - b.x, p[1] - b.y), p])
+        .map((p?) => [hyp(p[0] - b.x, p[1] - b.y), p])
         .sort((a?, c?) => a[0] - c[0])
         .slice(0, 3)
-    return nearL[(Math.random() * nearL.length) | 0][1]
+    return nearL[(rnd() * nearL.length) | 0][1]
 }
 export function vUpdate(u?, dt?) {
     if (u.path) {
@@ -517,14 +558,14 @@ export function vUpdate(u?, dt?) {
     if (!b) {
         u.timer -= dt
         if (u.timer <= 0) {
-            u.timer = 2 + Math.random() * 5
-            const t = freeNear(KX + 0.5, KY + 3, 3.5)
+            u.timer = 2 + rnd() * 5
+            const t = freeNear(player(u.o).kx + 0.5, player(u.o).ky + 3, 3.5)
             goTo(
                 u,
                 t[0],
                 t[1],
-                t[0] + (Math.random() - 0.5) * 0.5,
-                t[1] + (Math.random() - 0.5) * 0.5
+                t[0] + (rnd() - 0.5) * 0.5,
+                t[1] + (rnd() - 0.5) * 0.5
             )
         }
         return
@@ -533,12 +574,7 @@ export function vUpdate(u?, dt?) {
         const farm = u.role === 'farmer',
             se = season()
         const spot = () =>
-            farm
-                ? [
-                      b.x + 0.1 + Math.random() * 1.3,
-                      b.y + 0.5 + Math.random() * 1,
-                  ]
-                : door(b)
+            farm ? [b.x + 0.1 + rnd() * 1.3, b.y + 0.5 + rnd() * 1] : door(b)
         if (u.state === 'start') {
             u.state = 'work'
             u.timer = farm ? 6 : 5
@@ -546,7 +582,7 @@ export function vUpdate(u?, dt?) {
             goTo(u, Math.round(s[0]), Math.round(s[1]), s[0], s[1])
             return
         }
-        const idle = farm && se === 3 && !GV.S.tech.plough
+        const idle = farm && se === 3 && !player(b.o).tech.plough
         u.timer -= dt * (idle ? 1 : workMul(u))
         if (!idle) {
             u.walk += dt
@@ -556,14 +592,14 @@ export function vUpdate(u?, dt?) {
                 u.timer = 6
                 const f = farmYield(b, se, near(b, 'mill', 4.5))
                 if (f > 0) {
-                    gain('food', f, b.cx, b.cy)
+                    gain(u.o, 'food', f, b.cx, b.cy)
                 }
                 const s = spot()
                 u.path = [s]
                 u.pi = 0
             } else {
                 u.timer = 5
-                gain('food', se === 3 ? 2 : 4, b.x, b.y)
+                gain(u.o, 'food', se === 3 ? 2 : 4, b.x, b.y)
             }
         }
         return
@@ -572,11 +608,11 @@ export function vUpdate(u?, dt?) {
     switch (u.state) {
         case 'start':
             if (merchant) {
-                goToB(u, GV.keep)
+                goToB(u, ownKeep(u.o))
             } else {
                 const s = pickSite(
                     b,
-                    u.role === 'woodcutter' ? GV.myTrees : GV.myRocks
+                    u.role === 'woodcutter' ? treesOf(u.o) : rocksOf(u.o)
                 )
                 if (!s) {
                     u.timer = 3
@@ -584,13 +620,7 @@ export function vUpdate(u?, dt?) {
                     break
                 }
                 u.site = s
-                goTo(
-                    u,
-                    s[0],
-                    s[1],
-                    s[0] + (Math.random() - 0.5) * 0.5,
-                    s[1] + 0.35
-                )
+                goTo(u, s[0], s[1], s[0] + (rnd() - 0.5) * 0.5, s[1] + 0.35)
             }
             u.state = 'toSite'
             break
@@ -614,7 +644,8 @@ export function vUpdate(u?, dt?) {
                       ? 'stone'
                       : 'wood'
                 if (!merchant && u.site) {
-                    u.carryN = u.role === 'mason' ? (GV.S.tech.deep ? 6 : 5) : 6
+                    u.carryN =
+                        u.role === 'mason' ? (player(u.o).tech.deep ? 6 : 5) : 6
                     // The tree or rock may be gone already; then come home with what is left.
                     u.carryN = Math.min(
                         u.carryN,
@@ -633,22 +664,24 @@ export function vUpdate(u?, dt?) {
         case 'toHome':
             if (merchant) {
                 const lim = { food: 80, wood: 40, stone: 40 }
+                const R = resOf(u.o)
                 const spare = ['food', 'wood', 'stone']
-                    .filter((r?) => GV.S.res[r] > lim[r])
-                    .sort((a?, c?) => GV.S.res[c] - GV.S.res[a])
+                    .filter((r?) => R[r] > lim[r])
+                    .sort((a?, c?) => R[c] - R[a])
                 let g = 2
                 if (spare.length) {
-                    GV.S.res[spare[0]] -= 3
+                    R[spare[0]] -= 3
                     g = 6
                 }
                 gain(
+                    u.o,
                     'gold',
-                    GV.S.boon === 'merchants' ? Math.round(g * 1.34) : g,
+                    player(u.o).boon === 'merchants' ? Math.round(g * 1.34) : g,
                     b.x,
                     b.y
                 )
             } else if (u.carryN) {
-                gain(u.carry, u.carryN, b.x, b.y)
+                gain(u.o, u.carry, u.carryN, b.x, b.y)
             }
             u.carry = null
             u.carryN = 0
@@ -663,9 +696,13 @@ export function pickPost(s?) {
     s.postCd = 3
     let foe = null,
         fd = 1e9
-    for (const e of GV.S.en) {
-        if (e.mode === 'atk' && !e.dead) {
-            const d = Math.hypot(e.x - KX, e.y - KY)
+    for (const e of foesOf(s.o)) {
+        if ((!e.side || e.mode === 'atk') && !e.dead) {
+            const d = hyp(e.x - player(s.o).kx, e.y - player(s.o).ky)
+            // The soldiers of another human count only when they come near.
+            if (!e.side && d > 30) {
+                continue
+            }
             if (d < fd) {
                 fd = d
                 foe = e
@@ -675,15 +712,15 @@ export function pickPost(s?) {
     let best = null,
         bd = 1e9
     for (const b of GV.S.b) {
-        if (b.o !== 0 || (b.t !== 'wall' && b.t !== 'gate')) {
+        if (b.o !== s.o || (b.t !== 'wall' && b.t !== 'gate')) {
             continue
         }
         if (b.arch && b.arch !== s && !b.arch.dead) {
             continue
         }
         const d = foe
-            ? Math.hypot(b.x - foe.x, b.y - foe.y)
-            : Math.hypot(b.x - s.x, b.y - s.y) + (b === s.post ? -3 : 0)
+            ? hyp(b.x - foe.x, b.y - foe.y)
+            : hyp(b.x - s.x, b.y - s.y) + (b === s.post ? -3 : 0)
         if (d < bd) {
             bd = d
             best = b
@@ -711,9 +748,12 @@ export function attackB(s?, b?) {
             tx: b.cx,
             ty: b.cy,
             t: 0,
-            dur: Math.max(0.7, Math.hypot(b.cx - s.x, b.cy - s.y) / 6),
+            dur: Math.max(0.7, hyp(b.cx - s.x, b.cy - s.y) / 6),
             dmg: U.dmg,
             stone: 1,
+            // With more than one human, the stone also hits the soldiers and
+            // buildings of the other humans (sim.ts).
+            ...(pvp() ? { o: s.o } : {}),
         })
     } else if (U.ranged) {
         s.cd = s.kind === 'xbow' ? U.cd : 1.3
@@ -725,7 +765,7 @@ export function attackB(s?, b?) {
             t: 0,
             dur: 0.3,
             dmg: sDmg(s) * 0.5,
-            burn: GV.S.burnT > 0,
+            burn: player(s.o).burnT > 0,
         })
     } else {
         s.cd = U.cd
@@ -750,14 +790,14 @@ export function idleMove(s?, dt?) {
     if (slot && !bmap[si] && terrain[si] !== 3 && terrain[si] < 4) {
         if (s.timer <= 0) {
             s.timer = 1.5
-            if (Math.hypot(s.x - slot[0], s.y - slot[1]) > 0.45) {
+            if (hyp(s.x - slot[0], s.y - slot[1]) > 0.45) {
                 goTo(
                     s,
                     clampN(slot[0]),
                     clampN(slot[1]),
                     slot[0],
                     slot[1],
-                    siegeCost
+                    siegeOf(s.o)
                 )
             } else if (bn.fx - bn.fy !== 0) {
                 s.face = bn.fx - bn.fy > 0 ? 1 : -1
@@ -766,16 +806,16 @@ export function idleMove(s?, dt?) {
         return
     }
     const [ax, ay] = anchorOf(s)
-    if (s.timer <= 0 || Math.hypot(s.x - ax, s.y - ay) > 4) {
-        s.timer = 3 + Math.random() * 5
+    if (s.timer <= 0 || hyp(s.x - ax, s.y - ay) > 4) {
+        s.timer = 3 + rnd() * 5
         const t = freeNear(ax, ay, 2.2)
         goTo(
             s,
             t[0],
             t[1],
-            t[0] + (Math.random() - 0.5) * 0.4,
-            t[1] + (Math.random() - 0.5) * 0.4,
-            siegeCost
+            t[0] + (rnd() - 0.5) * 0.4,
+            t[1] + (rnd() - 0.5) * 0.4,
+            siegeOf(s.o)
         )
     }
 }
@@ -797,23 +837,23 @@ export function scoutUpdate(s?, dt?) {
     }
     if (s.goal !== null) {
         const g = GV.regs[s.goal]
-        if (regAt(s.x, s.y).id === s.goal || g.disc) {
-            if (!GV.S.disc[s.goal]) {
-                GV.S.disc[s.goal] = 1
+        if (regAt(s.x, s.y).id === s.goal || knows(s.o, s.goal)) {
+            if (!knows(s.o, s.goal)) {
+                player(s.o).disc[s.goal] = 1
                 GV.S.scoutNote =
                     'Your scout has mapped the ' +
                     g.type +
                     ' lands to the ' +
-                    compass(g.sx - KX, g.sy - KY) +
+                    compass(g.sx - player(s.o).kx, g.sy - player(s.o).ky) +
                     '.'
                 GV.ownDirty = true
             }
             s.goal = null
-            goToB(s, GV.keep)
+            goToB(s, ownKeep(s.o))
         } else if (!s.path) {
             if (!goTo(s, clampN(g.sx), clampN(g.sy), g.sx, g.sy)) {
                 toast('Your scout could not find a way into that land.')
-                GV.S.res.gold += 15
+                resOf(s.o).gold += 15
                 s.dead = true
             }
         }
@@ -850,13 +890,10 @@ export function siegeUpdate(s?, dt?) {
             let bd = 1e9
             const r = flag[2] || 9
             for (const b of GV.S.b) {
-                if (
-                    b.o !== 0 &&
-                    Math.hypot(b.cx - flag[0], b.cy - flag[1]) < r
-                ) {
+                if (b.o !== s.o && hyp(b.cx - flag[0], b.cy - flag[1]) < r) {
                     // Rams go for gates and the keep, catapults for towers.
                     const d =
-                        Math.hypot(b.cx - s.x, b.cy - s.y) -
+                        hyp(b.cx - s.x, b.cy - s.y) -
                         (s.kind === 'pram'
                             ? b.t === 'gate' || b.t === 'keep'
                                 ? 2.5
@@ -879,7 +916,7 @@ export function siegeUpdate(s?, dt?) {
     }
     const b = s.tb && !s.tb.dead ? s.tb : null
     if (b) {
-        const d = Math.hypot(b.cx - s.x, b.cy - s.y),
+        const d = hyp(b.cx - s.x, b.cy - s.y),
             reach = U.ranged ? U.rng : 0.8 + b.s * 0.45
         if (Math.abs(b.cx - b.cy - (s.x - s.y)) > 0.05) {
             s.face = b.cx - b.cy > s.x - s.y ? 1 : -1
@@ -893,7 +930,7 @@ export function siegeUpdate(s?, dt?) {
             s.rep -= dt
             if (s.rep <= 0 || !s.path) {
                 s.rep = 1.2
-                goTo(s, clampN(b.cx), clampN(b.cy), b.cx, b.cy, siegeCost)
+                goTo(s, clampN(b.cx), clampN(b.cy), b.cx, b.cy, siegeOf(s.o))
             }
             if (s.path) {
                 sMove(s, dt, sSpeed(s))
@@ -901,36 +938,38 @@ export function siegeUpdate(s?, dt?) {
         }
         return
     }
-    if (!GV.S.en.length || ownedT(clampN(s.x), clampN(s.y))) {
+    if (!GV.S.en.length || ownedT(s.o, clampN(s.x), clampN(s.y))) {
         s.hp = Math.min(s.max, s.hp + 2 * dt)
     }
     idleMove(s, dt)
 }
-/* Engineers only step round buildings, never through them, and climb walls with a siege tower. */
-export const engCost = (i?) => {
-    const b = bmap[i]
-    if (
-        b &&
-        b.o !== 0 &&
-        (b.t === 'gate' || (!DEF[b.t].walk && !(b.stw >= 1)))
-    ) {
-        return Infinity
-    }
-    if (b && b.o === 0 && !DEF[b.t].walk) {
-        return Infinity
-    }
-    return terrCost(i, b)
-}
+/* Engineers only step round buildings, never through them, and climb walls with
+   a siege tower: the cost for the engineers of human o. */
+export const engOf = (o: number) =>
+    costFor('eng', o, (o) => (i?) => {
+        const b = bmap[i]
+        if (
+            b &&
+            b.o !== o &&
+            (b.t === 'gate' || (!DEF[b.t].walk && !(b.stw >= 1)))
+        ) {
+            return Infinity
+        }
+        if (b && b.o === o && !DEF[b.t].walk) {
+            return Infinity
+        }
+        return terrCost(i, b)
+    })
 const ENG_WALL = { wall: 1, palisade: 1, tower: 1 }
 export function engTarget(s?, bn?) {
     const tunnel = bn.eng === 'tunnel'
     let best = null,
         bs = 1e9
     for (const b of GV.S.b) {
-        if (b.o === 0 || b.o === 9 || !ENG_WALL[b.t]) {
+        if (b.o === s.o || b.o === 9 || !ENG_WALL[b.t]) {
             continue
         }
-        if (Math.hypot(b.cx - bn.x, b.cy - bn.y) > 9) {
+        if (hyp(b.cx - bn.x, b.cy - bn.y) > 9) {
             continue
         }
         if (!tunnel) {
@@ -942,8 +981,7 @@ export function engTarget(s?, bn?) {
             }
         }
         const sc =
-            Math.hypot(b.cx - s.x, b.cy - s.y) -
-            (b.dig > 0 || b.stw > 0 ? 5 : 0)
+            hyp(b.cx - s.x, b.cy - s.y) - (b.dig > 0 || b.stw > 0 ? 5 : 0)
         if (sc < bs) {
             bs = sc
             best = b
@@ -951,8 +989,9 @@ export function engTarget(s?, bn?) {
     }
     return best
 }
-/* A tunnel under a wall: the segment falls, and the stretch next to it is badly cracked. */
-export function collapse(b?) {
+/* A tunnel under a wall: the segment falls, and the stretch next to it is badly
+   cracked. by: the human whose engineers dug it. */
+export function collapse(b?, by = GV.me) {
     const rv = rivById(b.o)
     puff(b.cx, b.cy, 18, '#8a7058')
     for (const [dx, dy] of [
@@ -967,11 +1006,13 @@ export function collapse(b?) {
         }
     }
     damageB(b, b.hp + 1, true)
-    toast(
-        'Your engineers bring down a stretch of ' +
-            (rv ? rv.name + "'s" : 'the') +
-            ' wall from below.'
-    )
+    if (by === GV.me) {
+        toast(
+            'Your engineers bring down a stretch of ' +
+                (rv ? rv.name + "'s" : 'the') +
+                ' wall from below.'
+        )
+    }
 }
 export function engUpdate(s?, dt?) {
     const bn = bannerOf(s)
@@ -981,9 +1022,9 @@ export function engUpdate(s?, dt?) {
         s.think = 1.2
         s.tb = bn ? engTarget(s, bn) : null
     }
-    const b = bn && s.tb && !s.tb.dead && s.tb.o !== 0 ? s.tb : null
+    const b = bn && s.tb && !s.tb.dead && s.tb.o !== s.o ? s.tb : null
     if (b) {
-        const d = Math.hypot(b.cx - s.x, b.cy - s.y)
+        const d = hyp(b.cx - s.x, b.cy - s.y)
         if (d <= 1.35) {
             s.path = null
             s.walk += dt
@@ -994,12 +1035,12 @@ export function engUpdate(s?, dt?) {
             if (bn.eng === 'tunnel') {
                 b.dig = (b.dig || 0) + dt / 30
                 if (b.dig >= 1) {
-                    collapse(b)
+                    collapse(b, s.o)
                     s.tb = null
                 }
             } else if (!(b.stw >= 1)) {
                 b.stw = Math.min(1, (b.stw || 0) + dt / 16)
-                if (b.stw >= 1) {
+                if (b.stw >= 1 && s.o === GV.me) {
                     const rv = rivById(b.o)
                     toast(
                         'A siege tower stands at the walls of ' +
@@ -1013,20 +1054,20 @@ export function engUpdate(s?, dt?) {
         s.rep -= dt
         if (s.rep <= 0 || !s.path) {
             s.rep = 1.5
-            if (!goTo(s, clampN(b.cx), clampN(b.cy), b.cx, b.cy, engCost)) {
+            if (!goTo(s, clampN(b.cx), clampN(b.cy), b.cx, b.cy, engOf(s.o))) {
                 s.tb = null
                 s.think = 3
             }
         }
         if (s.path) {
             follow(s, dt, sSpeed(s))
-            if (Math.hypot(b.cx - s.x, b.cy - s.y) <= 1.3) {
+            if (hyp(b.cx - s.x, b.cy - s.y) <= 1.3) {
                 s.path = null
             }
         }
         return
     }
-    if (!GV.S.en.length || ownedT(clampN(s.x), clampN(s.y))) {
+    if (!GV.S.en.length || ownedT(s.o, clampN(s.x), clampN(s.y))) {
         s.hp = Math.min(s.max, s.hp + 2 * dt)
     }
     idleMove(s, dt)
@@ -1035,8 +1076,8 @@ export function sUpdate(s?, dt?) {
     if (s.kind === 'scout') {
         return scoutUpdate(s, dt)
     }
-    if (s.home.dead || s.home.o !== 0) {
-        s.home = GV.keep
+    if (s.home.dead || s.home.o !== s.o) {
+        s.home = ownKeep(s.o)
     }
     if (s.rout > 0) {
         return routMove(s, dt)
@@ -1056,7 +1097,7 @@ export function sUpdate(s?, dt?) {
         U = UNITS[s.kind],
         arch = !!U.ranged,
         shield = s.kind === 'shield',
-        hold = !mopR && (bn ? bn.st : GV.S.stance) === 'hold',
+        hold = !mopR && (bn ? bn.st : player(s.o).stance) === 'hold',
         hi = arch ? s.hi || 0 : 0
     const [ax, ay] = anchorOf(s)
     if (s.hunt && (s.hunt.dead || (s.huntT -= dt) <= 0)) {
@@ -1066,26 +1107,26 @@ export function sUpdate(s?, dt?) {
         s.think = 0.4
         let best = s.hunt || null,
             bd = s.hunt ? -1 : 1e9
-        for (const e of GV.S.en) {
+        for (const e of foesOf(s.o)) {
             if (e.dead || s.hunt) {
                 continue
             }
-            const d = Math.hypot(e.x - s.x, e.y - s.y)
+            const d = hyp(e.x - s.x, e.y - s.y)
             let ok
             if (hold) {
                 ok =
                     d < (s.onWall ? 6 : arch ? 4 : shield ? 1.6 : 2.5) + hi ||
-                    (!s.onWall &&
-                        Math.hypot(e.x - ax, e.y - ay) < (shield ? 3 : 5))
+                    (!s.onWall && hyp(e.x - ax, e.y - ay) < (shield ? 3 : 5))
             } else {
                 ok =
                     d < (s.onWall ? 6 : 4.5) + hi ||
                     (flag
-                        ? Math.hypot(e.x - flag[0], e.y - flag[1]) < (mopR || 7)
+                        ? hyp(e.x - flag[0], e.y - flag[1]) < (mopR || 7)
                         : !(arch && s.post) &&
                           d < 24 &&
-                          (ownedT(clampN(e.x), clampN(e.y)) ||
-                              Math.hypot(e.x - KX, e.y - KY) < 15))
+                          (ownedT(s.o, clampN(e.x), clampN(e.y)) ||
+                              hyp(e.x - player(s.o).kx, e.y - player(s.o).ky) <
+                                  15))
             }
             if (ok && d < bd) {
                 bd = d
@@ -1098,12 +1139,11 @@ export function sUpdate(s?, dt?) {
             let b2 = 1e9
             for (const b of GV.S.b) {
                 if (
-                    b.o !== 0 &&
-                    Math.hypot(b.cx - flag[0], b.cy - flag[1]) < (mopR || 8)
+                    b.o !== s.o &&
+                    hyp(b.cx - flag[0], b.cy - flag[1]) < (mopR || 8)
                 ) {
                     const ds =
-                        Math.hypot(b.cx - s.x, b.cy - s.y) +
-                        (WALLISH[b.t] ? 10 : 0)
+                        hyp(b.cx - s.x, b.cy - s.y) + (WALLISH[b.t] ? 10 : 0)
                     if (ds < b2) {
                         b2 = ds
                         s.tb = b
@@ -1127,12 +1167,12 @@ export function sUpdate(s?, dt?) {
     if (s.post && s.post.dead) {
         s.post = null
     }
-    s.onWall = !!(s.post && Math.hypot(s.x - s.post.x, s.y - s.post.y) < 0.3)
+    s.onWall = !!(s.post && hyp(s.x - s.post.x, s.y - s.post.y) < 0.3)
     const e = s.tg && !s.tg.dead ? s.tg : null
     if (e) {
-        const d = Math.hypot(e.x - s.x, e.y - s.y),
+        const d = hyp(e.x - s.x, e.y - s.y),
             rng = arch
-                ? ((s.onWall ? U.rng + 1.8 : U.rng) + hi + reachBonus()) *
+                ? ((s.onWall ? U.rng + 1.8 : U.rng) + hi + reachBonus(s.o)) *
                   rangeMul()
                 : U.rng
         if (Math.abs(e.x - e.y - (s.x - s.y)) > 0.05) {
@@ -1151,7 +1191,7 @@ export function sUpdate(s?, dt?) {
                         t: 0,
                         dur: 0.3,
                         dmg: sDmg(s, e),
-                        burn: GV.S.burnT > 0,
+                        burn: player(s.o).burnT > 0,
                         bolt: U.pierce ? 1 : 0,
                     })
                 } else {
@@ -1163,35 +1203,36 @@ export function sUpdate(s?, dt?) {
                     s.run = 0
                     s.cd = U.cd
                     s.walk += 0.3
-                    hitEnemy(e, dm)
+                    // A soldier of another human (phase 2 step 1c).
+                    if (e.side) {
+                        hitEnemy(e, dm)
+                    } else {
+                        hitSold(e, dm, 'melee')
+                    }
                 }
             }
             return
         }
-        if (
-            !s.hunt &&
-            hold &&
-            Math.hypot(s.x - ax, s.y - ay) > (shield ? 3 : 5.5)
-        ) {
+        if (!s.hunt && hold && hyp(s.x - ax, s.y - ay) > (shield ? 3 : 5.5)) {
             s.tg = null
         } else if (!s.onWall && !(arch && s.post && !flag)) {
             s.rep -= dt
             if (s.rep <= 0 || !s.path) {
                 s.rep = 0.6
-                goTo(s, clampN(e.x), clampN(e.y), e.x, e.y, siegeCost)
+                goTo(s, clampN(e.x), clampN(e.y), e.x, e.y, siegeOf(s.o))
             }
             if (s.path) {
                 const ox = s.x,
                     oy = s.y
                 sMove(s, dt, sSpeed(s))
-                s.run += Math.hypot(s.x - ox, s.y - oy)
+                s.run += hyp(s.x - ox, s.y - oy)
             }
             return
         }
     }
     const b = !e && s.tb && !s.tb.dead ? s.tb : null
     if (b) {
-        const d = Math.hypot(b.cx - s.x, b.cy - s.y),
+        const d = hyp(b.cx - s.x, b.cy - s.y),
             reach = arch ? 3.6 : 0.8 + b.s * 0.45
         if (d <= reach) {
             s.path = null
@@ -1202,7 +1243,7 @@ export function sUpdate(s?, dt?) {
             s.rep -= dt
             if (s.rep <= 0 || !s.path) {
                 s.rep = 0.9
-                goTo(s, clampN(b.cx), clampN(b.cy), b.cx, b.cy, siegeCost)
+                goTo(s, clampN(b.cx), clampN(b.cy), b.cx, b.cy, siegeOf(s.o))
             }
             if (s.path) {
                 sMove(s, dt, sSpeed(s, 0.9))
@@ -1211,7 +1252,7 @@ export function sUpdate(s?, dt?) {
         return
     }
     s.run = Math.max(0, s.run - dt)
-    if (!GV.S.en.length || ownedT(clampN(s.x), clampN(s.y))) {
+    if (!GV.S.en.length || ownedT(s.o, clampN(s.x), clampN(s.y))) {
         s.hp = Math.min(s.max, s.hp + 3 * dt)
     }
     if (s.post && !flag && !s.path) {
@@ -1231,9 +1272,9 @@ export function sMove(s?, dt?, sp?) {
         b = bAt(clampN(p[0]), clampN(p[1]))
     if (
         b &&
-        rivBlock(b) &&
+        rivBlock(b, s.o) &&
         b !== s.tb &&
-        Math.hypot(b.cx - s.x, b.cy - s.y) < 1.4
+        hyp(b.cx - s.x, b.cy - s.y) < 1.4
     ) {
         if (s.cd <= 0) {
             attackB(s, b)
@@ -1265,25 +1306,32 @@ export function hitSold(s?, dmg?, how?, att?) {
         if (s.post && s.post.arch === s) {
             s.post.arch = null
         }
-        if (s === GV.capU) {
-            GV.capU = null
-            GV.S.capDown = 60
-            shock(s.x, s.y, 0, null, 35, 10)
-            toast(
-                'The captain has fallen. A new one will take up the banner in a while.'
-            )
+        if (s === captain(s.o)) {
+            GV.caps[s.o] = null
+            player(s.o).capDown = 60
+            shock(s.x, s.y, 0, s.o, 35, 10)
+            if (s.o === GV.me) {
+                toast(
+                    'The captain has fallen. A new one will take up the banner in a while.'
+                )
+            }
         } else if (s.kind !== 'scout') {
-            shock(s.x, s.y, 0, null, 10, 4)
+            shock(s.x, s.y, 0, s.o, 10, 4)
         }
     }
 }
 /* A unit is open once the keep is grand enough for it. */
-export const unitOpen = (k?) => !UNITS[k].need || GV.keep.lvl >= UNITS[k].need
+export const unitOpen = (k: string, o: number) =>
+    !UNITS[k].need || ownKeep(o).lvl >= UNITS[k].need
 export function train(b?, auto?, kind?) {
     const d = DEF[b.t]
-    kind = kind || b.trainKind || d.units.find(unitOpen) || d.units[0]
+    kind =
+        kind ||
+        b.trainKind ||
+        d.units.find((k?) => unitOpen(k, b.o)) ||
+        d.units[0]
     const U = UNITS[kind]
-    if (!unitOpen(kind)) {
+    if (!unitOpen(kind, b.o)) {
         if (!auto) {
             nope(
                 U.plural[0].toUpperCase() +
@@ -1305,12 +1353,12 @@ export function train(b?, auto?, kind?) {
         }
         return
     }
-    if (!afford(U.cost)) {
+    if (!afford(b.o, U.cost)) {
         if (
             auto &&
             U.cost.weapons &&
-            GV.S.res.weapons < U.cost.weapons &&
-            afford({ ...U.cost, weapons: 0 }) &&
+            resOf(b.o).weapons < U.cost.weapons &&
+            afford(b.o, { ...U.cost, weapons: 0 }) &&
             GV.S.t > (GV.weapToast || 0)
         ) {
             GV.weapToast = GV.S.t + 120
@@ -1328,17 +1376,18 @@ export function train(b?, auto?, kind?) {
                     ' costs ' +
                     costText(U.cost) +
                     '.' +
-                    (U.cost.weapons && GV.S.res.weapons < U.cost.weapons
+                    (U.cost.weapons && resOf(b.o).weapons < U.cost.weapons
                         ? ' A blacksmith or a caravan can get weapons.'
                         : '')
             )
         }
         return
     }
-    let u = GV.S.vill.find((u?) => !u.job)
+    // A villager of the owner of the building.
+    let u = GV.S.vill.find((u?) => !u.job && u.o === b.o)
     if (!u && !auto) {
         u = GV.S.vill
-            .slice()
+            .filter((u?) => u.o === b.o)
             .sort((a?, c?) => (c.job ? c.job.w : 0) - (a.job ? a.job.w : 0))[0]
     }
     if (!u) {
@@ -1347,48 +1396,64 @@ export function train(b?, auto?, kind?) {
         }
         return
     }
-    pay(U.cost)
+    pay(b.o, U.cost)
     GV.S.vill.splice(GV.S.vill.indexOf(u), 1)
     addSoldier(b, u.x, u.y, kind)
 }
-export function sendScout(rgId?) {
+export function sendScout(rgId?, o = soleHuman()) {
     const rg = GV.regs[rgId]
-    if (rg.disc) {
+    if (!rg) {
+        return false
+    }
+    if (knows(o, rgId)) {
         nope('That land is already known.')
         return false
     }
-    if (!rg.adj.some((a?) => GV.regs[a].disc)) {
+    if (!rg.adj.some((a?) => knows(o, a))) {
         nope('Too deep in the unknown. Scout the lands next to it first.')
         return false
     }
-    if (GV.S.sold.some((s?) => s.kind === 'scout' && s.goal === rgId)) {
+    if (
+        GV.S.sold.some(
+            (s?) => s.kind === 'scout' && s.o === o && s.goal === rgId
+        )
+    ) {
         nope('A scout is already riding there.')
         return false
     }
-    if (GV.S.res.gold < 15) {
+    const R = resOf(o)
+    if (R.gold < 15) {
         nope('A scout needs 15 gold for the road.')
         return false
     }
-    GV.S.res.gold -= 15
-    const s = addSoldier(GV.keep, KX + 0.5, KY + 2.6, 'scout')
+    R.gold -= 15
+    const s = addSoldier(
+        ownKeep(o),
+        player(o).kx + 0.5,
+        player(o).ky + 2.6,
+        'scout'
+    )
     s.goal = rgId
     note(
-        'A scout rides out toward the ' + compass(rg.sx - KX, rg.sy - KY) + '.'
+        'A scout rides out toward the ' +
+            compass(rg.sx - me().kx, rg.sy - me().ky) +
+            '.'
     )
     return true
 }
-export function warCry() {
-    if (!GV.capU) {
+export function warCry(o = soleHuman()) {
+    const P = player(o)
+    if (!captain(P.id)) {
         nope('The captain must be alive to sound the war cry.')
         return
     }
-    if (GV.S.cryCd > 0) {
+    if (P.cryCd > 0) {
         return
     }
-    GV.S.cry = 15
-    GV.S.cryCd = 90
+    P.cry = 15
+    P.cryCd = 90
     for (const s of GV.S.sold) {
-        if (UNITS[s.kind].dmg && !UNITS[s.kind].siege) {
+        if (s.o === o && UNITS[s.kind].dmg && !UNITS[s.kind].siege) {
             puff(s.x, s.y, 3, '#e8c45a')
         }
     }
@@ -1396,27 +1461,30 @@ export function warCry() {
         'The captain sounds the war cry. Your soldiers strike harder for fifteen seconds.'
     )
 }
-export function fireArrows() {
-    if (GV.S.burnCd > 0) {
+export function fireArrows(o = soleHuman()) {
+    const P = player(o),
+        R = P.res
+    if (P.burnCd > 0) {
         return
     }
-    if (GV.S.res.wood < 20) {
+    if (R.wood < 20) {
         nope('Fire arrows need 20 wood for pitch and kindling.')
         return
     }
-    GV.S.res.wood -= 20
-    GV.S.burnT = 12
-    GV.S.burnCd = 100
+    R.wood -= 20
+    P.burnT = 12
+    P.burnCd = 100
     note(
         'Braziers are lit along the walls. For twelve seconds every arrow flies burning.'
     )
 }
 
 /* Send the nearest free soldiers after an enemy rider: knights first, then the rest. */
-export function huntDown(e?) {
+export function huntDown(e?, o = soleHuman()) {
     const pool = GV.S.sold.filter(
         (s?) =>
             !s.dead &&
+            s.o === o &&
             s.kind !== 'scout' &&
             s.kind !== 'captain' &&
             !UNITS[s.kind].siege &&
@@ -1425,7 +1493,7 @@ export function huntDown(e?) {
     pool.sort(
         (a?, b?) =>
             (b.kind === 'knight' ? 1 : 0) - (a.kind === 'knight' ? 1 : 0) ||
-            Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y)
+            hyp(a.x - e.x, a.y - e.y) - hyp(b.x - e.x, b.y - e.y)
     )
     const go = pool.slice(0, 4)
     for (const s of go) {
