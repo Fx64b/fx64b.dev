@@ -44,15 +44,17 @@ export function greenRollDecel(stimp: number): number {
 }
 
 // Values chosen to give plausible behaviour, relative to the fairway:
-// a full driver runs out about 20 m on the fairway, about half of that in
-// the first cut, and only a few metres in the rough. Sand takes almost all
-// of the energy. Fairway roll is like a very slow green (Stimp about 4).
+// a full driver runs out about 15 m on the level fairway (a 5 iron about
+// 8 m, a 7 iron about 3 m), about half of that in the first cut, and only
+// a few metres in the rough. Sand takes almost all of the energy. The
+// fairway grass takes a little of the speed at each bounce, and the roll
+// is like a very slow green (Stimp about 3).
 const FAIRWAY: SurfaceParams = {
     restitution: 1,
     friction: 0.4,
     softness: 1,
-    impactKeep: 1,
-    rollDecel: 1.5,
+    impactKeep: 0.94,
+    rollDecel: 2.0,
 }
 
 const FIXED: Record<Exclude<SurfaceId, 'green'>, SurfaceParams> = {

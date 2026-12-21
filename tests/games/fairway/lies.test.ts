@@ -141,8 +141,8 @@ describe('bunkers', () => {
         // The woods come out slow and low and run: judge them by the total.
         const total = (id: ClubId) =>
             from(id, 'bunker', { bunker: 'fairway' }).total
-        expect(carry('driver')).toBeCloseTo(0.16, 2)
-        expect(carry('wood3')).toBeCloseTo(0.2, 2)
+        expect(carry('driver')).toBeCloseTo(0.29, 2)
+        expect(carry('wood3')).toBeCloseTo(0.34, 2)
         expect(total('driver')).toBeGreaterThan(0.5)
         expect(total('driver')).toBeLessThan(0.6)
         expect(total('wood3')).toBeGreaterThan(0.57)

@@ -42,8 +42,12 @@ describe('bounce and rollout', () => {
     it('lets a driver run on the fairway', () => {
         const drive = hitClub('driver')
         const rollout = drive.total - drive.carry
+        // About 15 m on level fairway: a run, but not a long one.
         expect(rollout).toBeGreaterThan(10)
-        expect(rollout).toBeLessThan(45)
+        expect(rollout).toBeLessThan(18)
+        const iron = hitClub('iron5')
+        expect(iron.total - iron.carry).toBeGreaterThan(5)
+        expect(iron.total - iron.carry).toBeLessThan(10)
         expect(drive.bounces.length).toBeGreaterThan(1)
     })
 
