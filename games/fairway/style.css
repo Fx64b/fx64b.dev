@@ -1422,6 +1422,207 @@ body {
     color: var(--fw-accent);
 }
 
+/* Title: free play (archive, random hole, 9 holes, challenge toggle) */
+
+.fw-free {
+    display: grid;
+    gap: 8px;
+}
+
+.fw-challenge .fw-toggle-state {
+    min-width: 26px;
+    margin-left: auto;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--fw-tint);
+    color: var(--fw-ink-soft);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.fw-challenge[aria-pressed='true'] {
+    background: var(--fw-accent-soft);
+    color: var(--fw-accent);
+    box-shadow: inset 0 0 0 1.5px var(--fw-accent-ring);
+}
+
+.fw-challenge[aria-pressed='true'] svg {
+    color: var(--fw-accent);
+}
+
+.fw-challenge[aria-pressed='true'] .fw-toggle-state {
+    background: var(--fw-accent);
+    color: var(--fw-accent-ink);
+}
+
+.fw-challenge-note {
+    margin: 0;
+    padding: 0 2px;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.fw-challenge-note[hidden] {
+    display: none;
+}
+
+/* HUD: course score after the hole title, height to the pin */
+
+.fw-hole-note {
+    margin-left: 8px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--fw-tint);
+    color: var(--fw-ink-soft);
+    font-size: 12px;
+    font-weight: 700;
+    vertical-align: 1px;
+}
+
+.fw-hole-note[hidden],
+.fw-elev[hidden] {
+    display: none;
+}
+
+.fw-elev::before {
+    content: ', ';
+}
+
+/* Course: the card between holes and the scorecard */
+
+.fw-course-card {
+    gap: 16px;
+}
+
+.fw-course-head {
+    display: grid;
+    justify-items: center;
+}
+
+.fw-course-card .fw-result-sub {
+    margin-top: -8px;
+}
+
+.fw-result-card.fw-course-card .fw-result-sub {
+    margin-top: -12px;
+}
+
+.fw-course-just {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+
+.fw-course-just strong {
+    font-size: 30px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    line-height: 1;
+}
+
+.fw-course-just .fw-result-score {
+    font-size: 20px;
+}
+
+.fw-scorecard {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    overflow: hidden;
+    border-radius: 14px;
+    background: var(--fw-well);
+    box-shadow: inset 0 0 0 1px var(--fw-hairline);
+    font-size: 13.5px;
+    font-variant-numeric: tabular-nums;
+    table-layout: fixed;
+}
+
+.fw-scorecard th,
+.fw-scorecard td {
+    padding: 6px 0;
+    text-align: center;
+}
+
+.fw-scorecard th[scope='row'] {
+    width: 48px;
+    padding-left: 10px;
+    color: var(--fw-ink-soft);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: left;
+}
+
+.fw-scorecard thead th {
+    color: var(--fw-ink-soft);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.fw-scorecard tbody tr td,
+.fw-scorecard tbody tr th {
+    border-top: 1px solid var(--fw-hairline);
+}
+
+.fw-scorecard [data-current] {
+    background: var(--fw-tint);
+}
+
+.fw-sc-total {
+    width: 40px;
+    padding-right: 6px;
+    border-left: 1px solid var(--fw-hairline);
+    font-weight: 700;
+}
+
+.fw-sc-score {
+    font-weight: 650;
+}
+
+.fw-sc-score[data-score='under'] {
+    color: var(--fw-accent);
+}
+
+.fw-sc-score[data-score='over'] {
+    color: var(--fw-ink-soft);
+}
+
+.fw-sc {
+    display: grid;
+    gap: 7px;
+}
+
+.fw-sc-caption {
+    margin: 0;
+    color: var(--fw-ink-soft);
+    font-size: 12.5px;
+    text-align: center;
+}
+
+.fw-course-next {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--fw-well);
+    box-shadow: inset 0 0 0 1px var(--fw-hairline);
+}
+
+.fw-course-next-facts {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px 8px;
+    font-size: 14.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
 /* --- Motion ---------------------------------------------------------------- */
 
 @keyframes fw-fade-in {
@@ -1561,6 +1762,19 @@ body {
 
     .fw-result-card .fw-row-2 {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .fw-scorecard {
+        font-size: 12.5px;
+    }
+
+    .fw-scorecard th[scope='row'] {
+        width: 40px;
+        padding-left: 8px;
+    }
+
+    .fw-sc-total {
+        width: 32px;
     }
 
     .fw-result-card .fw-row-2 .fw-btn-primary {

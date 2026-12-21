@@ -66,6 +66,23 @@ describe('HUD', () => {
         expect(text(root, '.fw-shot')).toContain('Putter')
     })
 
+    it('shows a course note and the height to the pin', () => {
+        hud.setHoleInfo({ number: 0, par: 4, title: 'Hole 3 of 9', note: '+2' })
+        expect(text(root, '.fw-hole-title')).toBe('Hole 3 of 9+2')
+        expect(root.querySelector<HTMLElement>('.fw-hole-note')?.hidden).toBe(
+            false
+        )
+        hud.setHoleInfo({ number: 0, par: 4, title: 'Hole 1 of 9' })
+        expect(root.querySelector<HTMLElement>('.fw-hole-note')?.hidden).toBe(
+            true
+        )
+
+        hud.setDistance(137.16, -11)
+        expect(text(root, '.fw-shot .fw-label')).toBe('To pin12 yd down')
+        hud.setDistance(137.16, 0.5)
+        expect(root.querySelector<HTMLElement>('.fw-elev')?.hidden).toBe(true)
+    })
+
     it('turns the wind arrow the short way', () => {
         const arrow = root.querySelector('.fw-wind-arrow') as SVGElement
         hud.setWind(5, (170 * Math.PI) / 180)
@@ -204,6 +221,122 @@ describe('Screens', () => {
             new Event('submit', { cancelable: true })
         )
         expect(seed).toHaveBeenCalledWith('maple')
+    })
+
+    it('has 9 holes and a challenge toggle on the title', () => {
+        const course = vi.fn()
+        const toggle = vi.fn()
+        screens.onPlayCourse(course)
+        screens.onChallengeToggle(toggle)
+        screens.showTitle({
+            date: '2026-11-27',
+            number: 1,
+            par: 4,
+            lengthM: 380,
+            result: null,
+            challenge: false,
+        })
+        const buttons = [...root.querySelectorAll('button')]
+        buttons.find((b) => b.textContent === '9 holes')?.click()
+        expect(course).toHaveBeenCalledTimes(1)
+
+        const challenge = root.querySelector('.fw-challenge') as HTMLElement
+        const note = root.querySelector('.fw-challenge-note') as HTMLElement
+        expect(challenge.getAttribute('aria-pressed')).toBe('false')
+        expect(text(challenge, '.fw-toggle-state')).toBe('Off')
+        expect(note.hidden).toBe(true)
+        challenge.click()
+        expect(toggle).toHaveBeenLastCalledWith(true)
+        expect(challenge.getAttribute('aria-pressed')).toBe('true')
+        expect(text(challenge, '.fw-toggle-state')).toBe('On')
+        expect(note.hidden).toBe(false)
+        challenge.click()
+        expect(toggle).toHaveBeenLastCalledWith(false)
+
+        screens.showTitle({
+            date: '2026-11-27',
+            number: 1,
+            par: 4,
+            lengthM: 380,
+            challenge: true,
+        })
+        expect(
+            root.querySelector('.fw-challenge')?.getAttribute('aria-pressed')
+        ).toBe('true')
+    })
+
+    it('shows the card between the holes of a course', () => {
+        const next = vi.fn()
+        const back = vi.fn()
+        screens.onNextHole(next)
+        screens.onBack(back)
+        screens.showCourseCard({
+            seed: 'maple',
+            challenge: true,
+            holes: [
+                { par: 4, strokes: 5 },
+                { par: 3, strokes: 2 },
+                { par: 5, strokes: null },
+                { par: 4, strokes: null },
+            ],
+            played: 1,
+            next: { par: 5, lengthM: 450, feature: 'cape' },
+        })
+        expect(screens.current()).toBe('course')
+        expect(text(root, '.fw-card-title')).toBe('Hole 2 of 4')
+        expect(text(root, '.fw-result-sub')).toBe('Course "maple"Challenge')
+        expect(text(root, '.fw-course-just')).toBe('2Birdie\u22121')
+        const cells = [...root.querySelectorAll('.fw-sc-score')].map(
+            (c) => c.textContent
+        )
+        expect(cells).toEqual(['5', '2', '', ''])
+        expect(
+            [...root.querySelectorAll('.fw-sc-score')].map((c) =>
+                c.getAttribute('data-score')
+            )
+        ).toEqual(['over', 'under', null, null])
+        expect(text(root, '.fw-sc-caption')).toBe('E after 2 holes')
+        expect(text(root, '.fw-course-next')).toBe('NextPar 5492 ydLake corner')
+
+        // Escape must not end the course.
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+        expect(back).not.toHaveBeenCalled()
+
+        const buttons = [...root.querySelectorAll('button')]
+        buttons.find((b) => b.textContent === 'Hole 3')?.click()
+        expect(next).toHaveBeenCalledTimes(1)
+        buttons.find((b) => b.textContent === 'Quit course')?.click()
+        expect(back).toHaveBeenCalledWith('course')
+    })
+
+    it('shows the result of a course', () => {
+        const again = vi.fn()
+        const back = vi.fn()
+        screens.onPlayAgain(again)
+        screens.onBack(back)
+        screens.showCourseResult({
+            seed: 'maple',
+            challenge: false,
+            holes: [
+                { par: 4, strokes: 5 },
+                { par: 3, strokes: 3 },
+                { par: 5, strokes: 6 },
+            ],
+            url: 'https://x.test/?course=maple&v=2',
+        })
+        expect(screens.current()).toBe('courseResult')
+        expect(text(root, '.fw-card-title')).toBe('3 holes')
+        expect(text(root, '.fw-result-strokes')).toBe('14')
+        expect(text(root, '.fw-result-score')).toBe('+2')
+        expect(text(root, '.fw-result-sub')).toBe('Course "maple"')
+        expect(root.querySelector('.fw-share-text')?.textContent).toBe(
+            'Fairway 3 holes "maple" - 14 (par 12, +2)\n5 3 6\nhttps://x.test/?course=maple&v=2'
+        )
+        const buttons = [...root.querySelectorAll('button')]
+        buttons.find((b) => b.textContent === 'Play again')?.click()
+        expect(again).toHaveBeenCalledTimes(1)
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+        expect(back).toHaveBeenCalledWith('courseResult')
     })
 
     it('shows the result of a played day on the title', () => {

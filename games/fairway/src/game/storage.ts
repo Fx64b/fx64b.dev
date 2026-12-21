@@ -16,6 +16,7 @@ const RESULTS_KEY = `${PREFIX}daily-results`
 const HINT_KEY = `${PREFIX}hint-dismissed`
 const SOUND_KEY = `${PREFIX}sound`
 const MUSIC_KEY = `${PREFIX}music`
+const CHALLENGE_KEY = `${PREFIX}challenge`
 
 export interface KeyValueStore {
     getItem(key: string): string | null
@@ -88,6 +89,16 @@ export function createStorage(store: KeyValueStore | null = defaultStore()) {
         },
         setMusicOn(on: boolean): void {
             write(MUSIC_KEY, on)
+        },
+        /**
+         * Challenge holes for random holes, courses and seeds. Off by
+         * default.
+         */
+        challengeOn(): boolean {
+            return read<unknown>(CHALLENGE_KEY, false) === true
+        },
+        setChallengeOn(on: boolean): void {
+            write(CHALLENGE_KEY, on)
         },
     }
 }

@@ -66,6 +66,8 @@ export const ICONS = {
         '<path d="M4 7h3.2c1.6 0 3 .8 3.9 2.1l1.8 2.8c.9 1.3 2.3 2.1 3.9 2.1H20M4 17h3.2c1.6 0 3-.8 3.9-2.1M20 7h-3.2c-1.3 0-2.5.6-3.4 1.5M17.5 4.5L20 7l-2.5 2.5M17.5 11.5L20 14l-2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
     calendar:
         '<rect x="4" y="5.5" width="16" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+    peak: '<path d="M3 19.5l6.2-10.5 3.6 6 2.4-3.9 5.8 8.4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.4 12.1l1.8 1.3 1.6-1.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>',
+    course: '<path d="M6 20.5V4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M6.8 4.5h8.4l-2.3 3.1 2.3 3.1H6.8z" fill="currentColor"/><path d="M3.5 20.5h17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="16.5" cy="17.2" r="1.4" fill="currentColor"/>',
     forward:
         '<path d="M6 6.5l6 5.5-6 5.5M13 6.5l6 5.5-6 5.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
     soundOn:
