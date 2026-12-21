@@ -6,6 +6,7 @@ import type { SurfaceId } from '../shared/hole'
 import { CLUB_LABELS, clampClubIndex } from './clubs'
 import { ICONS, h, prefersTouch, soundButton, svg } from './dom'
 import {
+    formatElevation,
     formatKmhValue,
     formatYards,
     formatYardsValue,
@@ -18,6 +19,8 @@ export interface HoleInfo {
     par: number
     /** Shown instead of "Hole #n" when there is no number, e.g. a seed. */
     title?: string
+    /** A short note after the title, e.g. the course score to par. */
+    note?: string
 }
 
 export interface ToastOptions {
@@ -45,8 +48,11 @@ export interface Hud {
     /** The result of the last shot, or null to hide it. Distances in m;
      *  carryM is null for a putt. */
     setLastShot(shot: LastShot | null): void
-    /** Distance to the pin in metres. */
-    setDistance(m: number): void
+    /**
+     * Distance to the pin in metres, and the height of the pin over the
+     * ball (m; less than 0 when the pin is below).
+     */
+    setDistance(m: number, dyM?: number): void
     /** Selected club (0..7, physics CLUB_ORDER) and its nominal carry in
      *  metres. For the putter pass its nominal full roll or null. */
     setClub(index: number, nominalCarryM: number | null): void
@@ -92,7 +98,14 @@ export interface LastShot {
 export function createHud(root: HTMLElement): Hud {
     // --- Build -----------------------------------------------------------
 
-    const holeTitle = h('span', { class: 'fw-hole-title' }, 'Hole')
+    const holeTitleText = h('span', {}, 'Hole')
+    const holeNote = h('span', { class: 'fw-hole-note', hidden: '' })
+    const holeTitle = h(
+        'span',
+        { class: 'fw-hole-title' },
+        holeTitleText,
+        holeNote
+    )
     const parEl = h('span', { class: 'fw-num' }, '-')
     const strokesEl = h('span', { class: 'fw-num' }, '0')
     const lieDot = h('span', { class: 'fw-lie-dot', 'data-lie': 'tee' })
@@ -140,6 +153,7 @@ export function createHud(root: HTMLElement): Hud {
     )
 
     const distValue = h('span', { class: 'fw-num' }, '-')
+    const elevEl = h('span', { class: 'fw-elev', hidden: '' })
     const carryValue = h('span', { class: 'fw-num' }, '-')
     const carryUnit = h('span', { class: 'fw-unit' }, 'yd')
     const clubName = h('span', { class: 'fw-label' }, CLUB_LABELS[0].name)
@@ -155,7 +169,7 @@ export function createHud(root: HTMLElement): Hud {
                 distValue,
                 h('span', { class: 'fw-unit' }, 'yd')
             ),
-            h('span', { class: 'fw-label' }, 'To pin')
+            h('span', { class: 'fw-label' }, 'To pin', elevEl)
         ),
         h('span', { class: 'fw-vrule', 'aria-hidden': 'true' }),
         h(
@@ -322,10 +336,12 @@ export function createHud(root: HTMLElement): Hud {
         el,
         swingPad,
         setHoleInfo(info) {
-            holeTitle.textContent =
+            holeTitleText.textContent =
                 info.number > 0
                     ? `Hole #${info.number}`
                     : (info.title ?? 'Practice hole')
+            holeNote.textContent = info.note ?? ''
+            holeNote.hidden = !info.note
             parEl.textContent = String(info.par)
         },
         setStrokes(n) {
@@ -349,8 +365,11 @@ export function createHud(root: HTMLElement): Hud {
                     ? `Last putt ${formatYards(shot.totalM)}`
                     : `Last shot ${formatYardsValue(shot.carryM)} carry, ${formatYards(shot.totalM)} total`
         },
-        setDistance(m) {
+        setDistance(m, dyM = 0) {
             distValue.textContent = formatYardsValue(m)
+            const elev = formatElevation(dyM)
+            elevEl.textContent = elev ?? ''
+            elevEl.hidden = elev === null
         },
         setClub(index, nominalCarryM) {
             const i = clampClubIndex(index)

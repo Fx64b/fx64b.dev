@@ -1,8 +1,12 @@
-// Menus: title, archive and result (SPEC 9). Plain DOM over the scene. The
-// screens only show data and report choices; the game owns storage and
-// navigation (it calls showTitle again on onBack, and so on).
+// Menus: title, archive, result and the cards of a nine-hole course
+// (SPEC 9). Plain DOM over the scene. The screens only show data and report
+// choices; the game owns storage and navigation (it calls showTitle again
+// on onBack, and so on).
+import type { HoleFeature } from '../shared/hole'
 import { ICONS, h, musicButton, soundButton, svg } from './dom'
 import {
+    courseShareText,
+    featureName,
     formatDate,
     formatToPar,
     formatYards,
@@ -26,6 +30,8 @@ export interface TitleData {
     lengthM: number
     /** The official result if today's hole is done, else null. */
     result?: PlayedScore | null
+    /** The state of the challenge toggle. Default off. */
+    challenge?: boolean
 }
 
 export interface ArchiveEntry {
@@ -53,24 +59,66 @@ export interface ResultData {
     url?: string
 }
 
-export type ScreenName = 'title' | 'archive' | 'result'
+/** One column of a scorecard. */
+export interface ScorecardHole {
+    par: number
+    /** Strokes, or null for a hole not played yet. */
+    strokes: number | null
+}
+
+/** The card between two holes of a course. */
+export interface CourseCardData {
+    seed: string
+    challenge: boolean
+    /** Every hole of the course. */
+    holes: ScorecardHole[]
+    /** Index of the hole just played. */
+    played: number
+    /** The next hole. */
+    next: { par: number; lengthM: number; feature?: HoleFeature | null }
+}
+
+/** The card at the end of a course. */
+export interface CourseResultData {
+    seed: string
+    challenge: boolean
+    holes: ScorecardHole[]
+    /** Appended to the share text, e.g. a link to the course. */
+    url?: string
+}
+
+export type ScreenName =
+    'title' | 'archive' | 'result' | 'course' | 'courseResult'
 
 export interface Screens {
     el: HTMLElement
     showTitle(data: TitleData): void
     showArchive(entries: ArchiveEntry[]): void
     showResult(data: ResultData): void
+    /** Between two holes of a course: the scorecard and the next hole. */
+    showCourseCard(data: CourseCardData): void
+    /** The end of a course: the scorecard and the share text. */
+    showCourseResult(data: CourseResultData): void
     hide(): void
     /** The screen on show, or null. */
     current(): ScreenName | null
     onPlayDaily(cb: () => void): () => void
     onPlayDate(cb: (date: string) => void): () => void
     onPlayRandom(cb: () => void): () => void
+    /** Play a random course of nine holes. */
+    onPlayCourse(cb: () => void): () => void
     onPlaySeed(cb: (seed: string) => void): () => void
+    /** The challenge toggle on the title changed. */
+    onChallengeToggle(cb: (on: boolean) => void): () => void
+    /** Next hole of a course. */
+    onNextHole(cb: () => void): () => void
     onPlayAgain(cb: () => void): () => void
     /** Archive button on the title screen. Call showArchive in it. */
     onOpenArchive(cb: () => void): () => void
-    /** Back from the archive or result (button or Escape). */
+    /**
+     * Back from the archive or a result (button or Escape), or quit a
+     * course from the card between its holes (button only).
+     */
     onBack(cb: (from: ScreenName) => void): () => void
     /** The state of the sound toggle on the title screen. */
     setSound(on: boolean): void
@@ -135,7 +183,10 @@ export function createScreens(root: HTMLElement): Screens {
         playDaily: new Set<Cb>(),
         playDate: new Set<Cb<[string]>>(),
         playRandom: new Set<Cb>(),
+        playCourse: new Set<Cb>(),
         playSeed: new Set<Cb<[string]>>(),
+        challenge: new Set<Cb<[boolean]>>(),
+        nextHole: new Set<Cb>(),
         playAgain: new Set<Cb>(),
         openArchive: new Set<Cb>(),
         sound: new Set<Cb>(),
@@ -340,9 +391,38 @@ export function createScreens(root: HTMLElement): Screens {
                     {},
                     'Mind the wind. One hole a day, the first round counts.'
                 ),
+                h(
+                    'li',
+                    {},
+                    '9 holes plays a random course. Challenge makes random holes, courses and seeds harder.'
+                ),
                 h('li', {}, 'M turns the sound on and off, N the music.')
             )
         )
+
+        // Challenge holes: a toggle for random holes, courses and seeds.
+        let challengeOn = d.challenge === true
+        const challengeState = h('span', { class: 'fw-toggle-state' })
+        const challengeNote = h(
+            'p',
+            { class: 'fw-challenge-note fw-muted' },
+            'Random holes, 9 holes and seeds bring island greens, steep drops, lake carries and more.'
+        )
+        const challenge = button(
+            [svg(ICONS.peak), h('span', {}, 'Challenge'), challengeState],
+            'fw-btn-secondary fw-challenge',
+            () => {
+                challengeOn = !challengeOn
+                showChallenge()
+                fire(cbs.challenge, challengeOn)
+            }
+        )
+        function showChallenge(): void {
+            challenge.setAttribute('aria-pressed', String(challengeOn))
+            challengeState.textContent = challengeOn ? 'On' : 'Off'
+            challengeNote.hidden = !challengeOn
+        }
+        showChallenge()
 
         const card = h(
             'div',
@@ -358,17 +438,28 @@ export function createScreens(root: HTMLElement): Screens {
             today,
             h(
                 'div',
-                { class: 'fw-row-2' },
-                button(
-                    [svg(ICONS.calendar), h('span', {}, 'Archive')],
-                    'fw-btn-secondary',
-                    () => fire(cbs.openArchive)
+                { class: 'fw-free' },
+                h(
+                    'div',
+                    { class: 'fw-row-2' },
+                    button(
+                        [svg(ICONS.calendar), h('span', {}, 'Archive')],
+                        'fw-btn-secondary',
+                        () => fire(cbs.openArchive)
+                    ),
+                    button(
+                        [svg(ICONS.shuffle), h('span', {}, 'Random hole')],
+                        'fw-btn-secondary',
+                        () => fire(cbs.playRandom)
+                    ),
+                    button(
+                        [svg(ICONS.course), h('span', {}, '9 holes')],
+                        'fw-btn-secondary',
+                        () => fire(cbs.playCourse)
+                    ),
+                    challenge
                 ),
-                button(
-                    [svg(ICONS.shuffle), h('span', {}, 'Random hole')],
-                    'fw-btn-secondary',
-                    () => fire(cbs.playRandom)
-                )
+                challengeNote
             ),
             seedForm,
             how
@@ -453,23 +544,8 @@ export function createScreens(root: HTMLElement): Screens {
 
     // --- Result --------------------------------------------------------------
 
-    function showResult(d: ResultData): void {
-        const text = shareText({
-            number: d.number,
-            seed: d.seed,
-            strokes: d.strokes,
-            par: d.par,
-            putts: d.putts,
-            penalties: d.penalties,
-            bunkers: d.bunkers,
-            url: d.url,
-        })
-        const title = d.number > 0 ? `Hole #${d.number}` : `Seed "${d.seed}"`
-        const sub = [
-            d.date ? formatDate(d.date) : null,
-            d.official ? null : 'Practice',
-        ].filter(Boolean) as string[]
-
+    /** The share text with a copy button. */
+    function shareBox(text: string): HTMLElement {
         const copyLabel = h('span', {}, 'Copy')
         const copyIcon = h('span', { class: 'fw-copy-icon' }, svg(ICONS.copy))
         const copy = button(
@@ -491,6 +567,39 @@ export function createScreens(root: HTMLElement): Screens {
                 })
             }
         )
+        return h(
+            'div',
+            { class: 'fw-share' },
+            h(
+                'div',
+                { class: 'fw-share-head' },
+                h('span', { class: 'fw-eyebrow' }, 'Share'),
+                copy
+            ),
+            h(
+                'pre',
+                { class: 'fw-share-text', 'aria-label': 'Share text' },
+                text
+            )
+        )
+    }
+
+    function showResult(d: ResultData): void {
+        const text = shareText({
+            number: d.number,
+            seed: d.seed,
+            strokes: d.strokes,
+            par: d.par,
+            putts: d.putts,
+            penalties: d.penalties,
+            bunkers: d.bunkers,
+            url: d.url,
+        })
+        const title = d.number > 0 ? `Hole #${d.number}` : `Seed "${d.seed}"`
+        const sub = [
+            d.date ? formatDate(d.date) : null,
+            d.official ? null : 'Practice',
+        ].filter(Boolean) as string[]
 
         const stat = (label: string, value: number) =>
             h(
@@ -549,21 +658,7 @@ export function createScreens(root: HTMLElement): Screens {
                 stat(d.penalties === 1 ? 'Penalty' : 'Penalties', d.penalties),
                 stat(d.bunkers === 1 ? 'Bunker' : 'Bunkers', d.bunkers)
             ),
-            h(
-                'div',
-                { class: 'fw-share' },
-                h(
-                    'div',
-                    { class: 'fw-share-head' },
-                    h('span', { class: 'fw-eyebrow' }, 'Share'),
-                    copy
-                ),
-                h(
-                    'pre',
-                    { class: 'fw-share-text', 'aria-label': 'Share text' },
-                    text
-                )
-            ),
+            shareBox(text),
             h(
                 'div',
                 { class: 'fw-row-2' },
@@ -576,12 +671,251 @@ export function createScreens(root: HTMLElement): Screens {
         mount('result', card, again)
     }
 
+    // --- Course ----------------------------------------------------------------
+
+    /** A scorecard: hole numbers, par and strokes, with totals. */
+    function scorecard(holes: ScorecardHole[], current = -1): HTMLElement {
+        let par = 0
+        let strokes = 0
+        let parPlayed = 0
+        holes.forEach((x) => {
+            par += x.par
+            if (x.strokes !== null) {
+                strokes += x.strokes
+                parPlayed += x.par
+            }
+        })
+        const played = holes.some((x) => x.strokes !== null)
+        const cell = (
+            tag: 'th' | 'td',
+            text: string,
+            attrs: Record<string, string | boolean> = {}
+        ) => h(tag, attrs, text)
+        const row = (label: string, cells: HTMLElement[], total: string) =>
+            h(
+                'tr',
+                {},
+                cell('th', label, { scope: 'row' }),
+                ...cells,
+                cell('td', total, { class: 'fw-sc-total' })
+            )
+        const table = h(
+            'table',
+            { class: 'fw-scorecard' },
+            h(
+                'thead',
+                {},
+                row(
+                    'Hole',
+                    holes.map((_, i) =>
+                        cell('th', String(i + 1), {
+                            scope: 'col',
+                            'data-current': i === current,
+                        })
+                    ),
+                    'Tot'
+                )
+            ),
+            h(
+                'tbody',
+                {},
+                row(
+                    'Par',
+                    holes.map((x, i) =>
+                        cell('td', String(x.par), {
+                            'data-current': i === current,
+                        })
+                    ),
+                    String(par)
+                ),
+                row(
+                    'Score',
+                    holes.map((x, i) => {
+                        const diff = x.strokes === null ? 0 : x.strokes - x.par
+                        return cell(
+                            'td',
+                            x.strokes === null ? '' : String(x.strokes),
+                            {
+                                class: 'fw-sc-score',
+                                'data-current': i === current,
+                                'data-score':
+                                    x.strokes === null
+                                        ? false
+                                        : diff < 0
+                                          ? 'under'
+                                          : diff === 0
+                                            ? 'par'
+                                            : 'over',
+                            }
+                        )
+                    }),
+                    played ? String(strokes) : ''
+                )
+            )
+        )
+        const count = holes.filter((x) => x.strokes !== null).length
+        // The running score, while the course goes on.
+        if (!played || count === holes.length) {
+            return table
+        }
+        return h(
+            'div',
+            { class: 'fw-sc' },
+            table,
+            h(
+                'p',
+                { class: 'fw-sc-caption' },
+                `${formatToPar(strokes - parPlayed)} after ${plural(count, 'hole')}`
+            )
+        )
+    }
+
+    function courseSub(seed: string, challenge: boolean): HTMLElement {
+        return h(
+            'p',
+            { class: 'fw-result-sub' },
+            h('span', { class: 'fw-muted' }, `Course "${seed}"`),
+            challenge ? h('span', { class: 'fw-tag' }, 'Challenge') : null
+        )
+    }
+
+    function showCourseCard(d: CourseCardData): void {
+        const just = d.holes[d.played]
+        const nextNumber = d.played + 2
+        const next = button(
+            [h('span', {}, `Hole ${nextNumber}`), svg(ICONS.chevron)],
+            'fw-btn-primary',
+            () => fire(cbs.nextHole)
+        )
+        const quit = button('Quit course', 'fw-btn-secondary', () =>
+            fire(cbs.back, 'course')
+        )
+        const facts = [
+            `Par ${d.next.par}`,
+            formatYards(d.next.lengthM),
+            d.next.feature ? featureName(d.next.feature) : null,
+        ].filter(Boolean) as string[]
+        const card = h(
+            'div',
+            { class: 'fw-card fw-course-card' },
+            h(
+                'header',
+                { class: 'fw-course-head' },
+                h(
+                    'h2',
+                    { class: 'fw-card-title' },
+                    `Hole ${d.played + 1} of ${d.holes.length}`
+                )
+            ),
+            courseSub(d.seed, d.challenge),
+            just.strokes !== null
+                ? h(
+                      'div',
+                      { class: 'fw-course-just' },
+                      h('strong', { class: 'fw-num' }, String(just.strokes)),
+                      h(
+                          'span',
+                          { class: 'fw-result-score' },
+                          scoreName(just.strokes, just.par)
+                      ),
+                      scoreChip(just.strokes, just.par)
+                  )
+                : null,
+            scorecard(d.holes, d.played),
+            h(
+                'div',
+                { class: 'fw-course-next' },
+                h('span', { class: 'fw-eyebrow' }, 'Next'),
+                h(
+                    'span',
+                    { class: 'fw-course-next-facts' },
+                    ...facts.flatMap((f, i) =>
+                        i === 0
+                            ? [h('span', {}, f)]
+                            : [
+                                  h('span', {
+                                      class: 'fw-sep',
+                                      'aria-hidden': 'true',
+                                  }),
+                                  h('span', {}, f),
+                              ]
+                    )
+                )
+            ),
+            h('div', { class: 'fw-row-2' }, quit, next)
+        )
+        mount('course', card, next)
+    }
+
+    function showCourseResult(d: CourseResultData): void {
+        const strokes: number[] = []
+        const pars: number[] = []
+        for (const x of d.holes) {
+            strokes.push(x.strokes ?? 0)
+            pars.push(x.par)
+        }
+        let total = 0
+        let par = 0
+        strokes.forEach((v) => (total += v))
+        pars.forEach((v) => (par += v))
+        const text = courseShareText({
+            seed: d.seed,
+            strokes,
+            pars,
+            challenge: d.challenge,
+            url: d.url,
+        })
+        const again = button('Play again', 'fw-btn-primary', () =>
+            fire(cbs.playAgain)
+        )
+        const card = h(
+            'div',
+            { class: 'fw-card fw-result-card fw-course-card' },
+            header(`${d.holes.length} holes`, 'courseResult'),
+            courseSub(d.seed, d.challenge),
+            h(
+                'div',
+                { class: 'fw-result-main' },
+                h('span', { class: 'fw-result-strokes fw-num' }, String(total)),
+                h(
+                    'div',
+                    { class: 'fw-result-name' },
+                    h(
+                        'span',
+                        { class: 'fw-result-score' },
+                        formatToPar(total - par)
+                    ),
+                    h(
+                        'span',
+                        { class: 'fw-muted' },
+                        `${plural(total, 'stroke')}, par ${par}`
+                    )
+                )
+            ),
+            scorecard(d.holes),
+            shareBox(text),
+            h(
+                'div',
+                { class: 'fw-row-2' },
+                button('Back to title', 'fw-btn-secondary', () =>
+                    fire(cbs.back, 'courseResult')
+                ),
+                again
+            )
+        )
+        mount('courseResult', card, again)
+    }
+
     // --- Keys ----------------------------------------------------------------
 
     function onKey(e: KeyboardEvent): void {
+        // Not on the card between the holes of a course: Escape must not
+        // end a course by accident.
         if (
             e.key !== 'Escape' ||
-            (current !== 'archive' && current !== 'result')
+            (current !== 'archive' &&
+                current !== 'result' &&
+                current !== 'courseResult')
         ) {
             return
         }
@@ -595,6 +929,8 @@ export function createScreens(root: HTMLElement): Screens {
         showTitle,
         showArchive,
         showResult,
+        showCourseCard,
+        showCourseResult,
         hide() {
             current = null
             el.setAttribute('data-hidden', '')
@@ -609,7 +945,10 @@ export function createScreens(root: HTMLElement): Screens {
         onPlayDaily: (cb) => on(cbs.playDaily, cb),
         onPlayDate: (cb) => on(cbs.playDate, cb),
         onPlayRandom: (cb) => on(cbs.playRandom, cb),
+        onPlayCourse: (cb) => on(cbs.playCourse, cb),
         onPlaySeed: (cb) => on(cbs.playSeed, cb),
+        onChallengeToggle: (cb) => on(cbs.challenge, cb),
+        onNextHole: (cb) => on(cbs.nextHole, cb),
         onPlayAgain: (cb) => on(cbs.playAgain, cb),
         onOpenArchive: (cb) => on(cbs.openArchive, cb),
         onBack: (cb) => on(cbs.back, cb),

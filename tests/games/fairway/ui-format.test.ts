@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+    courseShareText,
+    featureName,
     formatDate,
+    formatElevation,
     formatKmhValue,
     formatToPar,
     formatYards,
@@ -120,5 +123,45 @@ describe('dates', () => {
             'Friday, 27 November 2026'
         )
         expect(() => formatDate('2026-02-30')).toThrow()
+    })
+})
+
+describe('course and challenge texts', () => {
+    it('names the hole features', () => {
+        expect(featureName('island')).toBe('Island green')
+        expect(featureName('downhill')).toBe('Steep drop')
+        expect(featureName('carry')).toBe('Lake carry')
+    })
+
+    it('formats the height to the pin', () => {
+        expect(formatElevation(0)).toBe(null)
+        expect(formatElevation(1.2)).toBe(null)
+        expect(formatElevation(-1.3)).toBe(null)
+        expect(formatElevation(1.5)).toBe('2 yd up')
+        expect(formatElevation(11)).toBe('12 yd up')
+        expect(formatElevation(-7.4)).toBe('8 yd down')
+        expect(formatElevation(Number.NaN)).toBe(null)
+    })
+
+    it('makes the share text of a course', () => {
+        expect(
+            courseShareText({
+                seed: 'maple',
+                strokes: [4, 3, 5, 6, 4, 3, 4, 5, 4],
+                pars: [4, 3, 4, 5, 4, 3, 4, 5, 4],
+                challenge: true,
+                url: 'https://x.test/?course=maple&v=2&hard=1',
+            })
+        ).toBe(
+            'Fairway 9 holes "maple" - 38 (par 36, +2)\nChallenge holes\n4 3 5 6 4 3 4 5 4\nhttps://x.test/?course=maple&v=2&hard=1'
+        )
+        expect(
+            courseShareText({
+                seed: 'oak',
+                strokes: [3, 3],
+                pars: [4, 3],
+                challenge: false,
+            })
+        ).toBe('Fairway 2 holes "oak" - 6 (par 7, -1)\n3 3')
     })
 })

@@ -66,24 +66,26 @@ const NONE = effect(1, 1)
 //
 // | Club          | Fairway bunker   | Greenside bunker  |
 // | ------------- | ---------------- | ----------------- |
-// | Driver        | 0.16, 0.9, 0.8   | 0.08, 0.8, 0.6    |
-// | 3 wood        | 0.20, 0.9, 0.85  | 0.08, 0.8, 0.6    |
-// | 5 iron        | 0.73, 0.9, 1     | 0.09, 0.8, 0.6    |
-// | 7 iron        | 0.78, 0.9, 1     | 0.11, 0.8, 0.6    |
-// | 9 iron        | 0.82, 0.9, 1     | 0.135, 0.8, 0.6   |
+// | Driver        | 0.29, 0.9, 0.5   | 0.133, 0.8, 0.25  |
+// | 3 wood        | 0.344, 0.9, 0.5  | 0.132, 0.8, 0.25  |
+// | 5 iron        | 0.73, 0.9, 1     | 0.127, 0.8, 0.25  |
+// | 7 iron        | 0.78, 0.9, 1     | 0.142, 0.8, 0.25  |
+// | 9 iron        | 0.82, 0.9, 1     | 0.148, 0.8, 0.25  |
 // | PW, SW        | 0.85, 0.9, 1     | 0.88, 0.6, 1.15   |
 //
 // Fairway bunker: the ball must be picked clean off the sand. That is hard
 // with a long, flat club, which catches sand first: the ball comes out slow
 // and low and runs. On flat fairway a driver ends at about 0.55 of its
-// normal carry and a 3 wood at about 0.62, most of it on the ground.
+// normal carry and a 3 wood at about 0.62, close to half of it on the
+// ground.
 // Greenside bunker: the sand is soft and there is a lip in front. A wedge
 // plays an explosion shot: a cushion of sand carries the ball out high and
 // soft, with less spin. Any other club drives the ball into the lip: it
 // comes out low and slow and ends at about 0.45 of the normal carry of the
 // club on flat fairway (0.42 to 0.46), a short hop and then a run.
 // The carry factors of these weak shots are small because a slow, low ball
-// runs several times as far as it flies; they were chosen for the totals.
+// runs about as far as it flies or further; they were chosen for the
+// totals, so they must be solved again when the fairway roll changes.
 //
 // * and a bunker without a kind (0.80, 0.9, 1): the original rows, see
 // `solved` above.
@@ -107,8 +109,8 @@ const PLAIN_BUNKER: ClubLieEffect = {
 }
 
 const FAIRWAY_BUNKER: Record<Exclude<ClubId, 'putter'>, ClubLieEffect> = {
-    driver: effect(0.16, 0.9, 0.8),
-    wood3: effect(0.2, 0.9, 0.85),
+    driver: effect(0.292, 0.9, 0.5),
+    wood3: effect(0.344, 0.9, 0.5),
     iron5: effect(0.73, 0.9),
     iron7: effect(0.78, 0.9),
     iron9: effect(0.82, 0.9),
@@ -119,11 +121,11 @@ const FAIRWAY_BUNKER: Record<Exclude<ClubId, 'putter'>, ClubLieEffect> = {
 const GREENSIDE_WEDGE = effect(0.88, 0.6, 1.15)
 
 const GREENSIDE_BUNKER: Record<Exclude<ClubId, 'putter'>, ClubLieEffect> = {
-    driver: effect(0.08, 0.8, 0.6),
-    wood3: effect(0.08, 0.8, 0.6),
-    iron5: effect(0.09, 0.8, 0.6),
-    iron7: effect(0.11, 0.8, 0.6),
-    iron9: effect(0.135, 0.8, 0.6),
+    driver: effect(0.133, 0.8, 0.25),
+    wood3: effect(0.132, 0.8, 0.25),
+    iron5: effect(0.127, 0.8, 0.25),
+    iron7: effect(0.142, 0.8, 0.25),
+    iron9: effect(0.148, 0.8, 0.25),
     pw: GREENSIDE_WEDGE,
     sw: GREENSIDE_WEDGE,
 }
