@@ -28,6 +28,20 @@
 * migrate site from Next.js to Vite + React-TS with SSG ([39f441a](https://github.com/Fx64b/fx64b.dev/commit/39f441a746b83f702dbe5765360bdc142af89914))
 * several improvements to the ui ([43d9a25](https://github.com/Fx64b/fx64b.dev/commit/43d9a256e4ef772cf1a269c3fc6ea69985570ae3))
 
+## [5.16.0](https://github.com/Fx64b/fx64b.dev/compare/fx64b.dev-v5.15.0...fx64b.dev-v5.16.0) (2026-12-21)
+
+
+### Features
+
+* **fairway:** hole generator version 2 with more variety ([8c5994d](https://github.com/Fx64b/fx64b.dev/commit/8c5994de36677909e31f505449697f4e2fcf249d))
+* **fairway:** random 9 hole courses and a challenge toggle ([ee81e6b](https://github.com/Fx64b/fx64b.dev/commit/ee81e6b7e9c91e39d35fce634f20dfe10a9f08ab))
+* **fairway:** random 9 hole courses, challenge holes and more hole variety ([600bb91](https://github.com/Fx64b/fx64b.dev/commit/600bb91f7adecf7cbdbeb8bc45ab76ce29fc60ab))
+
+
+### Bug Fixes
+
+* **fairway:** less roll on the fairway ([7a54b34](https://github.com/Fx64b/fx64b.dev/commit/7a54b34a39b9194113f8095d51c02a42235020ac))
+
 ## [5.15.0](https://github.com/Fx64b/fx64b.dev/compare/fx64b.dev-v5.14.0...fx64b.dev-v5.15.0) (2026-12-17)
 
 
