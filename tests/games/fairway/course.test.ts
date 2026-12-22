@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
     CLUB_CARRY,
+    CURRENT_VERSION,
     createGround,
     generateDailyHole,
     generateHole,
@@ -122,14 +123,12 @@ describe('fairway hole generator', () => {
     // belongs in a new generator version, not in version 1.
     it('keeps the live daily holes and seed holes unchanged', () => {
         const prints = Object.fromEntries(
-            [
-                '2026-11-28',
-                '2026-11-29',
-                '2026-11-30',
-                '2026-12-01',
-                'alpha',
-            ].map((s) => [s, fingerprint(hole(s))])
+            ['2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01'].map(
+                (s) => [s, fingerprint(hole(s))]
+            )
         )
+        // Old seed links name no version: they play version 1.
+        prints.alpha = fingerprint(generateHole('alpha', { version: 1 }))
         expect(prints).toMatchInlineSnapshot(`
           {
             "2026-11-28": "5e73f012",
@@ -160,9 +159,10 @@ describe('fairway hole generator', () => {
         expect(daily.seed).toBe('2026-11-28')
         expect(daily.number).toBe(2)
         expect(fingerprint(daily)).toBe(fingerprint(hole('2026-11-28')))
-        expect(fingerprint(generateHole('test-0', { version: 1 }))).toBe(
-            fingerprint(hole('test-0'))
-        )
+        expect(
+            fingerprint(generateHole('test-0', { version: CURRENT_VERSION }))
+        ).toBe(fingerprint(hole('test-0')))
+        expect(generateHole('test-0', { version: 1 }).version).toBe(1)
         expect(() => generateHole('test-0', { version: 999 })).toThrow()
     })
 
@@ -462,7 +462,8 @@ describe('fairway hole generator', () => {
     })
 
     it('rejects broken holes in validation', () => {
-        const good = hole('test-3')
+        // A par 4: the tree on the centre line blocks the drive.
+        const good = generateHole('test-3', { par: 4 })
         expect(validateHole(good).ok).toBe(true)
 
         const offGreen = { ...good, pin: { ...good.pin, x: good.pin.x + 60 } }

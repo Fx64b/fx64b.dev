@@ -3,7 +3,8 @@
 //
 //   __fairway.shoot(power, aimOffset?, club?)   hit a shot now (aim phase)
 //   __fairway.playDaily('2026-11-27')           start a daily hole
-//   __fairway.playSeed('alpha')                 start a seed
+//   __fairway.playSeed('alpha', { challenge })  start a seed
+//   __fairway.playCourse('alpha', { challenge }) start a course of 9 holes
 //   __fairway.phase                             'menu', 'aim', 'flight', ...
 //   __fairway.round                             the round (ball, stats, ...)
 //   __fairway.renderer / hud / input / audio    the live modules
@@ -39,6 +40,7 @@ export function installDebugHook(deps: DebugDeps): void {
             },
             playDaily: menus.playDaily,
             playSeed: menus.playSeed,
+            playCourse: menus.playCourse,
             shoot: controller.shoot,
         },
     })

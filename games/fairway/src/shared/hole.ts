@@ -101,6 +101,20 @@ export interface HoleConditions {
     stimp: number
 }
 
+/**
+ * The special feature of a challenge hole (generator version 2 and later,
+ * only when the challenge option is on):
+ * - island: the green stands on an island.
+ * - downhill: the tee is high above the landing area.
+ * - uphill: the green sits on a plateau high above the fairway.
+ * - hillside: the whole hole lies across a steep slope.
+ * - carry: a lake between the tee and the fairway.
+ * - narrow: a narrow fairway between close lines of trees.
+ * - cape: a strong dogleg around a lake on the inside of the corner.
+ */
+export type HoleFeature =
+    'island' | 'downhill' | 'uphill' | 'hillside' | 'carry' | 'narrow' | 'cape'
+
 export interface HoleData {
     /** Generator version that made this hole. */
     version: number
@@ -128,4 +142,6 @@ export interface HoleData {
     water: WaterBody[]
     trees: Tree[]
     conditions: HoleConditions
+    /** The feature of a challenge hole. Missing or null on other holes. */
+    feature?: HoleFeature | null
 }

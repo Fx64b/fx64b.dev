@@ -47,13 +47,28 @@ await page.waitForFunction(
     null,
     { timeout: 60000 }
 )
-const start = page.getByRole('button', { name: 'Start building' })
-if (await start.isVisible().catch(() => false)) {
-    await start.click()
+// The tour opens on a new realm and holds the sim while it shows: skip it to
+// its last card and close it, then take the first boon.
+for (const sel of ['#tourSkip', '#tourNext', '#boonCards button']) {
+    const el = page.locator(sel).first()
+    if (await el.isVisible().catch(() => false)) {
+        await el.click()
+        await page.waitForTimeout(150)
+    }
 }
-const boon = page.locator('#boonCards > *').first()
-if (await boon.isVisible().catch(() => false)) {
-    await boon.click()
+const held = await page.evaluate(() =>
+    [
+        'helpOpen',
+        'tourOpen',
+        'overOpen',
+        'newOpen',
+        'realmOpen',
+        'boonOpen',
+    ].filter((k) => window.__thornwick.GV[k])
+)
+if (held.length) {
+    console.log('The sim is held by:', held.join(', '))
+    process.exit(1)
 }
 // The test drives the frames itself.
 await page.evaluate(() => {

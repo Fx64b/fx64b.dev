@@ -62,7 +62,9 @@ export function sendLordCaravan() {
     if (!road) {
         const s = frontTile(a.keepB),
             t = frontTile(b.keepB)
-        road = search([s], t, roadCost)
+        // The cheapest step of roadCost is 0.55 (a road): A* may expect that much
+        // a tile and still finds the cheapest road, opening far fewer tiles.
+        road = search([s], t, roadCost, false, 0.55)
             ? trace(s, t).map((i?) => [i % N, (i / N) | 0])
             : []
         GV.roads[key] = { t: GV.S.t, p: road }

@@ -1,10 +1,12 @@
 // Top-down preview of a generated hole, as a PNG.
 //
 //     node games/fairway/tools/preview-hole.ts <seed> <out.png> [scale]
+//         [--version=N] [--par=3|4|5] [--challenge]
 //
 // Needs Node 22.18 or newer (it runs TypeScript directly). The tee is on
 // the left and the hole plays to the right. `scale` is pixels per metre
-// (default 2).
+// (default 2). The flags pick the generator version and its options. The
+// shading darkens toward low ground, so climbs and drops show.
 import { writeFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { crc32, deflateSync } from 'node:zlib'
@@ -76,18 +78,28 @@ function encodePng(width: number, height: number, rgb: Uint8Array): Buffer {
     ])
 }
 
-const seed = process.argv[2]
-const outPath = process.argv[3]
-const scale = Number(process.argv[4] ?? 2)
+const flags = process.argv.slice(2).filter((a) => a.startsWith('--'))
+const args = process.argv.slice(2).filter((a) => !a.startsWith('--'))
+const seed = args[0]
+const outPath = args[1]
+const scale = Number(args[2] ?? 2)
 if (!seed || !outPath) {
     process.stderr.write(
-        'usage: node preview-hole.ts <seed> <out.png> [pixels per metre]\n'
+        'usage: node preview-hole.ts <seed> <out.png> [pixels per metre] [--version=N] [--par=3|4|5] [--challenge]\n'
     )
     process.exit(1)
 }
+const flag = (name: string): string | undefined =>
+    flags.find((f) => f === `--${name}` || f.startsWith(`--${name}=`))
+const versionFlag = flag('version')?.split('=')[1]
+const parFlag = flag('par')?.split('=')[1]
 
 const started = performance.now()
-const hole = generateHole(seed)
+const hole = generateHole(seed, {
+    version: versionFlag ? Number(versionFlag) : undefined,
+    par: parFlag ? (Number(parFlag) as 3 | 4 | 5) : undefined,
+    challenge: flag('challenge') !== undefined,
+})
 const elapsed = performance.now() - started
 const ground = createGround(hole)
 const { bounds } = hole
@@ -132,16 +144,25 @@ const disc = (
 
 // Surfaces with hillshade (light from the top left) and height tint.
 const light = [-0.5, 0.75, -0.45]
+const heights = hole.terrain.heights
+let low = Infinity
+let high = -Infinity
+for (let i = 0; i < heights.length; i++) {
+    low = Math.min(low, heights[i])
+    high = Math.max(high, heights[i])
+}
+const span = Math.max(1, high - low)
 for (let py = 0; py < height; py++) {
     for (let px = 0; px < width; px++) {
         const [x, z] = toWorld(px, py)
         const surface = ground.surface(x, z)
         const n = ground.normal(x, z)
         const lit = n.x * light[0] + n.y * light[1] + n.z * light[2]
+        const tint = 0.75 + 0.35 * ((ground.height(x, z) - low) / span)
         const shade =
             surface === 'water'
                 ? 1
-                : Math.min(1.5, Math.max(0.45, 1 + (lit - light[1]) * 5))
+                : tint * Math.min(1.5, Math.max(0.45, 1 + (lit - light[1]) * 5))
         const c = COLOURS[surface]
         put(px, py, [
             Math.min(255, c[0] * shade),
@@ -178,7 +199,8 @@ const check = validateHole(hole, ground)
 const yards = holeLength(hole) / 0.9144
 process.stdout.write(
     [
-        `seed ${seed}  v${hole.version}  #${hole.number}`,
+        `seed ${seed}  v${hole.version}  #${hole.number}  feature ${hole.feature ?? 'none'}`,
+        `tee ${hole.tee.y.toFixed(1)} m  pin ${hole.pin.y.toFixed(1)} m  ground ${low.toFixed(1)} to ${high.toFixed(1)} m`,
         `par ${hole.par}  ${yards.toFixed(0)} yd  difficulty ${hole.difficulty.toFixed(2)}`,
         `wind ${(hole.conditions.windSpeed * 3.6).toFixed(0)} km/h  stimp ${hole.conditions.stimp}  air ${hole.conditions.airDensity.toFixed(3)}`,
         `bunkers ${hole.bunkers.length}  water ${hole.water.length}  trees ${hole.trees.length}`,

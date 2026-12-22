@@ -16,7 +16,7 @@ import {
 } from '../physics'
 import type { Renderer } from '../render'
 import type { HoleData, Vec3 } from '../shared/hole'
-import { type Hud, type Minimap, scoreName } from '../ui'
+import { type Hud, type Minimap, featureName, scoreName } from '../ui'
 import { flightWind, sampleAt } from './flight'
 import { lieDetail, lieDetailLabel } from './lie'
 import { PREVIEW_MIN_POWER, previewPoints } from './preview'
@@ -67,11 +67,21 @@ export interface ControllerDeps {
     audio: GameAudio
 }
 
+/** Title and note of the hole card, e.g. for a hole of a course. */
+export interface RoundLabel {
+    title?: string
+    note?: string
+}
+
 export interface RoundController {
     /** Show a hole behind the menus: overview camera, no HUD, no input. */
     showMenu(hole: HoleData): void
-    /** Start a round on a hole. The caller hides the menus. */
-    startRound(hole: HoleData): void
+    /**
+     * Start a round on a hole. The caller hides the menus. `label` sets
+     * the title of the hole card (default "Hole #n", or the seed) and a
+     * note after it.
+     */
+    startRound(hole: HoleData, label?: RoundLabel): void
     /** Called when a round is over and the scene is back in menu mode. */
     onFinish(cb: (round: Round) => void): void
     /** Advance the round by one frame (dt in s). Call before rendering. */
@@ -131,7 +141,7 @@ export function createRoundController(deps: ControllerDeps): RoundController {
 
     // --- Aim -----------------------------------------------------------------
 
-    function startRound(h: HoleData): void {
+    function startRound(h: HoleData, label: RoundLabel = {}): void {
         setHole(h)
         round = createRound(h)
         audio.setScene('round')
@@ -141,11 +151,15 @@ export function createRoundController(deps: ControllerDeps): RoundController {
         hud.setLastShot(null)
         renderer.setTrail(null)
         hud.setHoleInfo({
-            number: h.number,
+            number: label.title ? 0 : h.number,
             par: h.par,
-            title: h.number > 0 ? undefined : `Seed ${h.seed}`,
+            title: label.title ?? (h.number > 0 ? undefined : `Seed ${h.seed}`),
+            note: label.note,
         })
         beginAim(true)
+        if (h.feature) {
+            hud.toast(featureName(h.feature), { duration: 3200 })
+        }
     }
 
     /** Ready for the next shot: suggest a club and aim down the hole. */
@@ -160,7 +174,7 @@ export function createRoundController(deps: ControllerDeps): RoundController {
         renderer.setBall(r.ball, true)
         hud.setStrokes(r.stats.strokes)
         hud.setLie(r.lie, lieDetailLabel(lieDetail(r.hole, r.lie, r.ball)))
-        hud.setDistance(distanceToPin(r))
+        hud.setDistance(distanceToPin(r), r.hole.pin.y - r.ball.y)
         hud.showSkip(false)
         input.setSkippable(false)
         input.setEnabled(true)

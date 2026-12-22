@@ -7,7 +7,7 @@ person. The physics are realistic. The interface gives only a little help.
 
 | Topic            | Decision                                                                          |
 | ---------------- | --------------------------------------------------------------------------------- |
-| Holes per day    | One                                                                               |
+| Holes per day    | One (plus random holes and random courses of nine holes)                          |
 | Visual style     | Clean realism without much detail. Cozy and calm, not low poly.                   |
 | Power above 100% | Capped at 100%                                                                    |
 | Power feedback   | A small meter                                                                     |
@@ -141,7 +141,7 @@ table of carry against speed is computed once per club.
 
 | Surface       | Bounce        | Roll              | Next shot                                                           |
 | ------------- | ------------- | ----------------- | ------------------------------------------------------------------- |
-| Tee / Fairway | medium        | medium            | normal                                                              |
+| Tee / Fairway | medium        | short             | normal                                                              |
 | First cut     | lower         | slower            | about -5% distance (see lie quality)                                |
 | Rough         | low           | slow              | about -15% distance, less spin (see lie quality)                    |
 | Bunker        | almost none   | stops quickly     | depends on the club and the bunker (see below)                      |
@@ -152,6 +152,10 @@ table of carry against speed is computed once per club.
 All lie effects are fixed values, not random. If the water drop lands in
 water or out of bounds, the ball is dropped where it crossed in.
 
+The fairway keeps the roll short (Stimp about 3): a driver runs about 15 m
+on flat ground, a 5 iron about 8 m and a 7 iron about 3 m. The green keeps
+its fast roll.
+
 **Lie quality** (rough and first cut): the ball sits up, sits normally or
 sits down. It is deterministic from the ball position and the hole seed
 (`game/lie.ts`; rough about 25% up and 25% down). Sitting up in the rough is
@@ -160,10 +164,12 @@ and rolls further. Sitting down loses about a third of the distance.
 
 **Bunkers** (`physics/lies.ts`): every club can be played, but long clubs
 are poor from sand. From a fairway bunker the woods become low runners
-(about 55-60% of their carry in total) and the irons lose 15-25%. From a
-greenside bunker only the wedges play a soft explosion shot (about 12%
-loss, less spin, a higher launch); every other club catches the lip and
-runs out low to under half its carry.
+(about 55-60% of their carry in total, close to half of it on the ground)
+and the irons lose 15-25%. From a greenside bunker only the wedges play a
+soft explosion shot (about 12% loss, less spin, a higher launch); every
+other club catches the lip and runs out low to under half its carry. The
+bunker values depend on the fairway roll: solve them again when it
+changes.
 
 ## 6. Hole generation
 
@@ -187,7 +193,32 @@ runs out low to under half its carry.
   sub-seed is used.
 - **Generator version:** each date maps to a generator version. Old versions
   stay in the code unchanged, so archive holes never change. A test pins a
-  fingerprint of the launch-day holes.
+  fingerprint of the launch-day holes. Daily holes use version 1 until
+  2026-12-31 and version 2 from 2027-01-01 (`VERSION_SCHEDULE` in
+  `course/versions.ts`). Random holes, seeds and courses use the current
+  version (2).
+- **Version 2** (`course/v2/`) adds variety to every hole:
+    - Slight height differences: a broad swell under the hole, stronger hills
+      off the line of play, a steeper tilt on about a third of the holes and
+      a raised tee on about a third of the holes.
+    - Small ponds beside the landing zones (one on about half of the holes,
+      sometimes two), clear of the fairway.
+    - Options: a fixed par (for courses) and challenge holes.
+- **Challenge holes** (version 2, with the option on): each hole gets one
+  feature, which the HUD names when the hole starts.
+
+    | Feature  | Name         | Par     | What it is                                                |
+    | -------- | ------------ | ------- | --------------------------------------------------------- |
+    | island   | Island green | 3       | The green on an island, ringed by water                   |
+    | downhill | Steep drop   | 3, 4, 5 | The pin 11 to 20 m below the tee                          |
+    | uphill   | Uphill climb | 3, 4, 5 | The green on a plateau 7 to 15 m above the tee            |
+    | hillside | Hillside     | 3, 4, 5 | The hole runs along a slope (3.5 to 6% across)            |
+    | carry    | Lake carry   | 4, 5    | A lake from the tee, the fairway starts 120 to 190 m out  |
+    | narrow   | Narrow chute | 4, 5    | A fairway 18 to 25 yd wide with trees close on both sides |
+    | cape     | Lake corner  | 4, 5    | A dogleg around a lake: cut the corner over the water     |
+
+    Challenge holes also lean harder (difficulty 0.4 to 1).
+
 - **Decoration** (render only, no effect on play): shrubs, rocks and
   wildflowers in deep rough at least 22 m off the line of play, reeds at
   pond edges, a bench and a ball washer at the tee, and 100/150/200 yd posts
@@ -207,7 +238,9 @@ runs out low to under half its carry.
   putt), until the next shot.
 - A faint trail of the last ball flight that grows behind the ball and
   stays until the next shot.
-- Distance to the pin in yards.
+- Distance to the pin in yards, and the height of the pin over the ball
+  ("8 yd down") when it is 2 yd or more.
+- In a course: "Hole n of 9" and the score to par so far.
 - Selected club and its nominal carry in yards (the putter shows its full
   roll).
 - Wind arrow relative to the aim, and speed in km/h.
@@ -225,20 +258,37 @@ runs out low to under half its carry.
   hint, short messages (on the green, in the water, ...) and the sound
   toggle.
 
-## 9. Daily, archive and random
+## 9. Daily, archive, random and courses
 
 - The first full play of the day is the official score. Later plays are
   practice.
 - Archive: every date from the launch day (2026-11-27, hole #1) to today,
   with the player's score.
-- Random seed and custom seed (shareable). Links: `?date=YYYY-MM-DD` plays a
-  daily hole, `?seed=<text>` a seed, `?quality=low|high` sets the render
-  tier (phones default to low).
-- Storage: localStorage (results, sound and music settings, the hint). Every
-  access is guarded; the game works without it.
+- Random seed and custom seed (shareable).
+- **9 holes:** a random course of nine holes from one seed
+  (`course/course.ts`). The par mix is that of a real nine-hole course:
+  two par 3s and two par 5s (par 36), or one par 5 less or one par 3 more
+  (par 35). A par 3 is never the first hole and never follows a par 3.
+  Each hole has its own seed (`<course seed>/<n>`) and a fixed par. Between
+  the holes a card shows the scorecard and the next hole (par, length,
+  feature); "Quit course" goes back to the title. At the end the result
+  shows the scorecard and the share text. Courses are not saved.
+- **Challenge toggle** (title, saved): random holes, seeds and courses get
+  challenge holes (see 6). A course with the toggle on has five challenge
+  holes, one of them a par 3. Daily holes never change.
+- Links: `?date=YYYY-MM-DD` plays a daily hole, `?seed=<text>` a seed and
+  `?course=<text>` a course. With a seed or a course, `v=<n>` sets the
+  generator version and `hard=1` turns on challenge holes. A seed link
+  without `v` is older than versions in links and uses version 1; an
+  unknown version uses the current one; courses need version 2 or later.
+  `?quality=low|high` sets the render tier (phones default to low).
+- Storage: localStorage (results, sound and music settings, the challenge
+  toggle, the hint). Every access is guarded; the game works without it.
 - A shot is (club, aim, power), so a round can be replayed from its seed and
   shots.
 - Share text: `Fairway #<n> - <strokes> (par <par>)` plus a short summary.
+  For a course: `Fairway 9 holes "<seed>" - <strokes> (par <par>, <to par>)`,
+  the strokes of each hole and the link.
 
 ## 10. Sound
 
@@ -264,7 +314,8 @@ games/fairway/
     main.ts    composition root and frame loop
     shared/    HoleData: the contract between course, physics and render
     physics/   flight, ground contact, clubs, surfaces, units (no Three.js)
-    course/    seeds and dates, PRNG, versioned hole generator, validation
+    course/    seeds and dates, PRNG, versioned hole generator (v1/, v2/),
+               hole options, nine-hole course plans, validation
     game/      round rules, storage, and the game flow:
                controller (phase machine), menus, flight playback,
                path preview, sound settings, debug hook (window.__fairway)

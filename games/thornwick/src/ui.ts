@@ -370,7 +370,7 @@ export const ENAME = {
 }
 /* How towers, watchtowers and mangonels treat foe buildings (sim.ts). */
 const SIEGE_HOW =
-    'When no raider is in reach, it shoots at foe buildings in reach: a bandit camp, or the buildings of a lord who is at war with you. Buildings that shoot back come first. Arrows do half damage to buildings. A building under fire does not repair. Rival towers do the same to your buildings while their lord is at war with you.'
+    'When no raider is in reach, it shoots at foe buildings in reach: a bandit camp, or the buildings of a lord you have no trade route with. A trade route keeps a lord safe from it, unless that lord is at war with you. Buildings that shoot back come first. Arrows do half damage to buildings. A building under fire does not repair. Rival towers shoot at your buildings only while their lord is at war with you.'
 const UNIT_ORDER = [
     'sword',
     'pike',

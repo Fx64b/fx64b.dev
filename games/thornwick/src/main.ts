@@ -9,7 +9,7 @@ import * as ECO from './eco'
 import { closeRealm, openRealm } from './ecoui'
 import { EVENTS, pickEvent, startEvent } from './events'
 import * as GROUND from './ground'
-import { groundInit } from './ground'
+import { flushGround, groundInit } from './ground'
 import { initFrame } from './hudui'
 import { lookAt, pick, readTheme, resize } from './input'
 import { refreshOwn } from './land'
@@ -184,6 +184,8 @@ export function step(real?) {
             GV.parts = GV.parts.filter((p?) => p.t < p.life)
         }
     }
+    // Ground tiles that changed, a few milliseconds' worth each frame.
+    flushGround(3)
 }
 export function frame(now?) {
     const real = Math.min(0.1, (now - GV.last) / 1000 || 0)

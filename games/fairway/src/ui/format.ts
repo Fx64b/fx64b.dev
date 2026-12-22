@@ -2,7 +2,7 @@
 // everything shown to the player is converted here: yards and km/h.
 import { dailySeed, parseDateSeed } from '../course/seed'
 import { mToYd, msToKmh } from '../physics/units'
-import type { SurfaceId } from '../shared/hole'
+import type { HoleFeature, SurfaceId } from '../shared/hole'
 
 /** Yards as a number string: whole yards, one decimal below 10 yd. */
 export function formatYardsValue(m: number): string {
@@ -42,6 +42,36 @@ const LIE_NAMES: Record<SurfaceId, string> = {
 
 export function lieName(lie: SurfaceId): string {
     return LIE_NAMES[lie] ?? lie
+}
+
+const FEATURE_NAMES: Record<HoleFeature, string> = {
+    island: 'Island green',
+    downhill: 'Steep drop',
+    uphill: 'Uphill climb',
+    hillside: 'Hillside',
+    carry: 'Lake carry',
+    narrow: 'Narrow chute',
+    cape: 'Lake corner',
+}
+
+/** The name of the feature of a challenge hole, e.g. "Island green". */
+export function featureName(feature: HoleFeature): string {
+    return FEATURE_NAMES[feature] ?? feature
+}
+
+/**
+ * The height of the pin over the ball, for the HUD: "12 yd up",
+ * "8 yd down", or null when the difference is under 2 yd.
+ */
+export function formatElevation(dyM: number): string | null {
+    if (!Number.isFinite(dyM)) {
+        return null
+    }
+    const yd = Math.round(mToYd(Math.abs(dyM)))
+    if (yd < 2) {
+        return null
+    }
+    return `${yd} yd ${dyM > 0 ? 'up' : 'down'}`
 }
 
 /** Golf name for a score on one hole. */
@@ -119,6 +149,39 @@ export function shareText(d: ShareData): string {
         parts.push(plural(d.bunkers, 'bunker'))
     }
     const lines = [head, `${scoreName(d.strokes, d.par)} - ${parts.join(', ')}`]
+    if (d.url) {
+        lines.push(d.url)
+    }
+    return lines.join('\n')
+}
+
+export interface CourseShareData {
+    seed: string
+    /** Strokes on each hole, in order. */
+    strokes: number[]
+    /** Par of each hole, in order. */
+    pars: number[]
+    challenge: boolean
+    /** Optional link appended as a last line. */
+    url?: string
+}
+
+/** The share text of a course:
+ *  "Fairway 9 holes "maple" - 38 (par 36, +2)"
+ *  "Challenge holes" (only with challenge holes)
+ *  "4 5 3 4 4 6 3 5 4" */
+export function courseShareText(d: CourseShareData): string {
+    let strokes = 0
+    let par = 0
+    d.strokes.forEach((s) => (strokes += s))
+    d.pars.forEach((p) => (par += p))
+    const lines = [
+        `Fairway ${d.pars.length} holes "${d.seed}" - ${strokes} (par ${par}, ${formatToPar(strokes - par, true)})`,
+    ]
+    if (d.challenge) {
+        lines.push('Challenge holes')
+    }
+    lines.push(d.strokes.join(' '))
     if (d.url) {
         lines.push(d.url)
     }

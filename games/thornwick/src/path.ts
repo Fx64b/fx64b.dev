@@ -291,6 +291,7 @@ export function costFor(kind: string, o: number, make: (o: number) => any) {
     let f = costCache.get(k)
     if (!f) {
         f = make(o)
+        ;(f as any).k = k
         costCache.set(k, f)
     }
     return f
@@ -320,13 +321,16 @@ export const siegeOf = (o: number) =>
         }
         return terrCost(i, b)
     })
-export const rivWalk = (i?) => {
-    const b = bmap[i]
-    if (b && (isHuman(b.o) || !DEF[b.t].walk)) {
-        return Infinity
-    }
-    return terrCost(i, b)
-}
+export const rivWalk = Object.assign(
+    (i?) => {
+        const b = bmap[i]
+        if (b && (isHuman(b.o) || !DEF[b.t].walk)) {
+            return Infinity
+        }
+        return terrCost(i, b)
+    },
+    { k: 'riv' }
+)
 /** The cost of a road of human o. */
 export const planOf = (o: number) =>
     costFor('plan', o, (o) => (i?) => {

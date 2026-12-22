@@ -60,6 +60,8 @@ export const SNAP_GV = [
     'flowDirty',
     'flowLazy',
     'flowTick',
+    'foeBAt',
+    'foeBT',
     'fogCd',
     'gateCd',
     'humanSpots',

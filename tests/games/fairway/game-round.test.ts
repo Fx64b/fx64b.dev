@@ -20,7 +20,8 @@ import {
 } from '../../../games/fairway/src/physics'
 import type { SurfaceId, Tree } from '../../../games/fairway/src/shared/hole'
 
-const hole = generateHole('alpha')
+// A long par 5 of version 1.
+const hole = generateHole('alpha', { version: 1 })
 
 // A flat test range: tee at the origin, the hole along +z. Water from 100 m
 // to 140 m, out of bounds beyond x = 30, the green around the pin.

@@ -420,6 +420,11 @@ function installScript(T, log, scenario, HID) {
                     b.cd = 1e9
                 }
             }
+            // A small garrison at the first keep so the battle always inflicts
+            // casualties on the attacking host while still falling to it.
+            for (let i = 0; i < 3; i++) {
+                T.addSoldier(keep(), KX + i, KY + 3.5, 'archer')
+            }
         },
         3600: null,
         6000: null,
@@ -577,12 +582,21 @@ function installScript(T, log, scenario, HID) {
                     log.cover.pvpHurt || 0,
                     K ? Math.round(K.max - Math.max(0, K.hp)) : 0
                 )
-                const m = GV.S.sold.filter((s) => s.o !== o).length
-                if (log.lastOther !== undefined && m < log.lastOther) {
-                    log.cover.pvpLost =
-                        (log.cover.pvpLost || 0) + log.lastOther - m
+                log.lastOther = log.lastOther || {}
+                for (const P of GV.S.pl) {
+                    if (P.id === o) {
+                        continue
+                    }
+                    const m = GV.S.sold.filter((s) => s.o === P.id).length
+                    if (
+                        log.lastOther[P.id] !== undefined &&
+                        m < log.lastOther[P.id]
+                    ) {
+                        log.cover.pvpLost =
+                            (log.cover.pvpLost || 0) + log.lastOther[P.id] - m
+                    }
+                    log.lastOther[P.id] = m
                 }
-                log.lastOther = m
             }
             log.cover.trade = Math.max(
                 log.cover.trade || 0,

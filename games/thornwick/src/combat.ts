@@ -14,33 +14,45 @@ import { GV } from './vars'
    who is near without looking at every unit on the map. */
 const BS = 4,
     BW = Math.ceil(N / BS)
-const cells: any[][] = Array.from({ length: BW * BW }, () => [])
+const cells: any[][] = Array.from({ length: BW * BW }, () => []),
+    // The same units by side: your soldiers, and everyone else.
+    cellsS: any[][] = Array.from({ length: BW * BW }, () => []),
+    cellsE: any[][] = Array.from({ length: BW * BW }, () => [])
 const cellXY = (v?) => Math.min(BW - 1, Math.max(0, (v / BS) | 0))
 const used: number[] = []
+/* The champions of the lords on the map, this tick. */
+const heroes = []
 GV.warOn = {}
-function put(u?) {
+function put(u?, side?) {
     const k = cellXY(u.x) + cellXY(u.y) * BW
     if (!cells[k].length) {
         used.push(k)
     }
     cells[k].push(u)
+    side[k].push(u)
 }
 export function buildGrid() {
     for (const k of used) {
         cells[k].length = 0
+        cellsS[k].length = 0
+        cellsE[k].length = 0
     }
     used.length = 0
+    heroes.length = 0
     for (const s of GV.S.sold) {
         if (!s.dead) {
-            put(s)
+            put(s, cellsS)
         }
     }
     GV.warOn = {}
     for (const e of GV.S.en) {
         if (!e.dead) {
-            put(e)
+            put(e, cellsE)
             if (e.mode === 'war') {
                 GV.warOn[e.foe] = 1
+            }
+            if (e.type === 'hero') {
+                heroes.push(e)
             }
         }
     }
@@ -51,14 +63,30 @@ export const gridCells = () => used.map((k) => [k, cells[k]] as [number, any[]])
 export function setGridCells(l: [number, any[]][]) {
     for (const k of used) {
         cells[k].length = 0
+        cellsS[k].length = 0
+        cellsE[k].length = 0
     }
     used.length = 0
+    heroes.length = 0
     for (const [k, us] of l) {
         used.push(k)
-        cells[k].push(...us)
+        for (const u of us) {
+            cells[k].push(u)
+            if (u.side) {
+                cellsE[k].push(u)
+                if (u.type === 'hero') {
+                    heroes.push(u)
+                }
+            } else {
+                cellsS[k].push(u)
+            }
+        }
     }
 }
 export function eachNear(x?, y?, r?, fn?) {
+    eachIn(cells, x, y, r, fn)
+}
+function eachIn(grid?, x?, y?, r?, fn?) {
     const x0 = cellXY(x - r),
         x1 = cellXY(x + r),
         y0 = cellXY(y - r),
@@ -66,7 +94,7 @@ export function eachNear(x?, y?, r?, fn?) {
     const r2 = r * r
     for (let cy = y0; cy <= y1; cy++) {
         for (let cx = x0; cx <= x1; cx++) {
-            const c = cells[cx + cy * BW]
+            const c = grid[cx + cy * BW]
             for (let k = 0; k < c.length; k++) {
                 const o = c[k],
                     dx = o.x - x,
@@ -212,6 +240,23 @@ export function highAt(x?, y?) {
     return false
 }
 export const inWood = (x?, y?) => terrain[clampN(x) + clampN(y) * N] === 1
+/* The captain (yours) or a champion (a lord's) within 5 tiles, on the side of u. */
+function leaderNear(u?) {
+    const near = (o?) =>
+        o !== u &&
+        !o.dead &&
+        (o.x - u.x) * (o.x - u.x) + (o.y - u.y) * (o.y - u.y) <= 25
+    if (!u.side) {
+        const c = captain(u.o)
+        return !!c && near(c)
+    }
+    for (const h of heroes) {
+        if (h.fac === u.fac && h.side === u.side && near(h)) {
+            return true
+        }
+    }
+    return false
+}
 /* Every half second: look around, gain or lose heart, and break when it runs out. */
 export function moraleTick(u?, dt?, bannerAt?) {
     if (u.rout > 0) {
@@ -241,15 +286,30 @@ export function moraleTick(u?, dt?, bannerAt?) {
     let al = 0,
         fo = 0,
         lead = false
-    eachNear(u.x, u.y, 5, (o?) => {
-        if (o === u) {
-            return
+    // Foes first, from the grid of the other side. Most units most of the time
+    // have none near, and then the weight of their friends does not matter.
+    const foe = (o?) => {
+        if (o !== u && hostile(u, o) && hyp(o.x - u.x, o.y - u.y) < 4.5) {
+            fo += weight(o)
         }
-        if (hostile(u, o)) {
-            if (hyp(o.x - u.x, o.y - u.y) < 4.5) {
-                fo += weight(o)
+    }
+    if (u.side) {
+        eachIn(cellsS, u.x, u.y, 5, foe)
+        // Units of the lords fight each other only in a war (hostile).
+        if (u.mode === 'war' || GV.warOn[u.fac]) {
+            eachIn(cellsE, u.x, u.y, 5, foe)
+        }
+    } else {
+        eachIn(cellsE, u.x, u.y, 5, foe)
+        if (pvp()) {
+            eachIn(cellsS, u.x, u.y, 5, foe)
+        }
+    }
+    if (fo > 0) {
+        eachNear(u.x, u.y, 5, (o?) => {
+            if (o === u || hostile(u, o) || o.side !== u.side) {
+                return
             }
-        } else if (o.side === u.side) {
             al += weight(o)
             if (
                 (o.kind === 'captain' && o === captain(o.o)) ||
@@ -257,8 +317,10 @@ export function moraleTick(u?, dt?, bannerAt?) {
             ) {
                 lead = true
             }
-        }
-    })
+        })
+    } else {
+        lead = leaderNear(u)
+    }
     let d = 3
     if (fo > al * 1.4 + 1) {
         d -= 4 * Math.min(3, fo / (al + 1))

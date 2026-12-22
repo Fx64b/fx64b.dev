@@ -254,9 +254,34 @@ export function costOf(t: string, o: number) {
     }
     return DEF[t].cost
 }
+/*
+ * The rings round each tile depend only on where your walls, towers and gates
+ * stand. A signature of those (two sums, so the order of the list does not
+ * matter) skips the work when none was built or lost since the last time.
+ */
+let baileySig = ''
+let baileyS = null
+let dq: Int32Array = null
 export function computeBailey() {
+    let n = 0,
+        h1 = 0,
+        h2 = 0
+    for (const b of GV.S.b) {
+        if (isHuman(b.o) && WALLISH[b.t]) {
+            const k = b.x + b.y * N + b.s * NN
+            n++
+            h1 = (h1 + Math.imul(k, 0x9e3779b1)) | 0
+            h2 = (h2 + Math.imul(k ^ (k >>> 7), 0x85ebca6b)) | 0
+        }
+    }
+    const sig = n + ':' + h1 + ':' + h2
+    if (baileyS === GV.S && sig === baileySig) {
+        return
+    }
+    baileyS = GV.S
+    baileySig = sig
     bailey.fill(255)
-    const dq = new Int32Array(NN * 2 + 4)
+    dq = dq || new Int32Array(NN * 2 + 4)
     let h = NN,
         tl = NN
     const wc = (i?) => {

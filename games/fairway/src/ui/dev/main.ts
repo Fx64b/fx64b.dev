@@ -27,6 +27,8 @@ const STATES = [
     'archive',
     'result',
     'result-practice',
+    'course-card',
+    'course-result',
     'map-par5',
     'map-par3',
 ] as const
@@ -333,6 +335,7 @@ function show(s: DevState): void {
                 par: game.par,
                 lengthM: game.lengthM,
                 result: null,
+                challenge: true,
             })
             break
         case 'title-played':
@@ -361,8 +364,35 @@ function show(s: DevState): void {
                 official: s === 'result',
             })
             break
+        case 'course-card':
+            screens.showCourseCard({
+                seed: 'maple',
+                challenge: true,
+                holes: COURSE.map((par, i) => ({
+                    par,
+                    strokes: i < 4 ? COURSE_SCORES[i] : null,
+                })),
+                played: 3,
+                next: { par: 3, lengthM: 152, feature: 'island' },
+            })
+            break
+        case 'course-result':
+            screens.showCourseResult({
+                seed: 'maple',
+                challenge: true,
+                holes: COURSE.map((par, i) => ({
+                    par,
+                    strokes: COURSE_SCORES[i],
+                })),
+                url: `${location.origin}/games/fairway.html?course=maple&v=2&hard=1`,
+            })
+            break
     }
 }
+
+/** A course for the course states: pars and strokes. */
+const COURSE = [4, 5, 3, 4, 3, 4, 4, 5, 4]
+const COURSE_SCORES = [5, 5, 2, 6, 3, 4, 5, 6, 4]
 
 for (const s of STATES) {
     const b = document.createElement('button')

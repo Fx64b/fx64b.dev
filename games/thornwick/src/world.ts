@@ -43,6 +43,7 @@ import {
     kMul,
     knows,
     makeRival,
+    openProps,
     rebuildProps,
     reg,
     terrain,
@@ -500,6 +501,26 @@ function updateBounds() {
     }
     GV.wb = { x0, y0, x1, y1 }
 }
+/* Land only opens: the open tiles of a rectangle widen the bounds, without a
+   walk over the whole map. */
+function growBounds(x0?, y0?, x1?, y1?) {
+    if (!GV.wb) {
+        updateBounds()
+        return
+    }
+    const w = { ...GV.wb }
+    for (let y = Math.max(0, y0); y <= Math.min(N - 1, y1); y++) {
+        for (let x = Math.max(0, x0); x <= Math.min(N - 1, x1); x++) {
+            if (terrain[x + y * N] !== VOID) {
+                w.x0 = Math.min(w.x0, x)
+                w.x1 = Math.max(w.x1, x)
+                w.y0 = Math.min(w.y0, y)
+                w.y1 = Math.max(w.y1, y)
+            }
+        }
+    }
+    GV.wb = w
+}
 /* Set the live terrain of the tiles in a rectangle from the land and the changes made to it. */
 function reopen(x0?, y0?, x1?, y1?) {
     for (let y = Math.max(0, y0); y <= Math.min(N - 1, y1); y++) {
@@ -536,12 +557,19 @@ export function openCells(ids?) {
         y1 = (Math.max(...fresh.map((rg?) => rg.gy)) + 1) * CS + m
     reopen(x0, y0, x1, y1)
     refreshAdj()
-    landChanged(x0, y0, x1, y1)
+    landChanged(x0, y0, x1, y1, new Set(fresh.map((rg?) => rg.id)))
     return fresh.length
 }
-function landChanged(x0?, y0?, x1?, y1?) {
-    rebuildProps()
-    updateBounds()
+/* The land of this rectangle changed. With `fresh`, only the regions in it
+   opened; without it, the whole map is read again. */
+function landChanged(x0?, y0?, x1?, y1?, fresh?: Set<number>) {
+    if (fresh) {
+        openProps(x0, y0, x1, y1, fresh)
+        growBounds(x0, y0, x1, y1)
+    } else {
+        rebuildProps()
+        updateBounds()
+    }
     GV.flowDirty = GV.pathsDirty = GV.ownDirty = true
     staleGround(x0, y0, x1, y1)
     if (GV.vcv) {
@@ -776,6 +804,7 @@ export function newLord() {
     rv.wealth = 80 * tier
     rv.atkIn = 240 + hsh(S.lc, 5, S.seed) * 90
     rv.ecd = 60
+    // The new lord's outposts can stand outside this rectangle: all props.
     landChanged(kx - 14, ky - 14, kx + 16, ky + 16)
     note(
         'Rumours come of a new lord raising a keep far to the ' +
