@@ -33,6 +33,10 @@ function createMockCanvasContext(): CanvasRenderingContext2D {
             fillText: vi.fn(),
             createLinearGradient: vi.fn(() => grad),
             createRadialGradient: vi.fn(() => grad),
+            drawImage: vi.fn(),
+            setTransform: vi.fn(),
+            setLineDash: vi.fn(),
+            measureText: vi.fn(() => ({ width: 10 })),
         },
         {
             get(target, prop) {
@@ -275,9 +279,25 @@ describe('Last Call full UI end-to-end scenarios', () => {
 
         // Sound/music toggles via keyboard
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'm' }))
-        expect(root.querySelector('#btn-sfx')?.textContent).toBe('🔇')
+        expect(
+            root.querySelector('#btn-sfx')?.getAttribute('aria-pressed')
+        ).toBe('false')
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'n' }))
-        expect(root.querySelector('#btn-music')?.textContent).toBe('🎵')
+        expect(
+            root.querySelector('#btn-music')?.getAttribute('aria-pressed')
+        ).toBe('false')
+
+        // Pause menu freezes the shift clock and resumes cleanly
+        ;(root.querySelector('#btn-menu') as HTMLButtonElement).click()
+        expect(
+            root.querySelector('#menu-modal')?.classList.contains('hidden')
+        ).toBe(false)
+        const frozen = state.timeLeft
+        stepApp(app, 1)
+        expect(state.timeLeft).toBe(frozen)
+        ;(root.querySelector('#btn-resume') as HTMLButtonElement).click()
+        stepApp(app, 0.5)
+        expect(state.timeLeft).toBeLessThan(frozen)
 
         // Missed quota Game Over when shift timer expires under quota
         state.tipsEarned = 20
