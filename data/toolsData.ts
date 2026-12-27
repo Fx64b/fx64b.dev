@@ -83,6 +83,15 @@ const toolsData: Tool[] = [
         tags: ['game', 'golf', 'daily', 'sports', '3d'],
         wide: true,
     },
+    {
+        slug: 'last-call',
+        title: 'Last Call',
+        description:
+            'A mobile-first roguelike speakeasy barkeeper game: pour to exact ratios, read guests with quick banter, build Room Vibe and upgrade your bar between shifts',
+        category: 'games',
+        tags: ['game', 'barkeeper', 'roguelike', 'daily', 'mobile', 'arcade'],
+        wide: true,
+    },
 ]
 
 export default toolsData
