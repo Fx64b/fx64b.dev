@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { ThemeProvider } from '@/components/theme-provider'
 import Fairway from '@/components/tools/fairway'
+import LastCall from '@/components/tools/last-call'
 import Thornwick from '@/components/tools/thornwick'
 
 function frame(title: RegExp) {
@@ -20,6 +21,20 @@ describe('game pages', () => {
         const link = screen.getByRole('link', { name: /open in new tab/i })
         expect(link.getAttribute('href')).toBe('/games/fairway.html')
         expect(screen.getByText(/new full-size hole every day/i)).toBeTruthy()
+    })
+
+    it('embeds Last Call cleanly', () => {
+        render(
+            <ThemeProvider defaultTheme="dark">
+                <LastCall />
+            </ThemeProvider>
+        )
+        expect(frame(/Last Call/).getAttribute('src')).toBe(
+            '/games/last-call.html'
+        )
+        const link = screen.getByRole('link', { name: /open in new tab/i })
+        expect(link.getAttribute('href')).toBe('/games/last-call.html')
+        expect(screen.getByText(/Room Vibe/i)).toBeTruthy()
     })
 
     it('passes the site theme to Thornwick', () => {
