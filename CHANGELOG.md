@@ -28,6 +28,23 @@
 * migrate site from Next.js to Vite + React-TS with SSG ([39f441a](https://github.com/Fx64b/fx64b.dev/commit/39f441a746b83f702dbe5765360bdc142af89914))
 * several improvements to the ui ([43d9a25](https://github.com/Fx64b/fx64b.dev/commit/43d9a256e4ef772cf1a269c3fc6ea69985570ae3))
 
+## [5.16.0](https://github.com/Fx64b/fx64b.dev/compare/fx64b.dev-v5.15.0...fx64b.dev-v5.16.0) (2026-12-27)
+
+
+### Features
+
+* **fairway:** hole generator version 2 with more variety ([8c5994d](https://github.com/Fx64b/fx64b.dev/commit/8c5994de36677909e31f505449697f4e2fcf249d))
+* **fairway:** random 9 hole courses and a challenge toggle ([ee81e6b](https://github.com/Fx64b/fx64b.dev/commit/ee81e6b7e9c91e39d35fce634f20dfe10a9f08ab))
+* **fairway:** random 9 hole courses, challenge holes and more hole variety ([600bb91](https://github.com/Fx64b/fx64b.dev/commit/600bb91f7adecf7cbdbeb8bc45ab76ce29fc60ab))
+* **last-call:** add mobile-first roguelike speakeasy barkeeper game ([5c3ca4c](https://github.com/Fx64b/fx64b.dev/commit/5c3ca4cd610beff8a785b953bcd529c80472c922))
+* **last-call:** realistic redesign with playful characters ([3784343](https://github.com/Fx64b/fx64b.dev/commit/3784343a4e4f97a46830790ab153d12fe1893ab7))
+
+
+### Bug Fixes
+
+* **fairway:** less roll on the fairway ([7a54b34](https://github.com/Fx64b/fx64b.dev/commit/7a54b34a39b9194113f8095d51c02a42235020ac))
+* **last-call:** announce title as 'Last Call' to screen readers ([ba11d3f](https://github.com/Fx64b/fx64b.dev/commit/ba11d3f30487822c080ee332feb6fbb5136a37a9))
+
 ## [5.15.0](https://github.com/Fx64b/fx64b.dev/compare/fx64b.dev-v5.14.0...fx64b.dev-v5.15.0) (2026-12-17)
 
 
