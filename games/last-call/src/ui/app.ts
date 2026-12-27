@@ -395,7 +395,7 @@ export class LastCallApp {
                 </div>
                 <div class="title-content">
                     <p class="title-kicker">Speakeasy · Est. 1926</p>
-                    <h1 class="neon-title">LAST C<span class="flicker">A</span>LL</h1>
+                    <h1 class="neon-title" aria-label="Last Call"><span aria-hidden="true">LAST C<span class="flicker">A</span>LL</span></h1>
                     <p class="title-tagline">Pour true. Charm the room.<br/>Make quota before the lights come up.</p>
                     <div class="title-actions">
                         <button id="btn-start-standard" class="btn btn-primary" type="button">
